@@ -37,7 +37,7 @@ data class SkillPath(
     fun taskForDay(dayIndex: Int): String = phases[(dayIndex / 7).coerceIn(0, phases.lastIndex)]
 }
 
-enum class QuestMetric { FOCUS_MINUTES, FOCUS_SESSIONS, RESISTS, ACTIONS, PATH_CHECKIN, MICRO_QUESTS, HOLLOW_UNDER, NO_OVERRIDE }
+enum class QuestMetric { FOCUS_MINUTES, FOCUS_SESSIONS, GATES_HELD, ACTIONS, PATH_CHECKIN, MICRO_QUESTS, HOLLOW_UNDER, NO_OVERRIDE }
 
 enum class QuestKind { FOCUS, REAL_WORLD, RESTRAINT }
 
@@ -165,7 +165,7 @@ object Content {
         QuestDef("actions3", "Well-Rounded", "Log 3 training actions", QuestMetric.ACTIONS, 3, Stat.CRAFT, QuestKind.REAL_WORLD),
         QuestDef("micro2", "Small Wins", "Complete 2 micro-quests", QuestMetric.MICRO_QUESTS, 2, Stat.SPIRIT, QuestKind.REAL_WORLD),
         QuestDef("path", "Walk the Path", "Check in on your Skill Path", QuestMetric.PATH_CHECKIN, 1, Stat.INTELLECT, QuestKind.REAL_WORLD),
-        QuestDef("resist3", "Hold the Gate", "Turn back at the Gate 3 times", QuestMetric.RESISTS, 3, Stat.SPIRIT, QuestKind.RESTRAINT),
+        QuestDef("holdAll", "Hold the Gate", "Buy no time and break no seal today (claim after 8 PM)", QuestMetric.GATES_HELD, 0, Stat.SPIRIT, QuestKind.RESTRAINT),
         QuestDef("budget", "Fog Ward", "Stay within your Hollow budget (claim after 8 PM)", QuestMetric.HOLLOW_UNDER, 0, Stat.SPIRIT, QuestKind.RESTRAINT),
         QuestDef("noOverride", "Unbroken Seal", "Use no emergency overrides (claim after 8 PM)", QuestMetric.NO_OVERRIDE, 0, Stat.SPIRIT, QuestKind.RESTRAINT),
     )

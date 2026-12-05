@@ -175,6 +175,18 @@ class GameEngineTest {
     }
 
     @Test
+    fun holdTheGateNeverRequiresOpeningAHollowApp() {
+        val quest = Content.questPool.first { it.metric == QuestMetric.GATES_HELD }
+        val evening = clock(2026, 12, 7, 21)
+        val s = fresh(evening)
+        assertTrue(Quests.progress(quest, s, evening).complete, "a day with no Gate encounters holds the Gate")
+        assertFalse(Quests.progress(quest, s, clock(2026, 12, 7, 15)).complete, "claimable only in the evening")
+        val bought = s.copy(today = s.today.copy(gateEncounters = 2, resists = 1, unlocks = 1))
+        assertFalse(Quests.progress(quest, bought, evening).complete)
+        assertTrue(Content.questPool.none { it.metric == QuestMetric.GATES_HELD && it.target > 0 })
+    }
+
+    @Test
     fun actionCapsAndLevelUpsEmitEvents() {
         var s = fresh()
         val events = mutableListOf<GameEvent>()

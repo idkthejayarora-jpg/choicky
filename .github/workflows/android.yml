@@ -50,3 +50,58 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
+
+  # Installs both APKs on an Android 14 emulator, walks through onboarding,
+  # and checks that the Gate really appears over a Hollow app. Screenshots
+  # are uploaded as the `smoke-screens` artifact.
+  smoke:
+    name: Emulator smoke test
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: choicky-apk
+          path: out
+
+      - name: Prepare APKs (throwaway signature for an unsigned release)
+        run: |
+          ls -R out
+          cp out/apk/debug/*.apk out/debug-smoke.apk
+          REL=$(ls out/apk/release/*.apk | head -1)
+          if [[ "$REL" == *unsigned* ]]; then
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.jks" -storepass android -keypass android \
+              -alias smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Choicky smoke test"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/smoke.jks" --ks-pass pass:android --key-pass pass:android \
+              --out out/release-smoke.apk "$REL"
+          else
+            cp "$REL" out/release-smoke.apk
+          fi
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Smoke test on Android 14
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: ./scripts/ci/smoke-all.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-screens
+          path: smoke/
+          if-no-files-found: warn

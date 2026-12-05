@@ -40,7 +40,15 @@ object Quests {
         return when (quest.metric) {
             QuestMetric.FOCUS_MINUTES -> counter(t.focusMinutes)
             QuestMetric.FOCUS_SESSIONS -> counter(t.focusSessions)
-            QuestMetric.RESISTS -> counter(t.resists)
+            // Deliberately not "resist N times": that would reward opening Hollow apps.
+            // A day with no Gate encounters at all completes it too.
+            QuestMetric.GATES_HELD -> {
+                val held = t.unlocks == 0 && t.overrides == 0
+                QuestProgress(
+                    quest, if (held) 0 else t.unlocks + t.overrides, 0, evening && held, claimed,
+                    if (!held) "Gate opened" else if (evening) "Held!" else "Holding (${t.resists} turned back)",
+                )
+            }
             QuestMetric.ACTIONS -> counter(t.totalActions)
             QuestMetric.MICRO_QUESTS -> counter(t.microQuests)
             QuestMetric.PATH_CHECKIN -> counter(if (t.pathCheckedIn) 1 else 0)
