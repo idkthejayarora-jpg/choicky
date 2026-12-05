@@ -1,0 +1,4 @@
+# Only the download page and its fonts go into the Railway image.
+*
+!web/
+!app/src/main/res/font/

@@ -13,6 +13,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      CHOICKY_VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -108,3 +110,35 @@ jobs:
           name: smoke-screens
           path: smoke/
           if-no-files-found: warn
+
+  # When main changes and the smoke test passes, publish the APK as a GitHub
+  # Release. The download page in web/ (deployed on Railway) links to
+  # releases/latest, so it always serves the newest tested build.
+  release:
+    name: Publish release
+    needs: [build, smoke]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: choicky-apk
+          path: out
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v0.1.0-build.${{ github.run_number }}
+        run: |
+          REL=$(ls out/apk/release/*.apk | head -1)
+          if [[ "$REL" != *unsigned* ]]; then
+            cp "$REL" choicky.apk
+            NOTE="Signed release build from ${GITHUB_SHA::7}."
+          else
+            cp out/apk/debug/*.apk choicky.apk
+            NOTE="Debug build from ${GITHUB_SHA::7}. The signing secrets aren't set, so this APK is signed with a temporary CI key: uninstall the previous version before installing this one. Add the CHOICKY_KEYSTORE secrets (see README) for releases that update in place."
+          fi
+          gh release create "$TAG" choicky.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Choicky ${TAG#v}" --notes "$NOTE" --latest

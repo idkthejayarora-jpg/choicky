@@ -17,7 +17,8 @@ android {
         applicationId = "com.choicky.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        // CI passes the run number so every published APK can update the last one.
+        versionCode = System.getenv("CHOICKY_VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = "0.1.0"
     }
 

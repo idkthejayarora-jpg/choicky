@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -78,7 +79,8 @@ fun Companion(
         Modifier
     }
 
-    Canvas(modifier.size(size).then(tapModifier)) {
+    // Own layer: Yori animates every frame, and that must not invalidate (and re-blur) the glass around it.
+    Canvas(modifier.size(size).graphicsLayer().then(tapModifier)) {
         val s = this.size.minDimension
         val floatY = sin(TAU * t) * s * 0.025f * (if (mood == Mood.SLEEPY) 0.4f else 1f)
         val blink = if (blinkT > 0.955f) 1f - sin(PI.toFloat() * (blinkT - 0.955f) / 0.045f) else 1f

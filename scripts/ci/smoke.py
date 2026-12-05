@@ -181,6 +181,30 @@ def crashed() -> str:
     return crash if PKG in crash else ""
 
 
+def anr_report() -> None:
+    """On an ANR, print the system's summary and, where adb can become root, the main and render thread stacks."""
+    lines = adb("logcat", "-d", check=False).splitlines()
+    for i, line in enumerate(lines):
+        if "ANR in" in line and PKG in line:
+            print("---- ANR summary ----", *lines[i:i + 45], sep="\n", flush=True)
+            break
+    else:
+        return
+    if "cannot run as root" in adb("root", check=False):
+        return
+    time.sleep(3)
+    adb("wait-for-device", check=False)
+    files = sh("ls -t /data/anr", check=False).split()
+    if not files:
+        return
+    trace = sh(f"cat /data/anr/{files[0]}", check=False)
+    for thread in ('"main"', '"RenderThread"'):
+        start = trace.find(thread)
+        if start >= 0:
+            end = trace.find("\n\n", start)
+            print(f"---- {thread} stack ----", trace[start:end if end > 0 else start + 4000][:6000], sep="\n", flush=True)
+
+
 def run() -> None:
     log(f"installing {APK}")
     adb("uninstall", PKG, check=False)
@@ -274,6 +298,7 @@ if __name__ == "__main__":
         ok = False
         print(f"SMOKE FAIL [{PKG}]: {e}", flush=True)
         shot("zz_failure")
+        anr_report()
     finally:
         (OUT / "logcat.txt").write_text(adb("logcat", "-d", check=False))
         trace = crashed()

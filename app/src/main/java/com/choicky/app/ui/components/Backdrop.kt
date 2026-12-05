@@ -57,7 +57,7 @@ private fun orbsFor(a: Atmosphere): List<Orb> = when (a) {
 
 /**
  * Obsidian night: slow-drifting aurora light, a few cold stars, and the
- * skyline of Kairos with rim-lit rooftops. The glass panels above blur all
+ * skyline of Kairos with rim-lit rooftops. Still unless [animated] is set. The glass panels above blur all
  * of this, which is what gives them depth.
  */
 @Composable
@@ -67,9 +67,17 @@ fun Backdrop(
     skyline: Boolean = true,
     fog: Boolean = false,
     litFraction: Float = 0.4f,
+    animated: Boolean = false,
 ) {
-    val transition = rememberInfiniteTransition(label = "sky")
-    val t by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(36_000, easing = LinearEasing), RepeatMode.Restart), label = "t")
+    // Still by default: every glass panel blurs this layer, so a sky that moved
+    // each frame would make every panel re-blur each frame and cost battery.
+    val t = if (animated) {
+        val transition = rememberInfiniteTransition(label = "sky")
+        val v by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(36_000, easing = LinearEasing), RepeatMode.Restart), label = "t")
+        v
+    } else {
+        0.12f
+    }
     val orbs = remember(atmosphere) { orbsFor(atmosphere) }
     val stars = remember {
         val r = Random(5)

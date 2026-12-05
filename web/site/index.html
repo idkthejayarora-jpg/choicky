@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Choicky: less screen, more life</title>
+  <meta name="description" content="An anime-powered screen-time app for Android. A Gate between you and the scroll, focus sessions, real-world skill paths and honest insights. Free, private, on-device.">
+  <meta name="theme-color" content="#030406">
+  <meta property="og:title" content="Choicky: less screen, more life">
+  <meta property="og:description" content="A Gate between you and the scroll. Focus, level up, and need your phone less.">
+  <meta property="og:image" content="/img/today.webp">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <style>
+    @font-face { font-family: "Inter"; src: url("/fonts/inter_regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
+    @font-face { font-family: "Inter"; src: url("/fonts/inter_medium.otf") format("opentype"); font-weight: 500; font-display: swap; }
+    @font-face { font-family: "Inter"; src: url("/fonts/inter_semibold.otf") format("opentype"); font-weight: 600; font-display: swap; }
+    @font-face { font-family: "Inter"; src: url("/fonts/inter_bold.otf") format("opentype"); font-weight: 700; font-display: swap; }
+    @font-face { font-family: "Inter Display"; src: url("/fonts/inter_display_semibold.otf") format("opentype"); font-weight: 600; font-display: swap; }
+    @font-face { font-family: "Inter Display"; src: url("/fonts/inter_display_bold.otf") format("opentype"); font-weight: 700; font-display: swap; }
+
+    :root {
+      --base: #030406; --base1: #080a0f; --raised: #161a22;
+      --label: #f5f6f8; --label2: rgba(235,235,245,.66); --label3: rgba(235,235,245,.4);
+      --sep: rgba(255,255,255,.14);
+      --blue: #0a84ff; --cyan: #64d2ff; --indigo: #5e5ce6; --green: #30d158; --orange: #ff9f0a; --red: #ff453a; --yellow: #ffd60a; --mint: #63e6e2;
+      --glass: rgba(24,27,35,.52);
+      --radius: 28px;
+      --text: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --display: "Inter Display", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    html { background: var(--base); color-scheme: dark; }
+    body {
+      font-family: var(--text); color: var(--label); line-height: 1.5; letter-spacing: -0.011em;
+      -webkit-font-smoothing: antialiased; min-height: 100vh; overflow-x: hidden;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    /* The sky: slow aurora light behind every glass panel */
+    .sky { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: linear-gradient(180deg, var(--base), var(--base1)); }
+    .orb { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .55; animation: drift 36s ease-in-out infinite alternate; }
+    .orb.a { width: 60vmax; height: 60vmax; left: -15vmax; top: -20vmax; background: radial-gradient(circle, rgba(10,132,255,.75), transparent 65%); }
+    .orb.b { width: 55vmax; height: 55vmax; right: -20vmax; top: 15vh; background: radial-gradient(circle, rgba(94,92,230,.6), transparent 65%); animation-delay: -12s; }
+    .orb.c { width: 50vmax; height: 50vmax; left: 10vw; bottom: -25vmax; background: radial-gradient(circle, rgba(100,210,255,.35), transparent 65%); animation-delay: -24s; }
+    @keyframes drift { to { transform: translate(6vmax, 4vmax) scale(1.08); } }
+    @media (prefers-reduced-motion: reduce) { .orb { animation: none; } }
+
+    .wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+
+    /* Glass */
+    .glass {
+      position: relative; background: var(--glass); border-radius: var(--radius);
+      -webkit-backdrop-filter: blur(30px) saturate(160%); backdrop-filter: blur(30px) saturate(160%);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 20px 60px rgba(0,0,0,.35);
+    }
+    .glass::before {
+      content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+      background: linear-gradient(180deg, rgba(255,255,255,.32), rgba(255,255,255,.05) 45%, rgba(255,255,255,.1));
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    }
+
+    /* Nav */
+    nav { position: sticky; top: 14px; z-index: 10; margin-top: 14px; }
+    nav .bar { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 18px; border-radius: 999px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; }
+    .brand img { width: 28px; height: 28px; border-radius: 8px; }
+    nav .links { margin-left: auto; display: flex; gap: 22px; font-size: 14px; color: var(--label2); }
+    nav .links a:hover { color: var(--label); }
+    @media (max-width: 720px) { nav .links { display: none; } }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+      font: 600 16px/1 var(--text); letter-spacing: -0.011em; padding: 15px 24px; border-radius: 999px; border: 0; cursor: pointer;
+      transition: transform .2s cubic-bezier(.2,.8,.2,1), opacity .2s;
+    }
+    .btn:active { transform: scale(.965); opacity: .86; }
+    .btn.primary { background: linear-gradient(180deg, rgba(255,255,255,.16), transparent), var(--blue); color: #fff; box-shadow: 0 10px 30px rgba(10,132,255,.35); }
+    .btn.glassy { background: rgba(255,255,255,.08); color: var(--label); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+    .btn.small { padding: 10px 16px; font-size: 14px; }
+    .btn svg { width: 18px; height: 18px; }
+
+    /* Hero */
+    header.hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: 48px; align-items: center; padding: 72px 0 40px; }
+    @media (max-width: 900px) { header.hero { grid-template-columns: 1fr; padding-top: 44px; text-align: center; } .hero .ctas { justify-content: center; } }
+    .overline { font: 600 13px/1 var(--text); letter-spacing: .08em; text-transform: uppercase; color: var(--cyan); }
+    h1 { font: 700 clamp(44px, 7vw, 76px)/1.02 var(--display); letter-spacing: -0.035em; margin: 16px 0 18px; }
+    h1 .dim { color: var(--label3); }
+    .lede { font-size: clamp(17px, 2vw, 20px); color: var(--label2); max-width: 34em; }
+    @media (max-width: 900px) { .lede { margin-inline: auto; } }
+    .ctas { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 30px; }
+    .meta { margin-top: 14px; font-size: 13px; color: var(--label3); }
+
+    .phones { position: relative; height: 640px; }
+    .phone {
+      position: absolute; width: 280px; aspect-ratio: 560 / 1213; border-radius: 44px; overflow: hidden; padding: 0;
+      background: #000; box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 0 0 9px #0d0f14, 0 0 0 10px rgba(255,255,255,.1), 0 40px 90px rgba(0,0,0,.6);
+    }
+    .phone img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+    .phone.front { left: 50%; top: 0; transform: translateX(-30%); z-index: 2; }
+    .phone.back { left: 50%; top: 60px; transform: translateX(-100%) rotate(-6deg) scale(.88); opacity: .9; }
+    @media (max-width: 900px) { .phones { height: 600px; } }
+    @media (max-width: 520px) { .phone { width: 230px; } .phones { height: 520px; } }
+    @media (max-width: 600px) { .phone.back { display: none; } .phone.front { transform: translateX(-50%); } }
+
+    /* Sections */
+    section { padding: 56px 0; }
+    h2 { font: 700 clamp(32px, 4.5vw, 48px)/1.08 var(--display); letter-spacing: -0.03em; }
+    .sub { color: var(--label2); font-size: 18px; margin-top: 10px; max-width: 40em; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 32px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+    .card { padding: 24px; }
+    .tile { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 16px; box-shadow: inset 0 1px 0 rgba(255,255,255,.3); }
+    .tile svg { width: 22px; height: 22px; stroke: #fff; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .card h3 { font: 600 19px/1.25 var(--display); letter-spacing: -0.015em; margin-bottom: 6px; }
+    .card p { color: var(--label2); font-size: 15px; }
+
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+    @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+    .split .phone { position: relative; transform: none; margin: 0 auto; width: 290px; }
+    .rows { margin-top: 26px; padding: 4px 0; }
+    .row { display: flex; gap: 14px; align-items: flex-start; padding: 15px 20px; }
+    .row + .row { border-top: 1px solid var(--sep); margin-left: 74px; padding-left: 0; }
+    .row + .row .tile { margin-left: -54px; }
+    .row .tile { margin: 0; flex: none; width: 34px; height: 34px; border-radius: 10px; }
+    .row .tile svg { width: 19px; height: 19px; }
+    .row b { display: block; font-weight: 600; }
+    .row span { color: var(--label2); font-size: 14px; }
+
+    .steps { counter-reset: s; display: grid; gap: 14px; grid-template-columns: repeat(3, 1fr); margin-top: 30px; }
+    @media (max-width: 900px) { .steps { grid-template-columns: 1fr; } }
+    .step { padding: 24px; }
+    .step::after { counter-increment: s; content: counter(s); position: absolute; top: 18px; right: 22px; font: 700 44px/1 var(--display); color: rgba(255,255,255,.08); }
+    .step h3 { font: 600 18px/1.3 var(--display); margin-bottom: 6px; }
+    .step p { color: var(--label2); font-size: 15px; }
+
+    .cta-band { padding: 44px; text-align: center; margin: 24px 0 8px; }
+    .cta-band .ctas { justify-content: center; }
+
+    details { padding: 18px 22px; }
+    details + details { border-top: 1px solid var(--sep); }
+    summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+    summary::after { content: "+"; color: var(--label3); font-weight: 400; font-size: 20px; line-height: 1; }
+    details[open] summary::after { content: "–"; }
+    details p { color: var(--label2); margin-top: 8px; font-size: 15px; }
+
+    footer { padding: 40px 0 60px; color: var(--label3); font-size: 13px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
+    footer a:hover { color: var(--label2); }
+  </style>
+</head>
+<body>
+  <div class="sky" aria-hidden="true"><div class="orb a"></div><div class="orb b"></div><div class="orb c"></div></div>
+
+  <div class="wrap">
+    <nav>
+      <div class="bar glass">
+        <a class="brand" href="/"><img src="/favicon.svg" alt="">Choicky</a>
+        <div class="links">
+          <a href="#features">Features</a>
+          <a href="#gate">The Gate</a>
+          <a href="#install">Install</a>
+          <a href="#faq">FAQ</a>
+        </div>
+        <a class="btn primary small js-download" href="https://github.com/idkthejayarora-jpg/choicky/releases/latest">Download</a>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <div>
+        <div class="overline">For Android</div>
+        <h1>Every urge<br>is a choice.<br><span class="dim">Make better ones.</span></h1>
+        <p class="lede">Choicky puts a Gate between you and the scroll, turns focus into XP, and levels the skills you build off-screen. Anime soul, clean glass, no guilt trips.</p>
+        <div class="ctas">
+          <a class="btn primary js-download" href="https://github.com/idkthejayarora-jpg/choicky/releases/latest">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+            Download APK
+          </a>
+          <a class="btn glassy" href="https://github.com/idkthejayarora-jpg/choicky">View source</a>
+        </div>
+        <p class="meta js-meta">Free · Android 8.0+ · No account · Data stays on your phone</p>
+      </div>
+      <div class="phones" aria-hidden="true">
+        <div class="phone back"><img src="/img/focus.webp" alt=""></div>
+        <div class="phone front"><img src="/img/today.webp" alt="Choicky Today screen with activity rings and screen time"></div>
+      </div>
+    </header>
+
+    <section id="features">
+      <h2>Built like a game.<br>Designed like a tool.</h2>
+      <p class="sub">Every system pushes toward one outcome: needing your phone less. Taps never pay; only real focus and real-world effort do.</p>
+      <div class="grid">
+        <article class="card glass">
+          <div class="tile" style="background:var(--red)"><svg viewBox="0 0 24 24"><path d="M4 7h16M6 7v13M18 7v13M3 4c3 1.5 15 1.5 18 0M9 11h6"/></svg></div>
+          <h3>The Gate</h3><p>Open Instagram, TikTok or YouTube and a calm pause appears first. Turn back for XP, swap the urge for a 60-second action, or pay Ki to go in.</p>
+        </article>
+        <article class="card glass">
+          <div class="tile" style="background:var(--blue)"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg></div>
+          <h3>Focus sessions</h3><p>15 to 90 minutes with your Hollow apps sealed. Every minute is a hit on the weekly boss and grows your companion through five evolutions.</p>
+        </article>
+        <article class="card glass">
+          <div class="tile" style="background:var(--green)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2"/></svg></div>
+          <h3>Close your rings</h3><p>Focus, Train and Quests rings for the day. Three daily quests, a clean-day streak, and shields that forgive the odd slip.</p>
+        </article>
+        <article class="card glass">
+          <div class="tile" style="background:var(--orange)"><svg viewBox="0 0 24 24"><path d="M3 20 10 7l4 6 2-3 5 10z"/></svg></div>
+          <h3>Skill paths</h3><p>21-check-in paths for reading, training, calm, craft and connection. Six life stats level from what you actually do away from the screen.</p>
+        </article>
+        <article class="card glass">
+          <div class="tile" style="background:var(--indigo)"><svg viewBox="0 0 24 24"><path d="M5 20V12M10 20V6M15 20v-9M20 20V9"/></svg></div>
+          <h3>Honest insights</h3><p>Screen Time-style daily bars, per-app breakdowns, week-over-week change and your before-Choicky baseline. Judge the trend, not the day.</p>
+        </article>
+        <article class="card glass">
+          <div class="tile" style="background:#8e8e93"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/></svg></div>
+          <h3>Private by design</h3><p>No account, no servers, no ads, no tracking. Usage data is read on your phone and never leaves it.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="gate">
+      <div class="split">
+        <div>
+          <div class="overline">The core loop</div>
+          <h2 style="margin-top:12px">A pause, not a wall.</h2>
+          <p class="sub">Hard blockers get uninstalled. The Gate asks for one slow breath and makes the better choice the easy one.</p>
+          <div class="rows glass">
+            <div class="row"><div class="tile" style="background:var(--mint)"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></div><div><b>Turn back</b><span>Earn XP and Ki for every urge you let pass.</span></div></div>
+            <div class="row"><div class="tile" style="background:var(--green)"><svg viewBox="0 0 24 24"><path d="M12 21c-5-3-8-7-8-12 6 0 10 3 12 8M9 15c2-4 5-7 11-8 0 6-3 11-8 14"/></svg></div><div><b>Swap the urge</b><span>A 20 to 60 second off-screen micro-quest instead.</span></div></div>
+            <div class="row"><div class="tile" style="background:var(--yellow)"><svg viewBox="0 0 24 24"><path d="M12 3l3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/></svg></div><div><b>Go in, on purpose</b><span>Buy 5 or 15 minutes with Ki. Costs rise each time, and double over budget or during Downtime.</span></div></div>
+          </div>
+        </div>
+        <div class="phone"><img src="/img/gate.webp" alt="The Gate screen with a breathing pause before an app opens" loading="lazy"></div>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>Install in a minute.</h2>
+      <p class="sub">Choicky isn't on Google Play yet, so Android installs it as a file you download.</p>
+      <div class="steps">
+        <div class="step glass"><h3>Download the APK</h3><p>Tap <b>Download APK</b> on your Android phone. Chrome may ask you to confirm the download.</p></div>
+        <div class="step glass"><h3>Allow the install</h3><p>Open the file. If asked, allow your browser to <i>install unknown apps</i>, then tap Install.</p></div>
+        <div class="step glass"><h3>Raise the Gate</h3><p>Grant <b>Usage Access</b> and <b>Display over other apps</b>, pick your Hollow apps, and set a gentle budget.</p></div>
+      </div>
+      <div class="cta-band glass">
+        <h2>Need your phone less.</h2>
+        <p class="sub" style="margin-inline:auto">Success looks like opening Choicky less over time. That's the point.</p>
+        <div class="ctas"><a class="btn primary js-download" href="https://github.com/idkthejayarora-jpg/choicky/releases/latest">Download APK</a></div>
+        <p class="meta js-meta-2"></p>
+      </div>
+    </section>
+
+    <section id="faq">
+      <h2>Questions</h2>
+      <div class="glass" style="margin-top:26px">
+        <details><summary>Is it free?</summary><p>Yes. No ads, no subscription, no in-app purchases. Ki is earned by focusing and turning back, never bought.</p></details>
+        <details><summary>Why does it need Usage Access and the overlay permission?</summary><p>Usage Access tells Choicky which app is open and how long you've used it, which is how it measures screen time and knows when to show the Gate. The overlay permission lets the Gate appear on top of that app. Both are read on the phone; nothing is uploaded.</p></details>
+        <details><summary>Android says the app is from an unknown source.</summary><p>That's standard for any app installed outside Google Play. The full source code is public on GitHub and every APK is built there by GitHub Actions.</p></details>
+        <details><summary>My phone stops the Gate after a while.</summary><p>Some manufacturers kill background apps aggressively. In Choicky, open Settings › Battery and set it to Unrestricted.</p></details>
+        <details><summary>iPhone?</summary><p>Not yet. An iPhone version needs Apple's Screen Time frameworks and its own build, so Android comes first.</p></details>
+      </div>
+    </section>
+
+    <footer>
+      <span>© <span class="js-year">2026</span> Choicky. Made to be needed less.</span>
+      <span><a href="https://github.com/idkthejayarora-jpg/choicky">GitHub</a> · <a href="https://github.com/idkthejayarora-jpg/choicky/releases">Releases</a> · Inter typeface by Rasmus Andersson (OFL)</span>
+    </footer>
+  </div>
+
+  <script>
+    // Point the buttons straight at the newest APK when a release exists;
+    // otherwise they fall back to the Releases page.
+    (async () => {
+      document.querySelector(".js-year").textContent = new Date().getFullYear();
+      try {
+        const r = await fetch("https://api.github.com/repos/idkthejayarora-jpg/choicky/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
+        if (!r.ok) return;
+        const rel = await r.json();
+        const apk = (rel.assets || []).find(a => a.name.endsWith(".apk"));
+        if (!apk) return;
+        document.querySelectorAll(".js-download").forEach(a => { a.href = apk.browser_download_url; a.setAttribute("download", ""); });
+        const mb = (apk.size / 1048576).toFixed(1);
+        const line = `Version ${rel.tag_name.replace(/^v/, "")} · ${mb} MB · Android 8.0+ · No account`;
+        document.querySelector(".js-meta").textContent = line;
+        document.querySelector(".js-meta-2").textContent = line;
+      } catch (_) { /* offline or rate-limited: keep the Releases link */ }
+    })();
+  </script>
+</body>
+</html>

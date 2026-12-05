@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import com.choicky.app.ui.components.GlassBackdrop
 import com.choicky.app.ui.theme.Palette
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -34,6 +35,9 @@ class HazeGlass(private val state: HazeState) : GlassBackdrop {
                     blurRadius = radius,
                     noiseFactor = 0.06f,
                 ),
-            )
+            ) {
+                // Blur at half resolution: indistinguishable at these radii, a quarter of the pixels.
+                inputScale = HazeInputScale.Fixed(0.5f)
+            }
         }
 }
