@@ -130,10 +130,39 @@ def tap(n: ET.Element, settle: float = 1.2) -> None:
     time.sleep(settle)
 
 
+ANR_WAITS = 0
+
+
+def handle_anr_dialog(root: ET.Element) -> bool:
+    """
+    The CI emulator renders on a software GPU (SwiftShader), where compiling the
+    blur shaders for a first frame can miss Android's 5 s input deadline and raise
+    "isn't responding" even though the app then draws normally. Tap "Wait" and go
+    on. A real hang still fails: the app never answers, so the next step times out,
+    and more than 3 dialogs in one run fail outright.
+    """
+    global ANR_WAITS
+    if not find(r".*isn.t responding", root):
+        return False
+    waits = find(r"Wait", root)
+    if not waits:
+        return False
+    ANR_WAITS += 1
+    log(f"ANR dialog #{ANR_WAITS} on the software-rendered emulator; tapping Wait")
+    if ANR_WAITS > 3:
+        raise RuntimeError("the app raised more than 3 ANR dialogs")
+    tap(waits[-1], settle=2.0)
+    return True
+
+
 def tap_text(pattern: str, timeout: float = 25) -> None:
     deadline = time.time() + timeout
     while time.time() < deadline:
-        hits = find(pattern)
+        root = dump()
+        if handle_anr_dialog(root):
+            deadline += 5
+            continue
+        hits = find(pattern, root)
         if hits:
             log(f"tap '{pattern}'")
             tap(hits[-1])
@@ -170,6 +199,8 @@ def dismiss_overlays(limit: int = 25) -> None:
     """Taps through story scenes / celebrations that sit on top after onboarding."""
     for _ in range(limit):
         root = dump()
+        if handle_anr_dialog(root):
+            continue
         hits = find(r"Tap to continue", root)  # story scenes and big celebrations
         if not hits:
             return
@@ -301,7 +332,7 @@ def run() -> None:
     trace = crashed()
     if trace:
         raise RuntimeError(f"app crashed:\n{trace}")
-    log("PASS")
+    log(f"PASS ({ANR_WAITS} first-frame ANR dialog(s) waited out)" if ANR_WAITS else "PASS")
 
 
 if __name__ == "__main__":
