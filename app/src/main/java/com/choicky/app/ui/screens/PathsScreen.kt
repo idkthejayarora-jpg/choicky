@@ -6,32 +6,34 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.choicky.app.ui.ChoickyActions
+import com.choicky.app.ui.components.ActionButton
+import com.choicky.app.ui.components.ButtonKind
+import com.choicky.app.ui.components.CapsuleBar
 import com.choicky.app.ui.components.Gap
-import com.choicky.app.ui.components.GhostButton
 import com.choicky.app.ui.components.GlassCard
-import com.choicky.app.ui.components.GlowBar
+import com.choicky.app.ui.components.Glyph
+import com.choicky.app.ui.components.GlyphIcon
+import com.choicky.app.ui.components.GroupFooter
+import com.choicky.app.ui.components.GroupedList
 import com.choicky.app.ui.components.HoldButton
-import com.choicky.app.ui.components.KanjiSeal
-import com.choicky.app.ui.components.NeonButton
-import com.choicky.app.ui.components.Pill
+import com.choicky.app.ui.components.IconTile
+import com.choicky.app.ui.components.ListRow
+import com.choicky.app.ui.components.PrimaryButton
 import com.choicky.app.ui.components.RowGap
-import com.choicky.app.ui.components.SectionHeader
+import com.choicky.app.ui.components.ScreenHeader
+import com.choicky.app.ui.components.SectionTitle
 import com.choicky.app.ui.components.StatRadar
-import com.choicky.app.ui.theme.LocalDisplayFont
+import com.choicky.app.ui.components.Tag
 import com.choicky.app.ui.theme.Palette
+import com.choicky.app.ui.theme.numberStyle
 import com.choicky.app.ui.theme.statColor
 import com.choicky.core.Balance
 import com.choicky.core.Clock
@@ -41,34 +43,38 @@ import com.choicky.core.Stat
 
 @Composable
 fun PathsScreen(state: GameState, clock: Clock, actions: ChoickyActions) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-        Gap(12.dp)
-        SectionHeader("状", "Status Window", Palette.Violet)
-        GlassCard(Modifier.fillMaxWidth(), accent = Palette.Violet) {
+    ScreenColumn {
+        ScreenHeader("Paths", overline = "Level ${state.level} · ${state.rank.letter}-Rank")
+
+        // Status window
+        GlassCard(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                StatRadar(Stat.entries.associateWith { state.statLevel(it) })
+                StatRadar(Stat.entries.associateWith { state.statLevel(it) }, size = 210.dp)
             }
+            Gap(6.dp)
             Stat.entries.forEach { stat ->
                 val xp = state.statXp[stat] ?: 0L
                 val color = statColor(stat)
-                Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stat.kanji, color = color, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
+                Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(color, kanji = stat.kanji, size = 28.dp)
+                    RowGap(12.dp)
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(stat.title.uppercase(), style = MaterialTheme.typography.labelMedium, color = Palette.Text, modifier = Modifier.weight(1f))
-                            if (stat in state.focusStats) Pill("FOCUS", color)
-                            RowGap(8.dp)
-                            Text("LV ${state.statLevel(stat)}", style = MaterialTheme.typography.labelLarge, color = color)
+                            Text(stat.title, style = MaterialTheme.typography.titleSmall, color = Palette.Label, modifier = Modifier.weight(1f))
+                            if (stat in state.focusStats) {
+                                Tag("Focus", color)
+                                RowGap(8.dp)
+                            }
+                            Text("Lv ${state.statLevel(stat)}", style = numberStyle(14.sp), color = color)
                         }
-                        Gap(3.dp)
-                        GlowBar(Balance.statProgress(xp), brush = Brush.horizontalGradient(listOf(color, color.copy(alpha = 0.5f))), height = 6.dp)
+                        Gap(5.dp)
+                        CapsuleBar(Balance.statProgress(xp), color = color, height = 5.dp)
                     }
                 }
             }
         }
-        Gap(18.dp)
 
-        SectionHeader("技", "Skill Path", Palette.Sakura)
+        SectionTitle("Skill path")
         val active = state.activePath
         val path = active?.let { Content.path(it.pathId) }
         if (active != null && path != null) {
@@ -77,71 +83,54 @@ fun PathsScreen(state: GameState, clock: Clock, actions: ChoickyActions) {
             val checkedToday = clock.iso in active.checkIns
             GlassCard(Modifier.fillMaxWidth(), accent = color) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    KanjiSeal(path.kanji, color, size = 56.dp, filled = true)
+                    IconTile(color, kanji = path.kanji, size = 52.dp)
                     RowGap(14.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(path.title, style = MaterialTheme.typography.titleLarge, color = Palette.Text)
-                        Text("Mentor: ${path.mentor.displayName}", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+                        Text(path.title, style = MaterialTheme.typography.titleLarge, color = Palette.Label)
+                        Text("Mentor: ${path.mentor.displayName}", style = MaterialTheme.typography.bodySmall, color = Palette.Label2)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("$day", fontFamily = LocalDisplayFont.current, fontWeight = FontWeight.Bold, fontSize = 32.sp, color = color)
-                        Text("/ ${Balance.PATH_DAYS}", style = MaterialTheme.typography.labelSmall, color = Palette.TextMuted)
+                        Text("$day", style = numberStyle(30.sp), color = color)
+                        Text("of ${Balance.PATH_DAYS}", style = MaterialTheme.typography.labelMedium, color = Palette.Label3)
                     }
                 }
-                Gap(10.dp)
-                GlowBar(day / Balance.PATH_DAYS.toFloat(), brush = Brush.horizontalGradient(listOf(color, Palette.Violet)), segments = 3)
                 Gap(12.dp)
-                Text(if (checkedToday) "TODAY: DONE" else "TODAY'S TRAINING", style = MaterialTheme.typography.labelMedium, color = Palette.Gold)
-                Text(path.taskForDay(if (checkedToday) day - 1 else day), style = MaterialTheme.typography.bodyLarge, color = Palette.Text)
-                Gap(12.dp)
+                CapsuleBar(day / Balance.PATH_DAYS.toFloat(), color = color)
+                Gap(14.dp)
+                Text(if (checkedToday) "Today · done" else "Today's training", style = MaterialTheme.typography.labelMedium, color = if (checkedToday) Palette.Green else color)
+                Text(path.taskForDay(if (checkedToday) day - 1 else day), style = MaterialTheme.typography.bodyLarge, color = Palette.Label)
+                Gap(14.dp)
                 if (!checkedToday) {
-                    NeonButton("I did it, off-screen", Modifier.fillMaxWidth(), brush = Brush.linearGradient(listOf(color, Palette.Violet)), glow = color,
-                        sub = "+${Balance.PATH_CHECKIN_XP} XP to ${path.stat.title}") { actions.checkInPath() }
+                    PrimaryButton("I did it, off-screen", Modifier.fillMaxWidth(), color = color, glyph = Glyph.Check, sub = "+${Balance.PATH_CHECKIN_XP} XP to ${path.stat.title}") { actions.checkInPath() }
                 } else {
-                    Text("Come back tomorrow. Missed days don't reset the path; only check-ins count.", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+                    Text("Come back tomorrow. Missed days don't reset the path; only check-ins count.", style = MaterialTheme.typography.bodySmall, color = Palette.Label2)
                 }
                 Gap(10.dp)
-                HoldButton("Hold to leave this path", Modifier.fillMaxWidth(), color = Palette.TextMuted) { actions.abandonPath() }
+                HoldButton("Hold to leave this path", Modifier.fillMaxWidth(), color = Palette.Graphite) { actions.abandonPath() }
             }
         } else {
-            Text(
-                "Pick ONE path. Doing one habit well beats juggling five. Each path is ${Balance.PATH_DAYS} check-ins, " +
-                    "and difficulty steps up each week.",
-                style = MaterialTheme.typography.bodySmall, color = Palette.TextDim,
-            )
-            Gap(10.dp)
-            Content.paths.forEach { p ->
-                val color = statColor(p.stat)
-                val done = p.id in state.completedPaths
-                GlassCard(Modifier.fillMaxWidth().padding(bottom = 10.dp), padding = 14.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        KanjiSeal(p.kanji, color, size = 44.dp, filled = done)
-                        RowGap(12.dp)
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(p.title, style = MaterialTheme.typography.titleMedium, color = Palette.Text)
-                                if (done) {
-                                    RowGap(6.dp)
-                                    Pill("MASTERED", Palette.Gold)
-                                }
-                            }
-                            Text(p.pitch, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
-                            Text("${p.mentor.displayName} · ${p.stat.title}", style = MaterialTheme.typography.labelSmall, color = color)
-                        }
+            GroupedList {
+                Content.paths.forEachIndexed { i, p ->
+                    val done = p.id in state.completedPaths
+                    ListRow(
+                        p.title,
+                        subtitle = "${p.pitch}\n${p.mentor.displayName} · ${p.stat.title}",
+                        leading = { IconTile(statColor(p.stat), kanji = p.kanji, size = 36.dp) },
+                        divider = i < Content.paths.lastIndex,
+                        onClick = { actions.startPath(p.id) },
+                    ) {
+                        if (done) Tag("Mastered", Palette.Yellow) else ActionButton("Begin", kind = ButtonKind.Tinted, color = statColor(p.stat), compact = true) { actions.startPath(p.id) }
                     }
-                    Gap(8.dp)
-                    NeonButton("Begin", Modifier.fillMaxWidth(), brush = Brush.linearGradient(listOf(color, Palette.Violet)), glow = color) { actions.startPath(p.id) }
                 }
             }
+            GroupFooter("Pick one path. Doing one habit well beats juggling five. Each path is ${Balance.PATH_DAYS} check-ins, and it steps up each week.")
         }
-        Gap(18.dp)
 
-        SectionHeader("練", "Training Log", Palette.Jade)
+        SectionTitle("Training log")
         Text(
             "Log it after you do it, away from the screen. Honour system: the only person you can cheat here is you.",
-            style = MaterialTheme.typography.bodySmall, color = Palette.TextDim,
+            style = MaterialTheme.typography.bodySmall, color = Palette.Label2, modifier = Modifier.padding(start = 2.dp, bottom = 10.dp),
         )
-        Gap(10.dp)
         Content.actions.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { a ->
@@ -150,41 +139,40 @@ fun PathsScreen(state: GameState, clock: Clock, actions: ChoickyActions) {
                     val color = statColor(a.stat)
                     GlassCard(
                         Modifier.weight(1f).padding(bottom = 10.dp),
-                        padding = 12.dp,
+                        padding = 14.dp,
                         accent = if (count > 0) color else null,
                         onClick = if (capped) null else ({ actions.logAction(a.id) }),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(a.stat.kanji, color = color, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            RowGap(6.dp)
-                            Text("+${a.xp} XP", style = MaterialTheme.typography.labelMedium, color = if (capped) Palette.TextMuted else Palette.Gold, modifier = Modifier.weight(1f))
-                            Text("$count/${a.dailyCap}", style = MaterialTheme.typography.labelSmall, color = Palette.TextMuted)
+                            IconTile(color, kanji = a.stat.kanji, size = 26.dp, dim = capped)
+                            Box(Modifier.weight(1f))
+                            if (count > 0) GlyphIcon(Glyph.Check, Palette.Green, size = 13.dp)
+                            Text(" $count/${a.dailyCap}", style = numberStyle(13.sp, androidx.compose.ui.text.font.FontWeight.Medium), color = Palette.Label3)
                         }
+                        Gap(8.dp)
+                        Text(a.title, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp), color = if (capped) Palette.Label3 else Palette.Label, minLines = 2, maxLines = 3)
                         Gap(4.dp)
-                        Text(a.title, style = MaterialTheme.typography.bodyMedium, color = if (capped) Palette.TextMuted else Palette.Text, minLines = 2)
+                        Text("+${a.xp} XP", style = numberStyle(13.sp), color = if (capped) Palette.Label3 else Palette.Yellow)
                     }
                 }
                 if (row.size == 1) Box(Modifier.weight(1f))
             }
         }
-        Gap(18.dp)
 
-        SectionHeader("称", "Titles", Palette.Gold)
-        GlassCard(Modifier.fillMaxWidth()) {
-            state.titles.forEach { title ->
+        SectionTitle("Titles")
+        GroupedList {
+            state.titles.forEachIndexed { i, title ->
                 val equipped = title == state.equippedTitle
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleSmall, color = if (equipped) Palette.Gold else Palette.Text, modifier = Modifier.weight(1f))
-                    if (equipped) {
-                        Pill("EQUIPPED", Palette.Gold, filled = true)
-                    } else {
-                        GhostButton("Equip", color = Palette.TextDim) { actions.equipTitle(title) }
-                    }
+                ListRow(
+                    title,
+                    divider = i < state.titles.lastIndex,
+                    titleColor = if (equipped) Palette.Yellow else Palette.Label,
+                    onClick = if (equipped) null else ({ actions.equipTitle(title) }),
+                ) {
+                    if (equipped) GlyphIcon(Glyph.Check, Palette.Accent, size = 18.dp) else Text("Equip", style = MaterialTheme.typography.bodyMedium, color = Palette.Accent)
                 }
             }
-            Gap(6.dp)
-            Text("Earn titles from ranks, streaks, bosses and mastered paths.", style = MaterialTheme.typography.bodySmall, color = Palette.TextMuted)
         }
-        Gap(110.dp)
+        GroupFooter("Earn titles from ranks, streaks, bosses and mastered paths.")
     }
 }

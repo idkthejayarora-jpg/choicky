@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import com.choicky.app.ui.theme.ChoickyFonts
 import com.choicky.app.data.GameStore
 import com.choicky.app.platform.AppCatalog
 import com.choicky.app.platform.Permissions
@@ -51,9 +52,18 @@ class ChoickyApp : Application() {
     }
 
     companion object {
-        val displayFont = FontFamily(
-            Font(R.font.rajdhani_bold, FontWeight.Bold),
-            Font(R.font.rajdhani_semibold, FontWeight.SemiBold),
+        /** Inter, Text cut for body sizes and Display cut for large titles and numerals. */
+        val fonts = ChoickyFonts(
+            text = FontFamily(
+                Font(R.font.inter_regular, FontWeight.Normal),
+                Font(R.font.inter_medium, FontWeight.Medium),
+                Font(R.font.inter_semibold, FontWeight.SemiBold),
+                Font(R.font.inter_bold, FontWeight.Bold),
+            ),
+            display = FontFamily(
+                Font(R.font.inter_display_semibold, FontWeight.SemiBold),
+                Font(R.font.inter_display_bold, FontWeight.Bold),
+            ),
         )
     }
 }

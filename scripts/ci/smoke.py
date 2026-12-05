@@ -46,8 +46,46 @@ def sh(cmd: str, check: bool = True) -> str:
 
 
 def shot(name: str) -> None:
-    with open(OUT / f"{name}.png", "wb") as f:
+    path = OUT / f"{name}.png"
+    with open(path, "wb") as f:
         subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, timeout=60)
+    emit_to_log(name, path)
+
+
+def emit_to_log(name: str, path: Path) -> None:
+    """Prints a small JPEG of the screenshot as base64, so it can be read from the job log."""
+    try:
+        import base64
+        import io
+
+        from PIL import Image
+
+        img = Image.open(path).convert("RGB")
+        img.thumbnail((360, 800))
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=72)
+        data = base64.b64encode(buf.getvalue()).decode()
+        print(f"@@SHOT {PKG} {name}")
+        for i in range(0, len(data), 4000):
+            print(data[i:i + 4000])
+        print("@@END", flush=True)
+    except Exception as e:  # noqa: BLE001 - screenshots in the log are best-effort
+        print(f"(no log screenshot for {name}: {e})")
+
+
+def print_texts(root: ET.Element | None = None) -> None:
+    """Dumps every visible text node, to make a failed lookup debuggable from the log."""
+    try:
+        root = root if root is not None else dump()
+    except RuntimeError as e:
+        print(f"(no UI dump: {e})")
+        return
+    print("---- on-screen text ----")
+    for n in root.iter("node"):
+        label = (n.get("text") or n.get("content-desc") or "").strip()
+        if label:
+            print(f"  {n.get('class', '').split('.')[-1]:<14} {n.get('bounds')}  {label!r}")
+    print("------------------------", flush=True)
 
 
 def dump() -> ET.Element:
@@ -103,6 +141,7 @@ def tap_text(pattern: str, timeout: float = 25) -> None:
         time.sleep(1)
     safe = re.sub(r"\W+", "_", pattern)
     shot(f"missing_{safe}")
+    print_texts()
     raise RuntimeError(f"on-screen text not found: {pattern}")
 
 
@@ -158,7 +197,7 @@ def run() -> None:
     shot("01_onboarding")
 
     # Onboarding: intro -> name/stats -> permissions -> Hollow apps -> budget -> begin
-    tap_text(r"I'll help|I’ll help")
+    tap_text(r"Get Started")
     shot("02_name")
     tap_text(r"Continue")
     shot("03_permissions")
@@ -178,7 +217,8 @@ def run() -> None:
         time.sleep(1)
     tap_text(r"Settings")
     shot("04_app_picker")
-    tap_text(r"Guard 1 apps?")
+    # Suggested time-sink apps that are installed (YouTube on this image) start ticked, so the count varies.
+    tap_text(r"Guard \d+ apps?")
     shot("05_budget")
     tap_text(r"Continue")
     tap_text(r"Begin")
@@ -207,12 +247,12 @@ def run() -> None:
     sh(f"am start -W -n {MAIN}")
     time.sleep(4)
     dismiss_overlays()
-    if find(r"I'll help|I’ll help"):
+    if find(r"Get Started"):
         shot("fail_relaunch")
         raise RuntimeError("onboarding shown again after restart: state did not persist")
     shot("09_relaunch_home")
 
-    for i, tab in enumerate(["Dojo", "Quests", "Paths", "Chronicle"], start=10):
+    for i, tab in enumerate(["Focus", "Quests", "Paths", "Insights"], start=10):
         try:
             tap_text(tab, timeout=6)
             time.sleep(1)

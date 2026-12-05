@@ -1,5 +1,10 @@
 package com.choicky.app
 
+import dev.chrisbanes.haze.HazeState
+import com.choicky.app.ui.components.LocalGlassBackdrop
+import com.choicky.app.platform.HazeGlass
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -53,33 +58,36 @@ class MainActivity : ComponentActivity() {
         refreshPermissions()
         val store = choicky.store
         setContent {
-            ChoickyTheme(displayFont = ChoickyApp.displayFont) {
-                val state by store.state.collectAsState()
-                val events by store.events.collectAsState()
-                val usage by store.usage.collectAsState()
-                val now by produceState(System.currentTimeMillis()) {
-                    while (true) {
-                        delay(if (store.current().focus != null) 1_000L else 15_000L)
-                        value = System.currentTimeMillis()
+            val haze = remember { HazeGlass(HazeState()) }
+            ChoickyTheme(fonts = ChoickyApp.fonts) {
+                CompositionLocalProvider(LocalGlassBackdrop provides haze) {
+                    val state by store.state.collectAsState()
+                    val events by store.events.collectAsState()
+                    val usage by store.usage.collectAsState()
+                    val now by produceState(System.currentTimeMillis()) {
+                        while (true) {
+                            delay(if (store.current().focus != null) 1_000L else 15_000L)
+                            value = System.currentTimeMillis()
+                        }
                     }
+                    val env = UiEnv(
+                        apps = apps.value,
+                        usage = usage,
+                        permissions = permissions.value,
+                        baselineScreenMinutes = baselineScreen.value,
+                        baselinePerAppMinutes = baselinePerApp.value,
+                        suggestedHollow = AppCatalog.SUGGESTED,
+                    )
+                    ChoickyRoot(
+                        state = state,
+                        clock = Clock(now),
+                        env = env,
+                        events = events,
+                        actions = actions,
+                        contentModifier = Modifier.safeDrawingPadding(),
+                        back = { enabled, onBack -> BackHandler(enabled, onBack) },
+                    )
                 }
-                val env = UiEnv(
-                    apps = apps.value,
-                    usage = usage,
-                    permissions = permissions.value,
-                    baselineScreenMinutes = baselineScreen.value,
-                    baselinePerAppMinutes = baselinePerApp.value,
-                    suggestedHollow = AppCatalog.SUGGESTED,
-                )
-                ChoickyRoot(
-                    state = state,
-                    clock = Clock(now),
-                    env = env,
-                    events = events,
-                    actions = actions,
-                    contentModifier = Modifier.safeDrawingPadding(),
-                    back = { enabled, onBack -> BackHandler(enabled, onBack) },
-                )
             }
         }
         lifecycleScope.launch {

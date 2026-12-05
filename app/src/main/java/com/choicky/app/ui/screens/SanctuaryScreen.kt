@@ -1,6 +1,6 @@
 package com.choicky.app.ui.screens
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,8 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,32 +18,41 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.choicky.app.ui.ChoickyActions
 import com.choicky.app.ui.UiEnv
-import com.choicky.app.ui.components.BigNumber
+import com.choicky.app.ui.components.ActivityRings
+import com.choicky.app.ui.components.CapsuleBar
+import com.choicky.app.ui.components.CheckCircle
+import com.choicky.app.ui.components.CircleGlyphButton
 import com.choicky.app.ui.components.Companion
 import com.choicky.app.ui.components.Gap
-import com.choicky.app.ui.components.GhostButton
 import com.choicky.app.ui.components.GlassCard
-import com.choicky.app.ui.components.GlowBar
-import com.choicky.app.ui.components.KanjiSeal
+import com.choicky.app.ui.components.Glyph
+import com.choicky.app.ui.components.GlyphIcon
+import com.choicky.app.ui.components.GroupedList
+import com.choicky.app.ui.components.IconTile
 import com.choicky.app.ui.components.KiChip
-import com.choicky.app.ui.components.NeonButton
-import com.choicky.app.ui.components.Pill
+import com.choicky.app.ui.components.ListRow
+import com.choicky.app.ui.components.Metric
+import com.choicky.app.ui.components.PrimaryButton
+import com.choicky.app.ui.components.Ring
 import com.choicky.app.ui.components.RowGap
-import com.choicky.app.ui.components.SectionHeader
+import com.choicky.app.ui.components.ScreenHeader
+import com.choicky.app.ui.components.SectionTitle
 import com.choicky.app.ui.components.SpeechBubble
-import com.choicky.app.ui.components.TwinRing
+import com.choicky.app.ui.components.Tag
+import com.choicky.app.ui.components.UsageBar
+import com.choicky.app.ui.components.ValueChevron
 import com.choicky.app.ui.components.formatMinutes
-import com.choicky.app.ui.theme.LocalDisplayFont
 import com.choicky.app.ui.theme.Palette
+import com.choicky.app.ui.theme.numberStyle
+import com.choicky.app.ui.theme.stageColors
+import com.choicky.app.ui.theme.statColor
 import com.choicky.core.Balance
 import com.choicky.core.Chapter
 import com.choicky.core.Clock
@@ -52,9 +60,30 @@ import com.choicky.core.Content
 import com.choicky.core.GameEngine
 import com.choicky.core.GameState
 import com.choicky.core.Quests
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+
+/** Ring goals: two standard rounds of focus, two real-world actions, every daily quest. */
+const val FOCUS_RING_GOAL = 50
+const val TRAIN_RING_GOAL = 2
+
+data class RingValues(val focus: Int, val train: Int, val quests: Int, val questTotal: Int) {
+    val rings: List<Ring>
+        get() = listOf(
+            Ring(focus / FOCUS_RING_GOAL.toFloat(), Palette.Blue),
+            Ring(train / TRAIN_RING_GOAL.toFloat(), Palette.Green),
+            Ring(if (questTotal == 0) 0f else quests / questTotal.toFloat(), Palette.Orange),
+        )
+}
+
+fun ringValues(state: GameState, clock: Clock): RingValues {
+    val t = state.today
+    val quests = Quests.dailyProgress(state, clock)
+    return RingValues(
+        focus = t.focusMinutes,
+        train = t.totalActions + (if (t.pathCheckedIn) 1 else 0),
+        quests = quests.count { it.claimed },
+        questTotal = quests.size,
+    )
+}
 
 @Composable
 fun SanctuaryScreen(
@@ -71,197 +100,199 @@ fun SanctuaryScreen(
     val t = state.today
     val budget = state.settings.hollowBudgetMinutes
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp),
-    ) {
-        Gap(10.dp)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(state.heroName, style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
-                Text(state.equippedTitle, style = MaterialTheme.typography.labelMedium, color = Palette.Sakura)
-            }
+    ScreenColumn {
+        ScreenHeader("Today", overline = dateLine(clock)) {
             KiChip(state.ki)
-            RowGap(10.dp)
-            Box(Modifier.size(40.dp)) {
-                GlassCard(padding = 0.dp, onClick = onOpenSettings, modifier = Modifier.size(40.dp)) {
-                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Text("設", color = Palette.TextDim, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-        Gap(14.dp)
-
-        // Level / rank / streak
-        GlassCard(Modifier.fillMaxWidth(), accent = Palette.Gold) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RankBadge(state.rank.letter)
-                RowGap(14.dp)
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("LV", style = MaterialTheme.typography.labelLarge, color = Palette.Gold)
-                        RowGap(4.dp)
-                        Text("${state.level}", fontFamily = LocalDisplayFont.current, fontWeight = FontWeight.Bold, fontSize = 34.sp, color = Palette.Text)
-                        RowGap(8.dp)
-                        Text(state.rank.title, style = MaterialTheme.typography.bodySmall, color = Palette.TextDim, modifier = Modifier.padding(bottom = 7.dp))
-                    }
-                    GlowBar(Balance.levelProgress(state.xp), brush = Palette.goldGradient, height = 8.dp)
-                    Gap(4.dp)
-                    val into = state.xp - Balance.xpForLevel(state.level)
-                    Text("$into / ${Balance.xpStep(state.level)} XP", style = MaterialTheme.typography.labelSmall, color = Palette.TextMuted)
-                }
-                RowGap(14.dp)
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("炎", fontSize = 22.sp, color = Palette.Ember, fontWeight = FontWeight.Bold)
-                    Text("${state.streak.current}", fontFamily = LocalDisplayFont.current, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Palette.Text)
-                    Text("盾 ${state.streak.shields}", style = MaterialTheme.typography.labelSmall, color = Palette.Cyan)
-                }
-            }
+            CircleGlyphButton(Glyph.Gear, onClick = onOpenSettings)
         }
 
         if (!env.permissions.guardianReady) {
-            Gap(12.dp)
-            GlassCard(Modifier.fillMaxWidth(), accent = Palette.Danger, onClick = onOpenSettings) {
-                Text("THE GATE IS DOWN", style = MaterialTheme.typography.labelLarge, color = Palette.Danger)
-                Text(
-                    "Choicky needs Usage Access and Display-over-apps to guard your Hollow apps. Tap to fix.",
-                    style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim,
-                )
+            GlassCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), accent = Palette.Red, onClick = onOpenSettings) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(Palette.Red, glyph = Glyph.Shield)
+                    RowGap(12.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text("The Gate is down", style = MaterialTheme.typography.titleMedium, color = Palette.Label)
+                        Text("Allow Usage Access and Display over other apps so Choicky can guard your Hollow apps.", style = MaterialTheme.typography.bodySmall, color = Palette.Label2)
+                    }
+                    ValueChevron()
+                }
             }
         }
+
+        // Yori
+        GlassCard(Modifier.fillMaxWidth(), padding = 16.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Companion(stage = state.stage, mood = mood, size = 132.dp, onTap = { lineSeed++ })
+                RowGap(6.dp)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(state.companionName, style = MaterialTheme.typography.titleLarge, color = Palette.Label)
+                        RowGap(8.dp)
+                        Tag(state.stage.title, stageColors(state.stage).glow)
+                    }
+                    Gap(8.dp)
+                    SpeechBubble(Content.companionLine(mood, lineSeed))
+                }
+            }
+        }
+
+        // Rings
+        SectionTitle("Activity")
+        val rv = ringValues(state, clock)
+        GlassCard(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ActivityRings(rv.rings, size = 132.dp)
+                RowGap(20.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RingLegend("Focus", "${rv.focus}/$FOCUS_RING_GOAL", "MIN", Palette.Blue)
+                    RingLegend("Train", "${rv.train}/$TRAIN_RING_GOAL", "ACTS", Palette.Green)
+                    RingLegend("Quests", "${rv.quests}/${rv.questTotal}", "DONE", Palette.Orange)
+                }
+            }
+        }
+
+        // Screen Time style Hollow card
+        SectionTitle("Hollow apps", action = "Insights", onAction = { onOpenTab(Tab.CHRONICLE) })
+        val over = t.hollowMinutes > budget
+        GlassCard(Modifier.fillMaxWidth(), accent = if (over) Palette.Red else null) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(formatMinutes(t.hollowMinutes), style = numberStyle(36.sp), color = if (over) Palette.Red else Palette.Label)
+                RowGap(8.dp)
+                Text("of ${formatMinutes(budget)} daily budget", style = MaterialTheme.typography.bodySmall, color = Palette.Label2, modifier = Modifier.padding(bottom = 7.dp))
+            }
+            val delta = deltaText(t.hollowMinutes, recentAverage(state) { it.hollowMinutes }, "vs 7-day avg")
+                ?: deltaText(t.hollowMinutes, state.baselineHollowMinutes, "vs before Choicky")
+            if (delta != null) Text(delta.first, style = MaterialTheme.typography.labelMedium, color = delta.second)
+            Gap(12.dp)
+            val slices = hollowSlices(state, env.usage, env.apps)
+            UsageBar(slices.map { it.minutes.toFloat() to it.color }, budget.toFloat())
+            if (slices.isNotEmpty()) {
+                Gap(10.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    slices.forEach { s ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f, fill = false)) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(s.color))
+                            RowGap(5.dp)
+                            Text("${s.label} ${formatMinutes(s.minutes)}", style = MaterialTheme.typography.labelMedium, color = Palette.Label2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            Gap(14.dp)
+            Row {
+                Metric(formatMinutes(t.screenMinutes), "Screen · goal ${formatMinutes(state.settings.screenGoalMinutes)}", Modifier.weight(1.4f), size = 20,
+                    color = if (t.screenMinutes > state.settings.screenGoalMinutes) Palette.Orange else Palette.Label)
+                Metric("${t.pickups}", "Pickups", Modifier.weight(1f), size = 20)
+                Metric("${t.resists}", "Turned back", Modifier.weight(1f), size = 20, color = Palette.Mint)
+            }
+        }
+
+        Gap(16.dp)
+        PrimaryButton(
+            if (state.focus != null) "Return to Focus" else "Start Focus",
+            Modifier.fillMaxWidth(),
+            glyph = Glyph.Timer,
+            sub = if (state.focus != null) "Session in progress" else "Seal your Hollow apps and train",
+        ) { onOpenTab(Tab.DOJO) }
 
         val chapter = GameEngine.nextUnseenChapter(state)
         if (chapter != null) {
             Gap(12.dp)
-            GlassCard(Modifier.fillMaxWidth(), accent = Palette.Violet, onClick = { onOpenStory(chapter) }) {
-                Text("NEW CHAPTER", style = MaterialTheme.typography.labelMedium, color = Palette.Violet)
-                Text(chapter.title, style = MaterialTheme.typography.titleMedium, color = Palette.Text)
+            GlassCard(Modifier.fillMaxWidth(), accent = Palette.Indigo, onClick = { onOpenStory(chapter) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(Palette.Indigo, glyph = Glyph.Book)
+                    RowGap(12.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text("New chapter", style = MaterialTheme.typography.labelMedium, color = Palette.Indigo)
+                        Text(chapter.title, style = MaterialTheme.typography.titleMedium, color = Palette.Label)
+                    }
+                    ValueChevron()
+                }
             }
         }
 
-        // Companion
-        Gap(8.dp)
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            SpeechBubble(Content.companionLine(mood, lineSeed), Modifier.padding(horizontal = 18.dp))
-            Companion(stage = state.stage, mood = mood, size = 220.dp, onTap = { lineSeed++ })
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(state.companionName, style = MaterialTheme.typography.headlineSmall, color = Palette.Text)
-                RowGap(8.dp)
-                Pill(state.stage.title.uppercase(), Palette.Sakura)
-            }
-        }
-        Gap(14.dp)
-
-        // Today
+        // Progress
+        SectionTitle("Progress")
         GlassCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TwinRing(
-                    outer = t.hollowMinutes / budget.coerceAtLeast(1).toFloat(),
-                    inner = t.focusMinutes / 50f,
-                    outerOver = t.hollowMinutes > budget,
-                    size = 150.dp,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            formatMinutes(t.hollowMinutes), fontFamily = LocalDisplayFont.current, fontWeight = FontWeight.Bold,
-                            fontSize = 26.sp, color = if (t.hollowMinutes > budget) Palette.Danger else Palette.Text,
-                        )
-                        Text("/ ${formatMinutes(budget)}", style = MaterialTheme.typography.labelMedium, color = Palette.TextDim)
-                        Text("HOLLOW", style = MaterialTheme.typography.labelSmall, color = Palette.TextMuted)
+                RankBadge(state.rank)
+                RowGap(14.dp)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("Level ${state.level}", style = MaterialTheme.typography.titleLarge, color = Palette.Label)
+                        RowGap(8.dp)
+                        Text(state.rank.title, style = MaterialTheme.typography.bodySmall, color = Palette.Label2, modifier = Modifier.padding(bottom = 3.dp))
                     }
+                    Gap(8.dp)
+                    CapsuleBar(Balance.levelProgress(state.xp), color = Palette.Yellow)
+                    Gap(5.dp)
+                    val into = state.xp - Balance.xpForLevel(state.level)
+                    Text("$into / ${Balance.xpStep(state.level)} XP", style = MaterialTheme.typography.labelMedium, color = Palette.Label3)
                 }
-                RowGap(16.dp)
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BigNumber(formatMinutes(t.screenMinutes), "Screen / ${formatMinutes(state.settings.screenGoalMinutes)} goal",
-                        color = if (t.screenMinutes > state.settings.screenGoalMinutes) Palette.Ember else Palette.Text)
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        BigNumber("${t.focusMinutes}", "Focus min", color = Palette.Cyan)
-                        BigNumber("${t.resists}", "Resists", color = Palette.Sakura)
+                RowGap(14.dp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    GlyphIcon(Glyph.Flame, Palette.Orange, size = 22.dp)
+                    Text("${state.streak.current}", style = numberStyle(22.sp), color = Palette.Label)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GlyphIcon(Glyph.Shield, Palette.Cyan, size = 11.dp)
+                        Text(" ${state.streak.shields}", style = MaterialTheme.typography.labelMedium, color = Palette.Cyan)
                     }
-                    BigNumber("${t.pickups}", "Pickups")
                 }
             }
         }
-        Gap(14.dp)
-
-        NeonButton(
-            if (state.focus != null) "Return to the Dojo" else "Enter the Dojo",
-            Modifier.fillMaxWidth(),
-            brush = Palette.focusGradient,
-            glow = Palette.Cyan,
-            sub = if (state.focus != null) "Session in progress" else "Seal your Hollow apps and train",
-        ) { onOpenTab(Tab.DOJO) }
-        Gap(10.dp)
-        GhostButton("Log real-world training", Modifier.fillMaxWidth(), sub = "Read, move, make, connect: earn stat XP") { onOpenTab(Tab.PATHS) }
-        Gap(18.dp)
 
         // Weekly boss
-        val bossName = Quests.weeklyBossName(clock)
-        val hp = 1f - state.week.focusMinutes / Balance.WEEKLY_BOSS_HP.toFloat()
-        SectionHeader("週", "Weekly Boss", Palette.Danger)
-        GlassCard(Modifier.fillMaxWidth(), accent = Palette.Danger, onClick = { onOpenTab(Tab.QUESTS) }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(bossName, style = MaterialTheme.typography.titleMedium, color = Palette.Text)
-                    Text(
-                        if (state.week.bossDefeated) "Defeated this week." else "Deal damage with focus minutes. Resets Monday.",
-                        style = MaterialTheme.typography.bodySmall, color = Palette.TextDim,
-                    )
-                }
-                Text(
-                    if (state.week.bossDefeated) "撃破" else "${(hp.coerceAtLeast(0f) * Balance.WEEKLY_BOSS_HP).toInt()} HP",
-                    style = MaterialTheme.typography.labelLarge, color = Palette.Danger,
-                )
-            }
-            Gap(8.dp)
-            GlowBar(hp, brush = Brush.horizontalGradient(listOf(Palette.Danger, Palette.Ember)), height = 10.dp, segments = 10)
-        }
-        Gap(18.dp)
-
-        // Daily quests preview
-        SectionHeader("任", "Daily Trial", Palette.Gold)
+        SectionTitle("Weekly boss", action = "Quests", onAction = { onOpenTab(Tab.QUESTS) })
+        val hpLeft = (Balance.WEEKLY_BOSS_HP - state.week.focusMinutes).coerceAtLeast(0)
         GlassCard(Modifier.fillMaxWidth(), onClick = { onOpenTab(Tab.QUESTS) }) {
-            Quests.dailyProgress(state, clock).forEach { q ->
-                Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    KanjiSeal(q.quest.stat.kanji, com.choicky.app.ui.theme.statColor(q.quest.stat), size = 30.dp, filled = q.claimed)
-                    RowGap(10.dp)
-                    Column(Modifier.weight(1f)) {
-                        Text(q.quest.title, style = MaterialTheme.typography.titleSmall, color = if (q.claimed) Palette.TextMuted else Palette.Text)
-                        Text(q.quest.detail, style = MaterialTheme.typography.bodySmall, color = Palette.TextMuted)
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconTile(Palette.Red, glyph = Glyph.Bolt, dim = state.week.bossDefeated)
+                RowGap(12.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(Quests.weeklyBossName(clock), style = MaterialTheme.typography.titleMedium, color = Palette.Label)
                     Text(
-                        if (q.claimed) "✓" else if (q.complete) "CLAIM" else q.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (q.complete && !q.claimed) Palette.Gold else Palette.TextDim,
+                        if (state.week.bossDefeated) "Defeated this week" else "Every focus minute is one hit · resets Monday",
+                        style = MaterialTheme.typography.bodySmall, color = Palette.Label2,
                     )
+                }
+                Text(if (state.week.bossDefeated) "Down" else "$hpLeft HP", style = numberStyle(15.sp), color = if (state.week.bossDefeated) Palette.Green else Palette.Red)
+            }
+            Gap(10.dp)
+            CapsuleBar(hpLeft / Balance.WEEKLY_BOSS_HP.toFloat(), color = Palette.Red)
+        }
+
+        // Daily quests
+        SectionTitle("Daily trial", action = "All", onAction = { onOpenTab(Tab.QUESTS) })
+        GroupedList {
+            val qs = Quests.dailyProgress(state, clock)
+            qs.forEachIndexed { i, q ->
+                ListRow(
+                    q.quest.title,
+                    subtitle = q.quest.detail,
+                    leading = { IconTile(statColor(q.quest.stat), kanji = q.quest.stat.kanji, dim = q.claimed) },
+                    divider = i < qs.lastIndex,
+                    titleColor = if (q.claimed) Palette.Label3 else Palette.Label,
+                    onClick = { onOpenTab(Tab.QUESTS) },
+                ) {
+                    if (q.claimed || q.complete) {
+                        CheckCircle(q.claimed, if (q.claimed) Palette.Green else Palette.Yellow)
+                    } else {
+                        Text(q.label, style = MaterialTheme.typography.labelMedium, color = Palette.Label2)
+                    }
                 }
             }
         }
-        Gap(110.dp)
     }
 }
 
-/** Hexagonal rank crest. */
 @Composable
-fun RankBadge(letter: String, size: androidx.compose.ui.unit.Dp = 64.dp) {
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
-            val c = Offset(this.size.width / 2, this.size.height / 2)
-            val r = this.size.minDimension / 2 * 0.95f
-            val p = Path()
-            for (i in 0 until 6) {
-                val a = PI / 6 + i * PI / 3
-                val x = c.x + (cos(a) * r).toFloat()
-                val y = c.y + (sin(a) * r).toFloat()
-                if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
-            }
-            p.close()
-            drawPath(p, Brush.linearGradient(listOf(Palette.Night3, Palette.Night1)))
-            drawPath(p, Brush.sweepGradient(listOf(Palette.Gold, Palette.Ember, Palette.Sakura, Palette.Gold), c), style = Stroke(5f))
+private fun RingLegend(label: String, value: String, unit: String, color: Color) {
+    Column {
+        Text(label, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = Palette.Label)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, style = numberStyle(20.sp), color = color)
+            Text(" $unit", style = MaterialTheme.typography.labelSmall, color = color.copy(alpha = 0.8f), modifier = Modifier.padding(bottom = 3.dp))
         }
-        Text(letter, fontFamily = LocalDisplayFont.current, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.5f).sp, color = Palette.Gold)
     }
 }

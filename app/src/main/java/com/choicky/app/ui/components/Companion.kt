@@ -42,10 +42,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private const val TAU = (2 * PI).toFloat()
+private val Ink = Color(0xFF0B0E14)
 
 /**
- * Yori, the lantern spirit. Drawn entirely in code (no image assets) so she
+ * Yori, the lantern spirit. Drawn entirely in code (no image assets) so it
  * scales to any density and can react to mood and evolve without new art.
+ * Cool steel at first, gold at the final form; no blush, sharp eyes.
  * Drop-in commissioned art can replace this later without touching game logic.
  */
 @Composable
@@ -100,7 +102,7 @@ fun Companion(
 }
 
 private fun StageColors.desaturated(): StageColors {
-    val grey = Color(0xFF9C95B8)
+    val grey = Color(0xFF8A93A6)
     return StageColors(lerp(light, grey, 0.45f), lerp(deep, grey, 0.55f), lerp(glow, grey, 0.6f), lerp(iris, grey, 0.4f))
 }
 
@@ -193,7 +195,7 @@ private fun DrawScope.drawEars(cx: Float, cy: Float, s: Float, c: StageColors, t
                 quadraticBezierTo(cx + side * s * 0.26f, cy - s * 0.26f, cx + side * s * 0.22f, cy - s * 0.15f)
                 close()
             }
-            drawPath(inner, Palette.Sakura.copy(alpha = 0.75f))
+            drawPath(inner, lerp(c.deep, Palette.Base, 0.35f).copy(alpha = 0.85f))
         }
     }
 }
@@ -229,14 +231,9 @@ private fun DrawScope.drawFace(cx: Float, cy: Float, s: Float, c: StageColors, m
     val eyeY = fy + r * 0.08f
     val eyeDx = r * 0.42f
     val ew = r * 0.34f
-    val eh = r * 0.46f
+    val eh = r * 0.42f
     val line = Stroke(width = s * 0.014f, cap = StrokeCap.Round)
 
-    // Blush
-    val blushAlpha = if (mood == Mood.RADIANT || mood == Mood.HAPPY) 0.6f else 0.35f
-    for (side in listOf(-1f, 1f)) {
-        drawOval(Palette.Sakura.copy(alpha = blushAlpha), topLeft = Offset(cx + side * r * 0.66f - r * 0.16f, eyeY + r * 0.28f), size = Size(r * 0.32f, r * 0.13f))
-    }
 
     for (side in listOf(-1f, 1f)) {
         val ex = cx + side * eyeDx
@@ -247,42 +244,44 @@ private fun DrawScope.drawFace(cx: Float, cy: Float, s: Float, c: StageColors, m
                     moveTo(ex - ew * 0.55f, eyeY + eh * 0.1f)
                     quadraticBezierTo(ex, eyeY - eh * 0.45f, ex + ew * 0.55f, eyeY + eh * 0.1f)
                 }
-                drawPath(p, Palette.Ink, style = line)
+                drawPath(p, Ink, style = line)
             }
             Mood.SLEEPY -> {
                 val p = Path().apply {
                     moveTo(ex - ew * 0.5f, eyeY)
                     quadraticBezierTo(ex, eyeY + eh * 0.3f, ex + ew * 0.5f, eyeY)
                 }
-                drawPath(p, Palette.Ink, style = line)
+                drawPath(p, Ink, style = line)
             }
             else -> {
                 val lid = if (mood == Mood.DRAINED) 0.55f else 1f
                 val h = eh * blink * lid
                 if (h < eh * 0.15f) {
-                    drawLine(Palette.Ink, Offset(ex - ew * 0.5f, eyeY), Offset(ex + ew * 0.5f, eyeY), strokeWidth = s * 0.014f, cap = StrokeCap.Round)
+                    drawLine(Ink, Offset(ex - ew * 0.5f, eyeY), Offset(ex + ew * 0.5f, eyeY), strokeWidth = s * 0.014f, cap = StrokeCap.Round)
                 } else {
                     val top = eyeY + (eh - h) / 2f + if (mood == Mood.DRAINED) eh * 0.2f else 0f
-                    drawOval(Palette.Ink, topLeft = Offset(ex - ew / 2f, top), size = Size(ew, h))
+                    drawOval(Ink, topLeft = Offset(ex - ew / 2f, top), size = Size(ew, h))
                     drawOval(
-                        Brush.verticalGradient(listOf(Palette.Ink, c.iris, lerp(c.iris, Color.White, 0.35f)), startY = top, endY = top + h),
+                        Brush.verticalGradient(listOf(Ink, c.iris, lerp(c.iris, Color.White, 0.35f)), startY = top, endY = top + h),
                         topLeft = Offset(ex - ew * 0.38f, top + h * 0.18f), size = Size(ew * 0.76f, h * 0.76f),
                     )
-                    drawCircle(Palette.Ink, radius = ew * 0.16f, center = Offset(ex, top + h * 0.55f))
+                    drawCircle(Ink, radius = ew * 0.16f, center = Offset(ex, top + h * 0.55f))
                     // Signature anime highlights
                     drawCircle(Color.White, radius = ew * 0.2f, center = Offset(ex - ew * 0.14f, top + h * 0.3f))
                     drawCircle(Color.White.copy(alpha = 0.9f), radius = ew * 0.09f, center = Offset(ex + ew * 0.17f, top + h * 0.68f))
+                    // Upper lid, slanting down toward the nose: a calmer, sharper look
+                    drawLine(Ink, Offset(ex + side * ew * 0.62f, top + h * 0.02f), Offset(ex - side * ew * 0.52f, top + h * 0.2f), strokeWidth = s * 0.017f, cap = StrokeCap.Round)
                     if (mood == Mood.FIRED_UP) drawSparkle(Offset(ex + ew * 0.05f, top + h * 0.45f), ew * 0.22f, Color.White)
                     if (mood == Mood.DRAINED) {
-                        drawLine(Palette.Ink, Offset(ex - ew * 0.6f, top), Offset(ex + ew * 0.6f, top), strokeWidth = s * 0.012f, cap = StrokeCap.Round)
+                        drawLine(Ink, Offset(ex - ew * 0.6f, top), Offset(ex + ew * 0.6f, top), strokeWidth = s * 0.012f, cap = StrokeCap.Round)
                     }
                 }
             }
         }
         // Brows
         when (mood) {
-            Mood.WORRIED -> drawLine(Palette.Ink, Offset(ex - side * ew * 0.5f, eyeY - eh * 0.72f), Offset(ex + side * ew * 0.4f, eyeY - eh * 0.95f), strokeWidth = s * 0.011f, cap = StrokeCap.Round)
-            Mood.FIRED_UP -> drawLine(Palette.Ink, Offset(ex - side * ew * 0.5f, eyeY - eh * 0.95f), Offset(ex + side * ew * 0.4f, eyeY - eh * 0.68f), strokeWidth = s * 0.013f, cap = StrokeCap.Round)
+            Mood.WORRIED -> drawLine(Ink, Offset(ex - side * ew * 0.5f, eyeY - eh * 0.72f), Offset(ex + side * ew * 0.4f, eyeY - eh * 0.95f), strokeWidth = s * 0.011f, cap = StrokeCap.Round)
+            Mood.FIRED_UP -> drawLine(Ink, Offset(ex - side * ew * 0.5f, eyeY - eh * 0.95f), Offset(ex + side * ew * 0.4f, eyeY - eh * 0.68f), strokeWidth = s * 0.013f, cap = StrokeCap.Round)
             else -> Unit
         }
     }
@@ -290,17 +289,17 @@ private fun DrawScope.drawFace(cx: Float, cy: Float, s: Float, c: StageColors, m
     // Mouth
     val my = fy + r * 0.5f
     when (mood) {
-        Mood.FIRED_UP -> drawOval(Palette.Ink, topLeft = Offset(cx - r * 0.09f, my - r * 0.06f), size = Size(r * 0.18f, r * 0.16f))
-        Mood.DRAINED -> drawLine(Palette.Ink, Offset(cx - r * 0.08f, my), Offset(cx + r * 0.08f, my), strokeWidth = s * 0.01f, cap = StrokeCap.Round)
+        Mood.FIRED_UP -> drawOval(Ink, topLeft = Offset(cx - r * 0.09f, my - r * 0.06f), size = Size(r * 0.18f, r * 0.16f))
+        Mood.DRAINED -> drawLine(Ink, Offset(cx - r * 0.08f, my), Offset(cx + r * 0.08f, my), strokeWidth = s * 0.01f, cap = StrokeCap.Round)
         Mood.WORRIED -> {
             val p = Path().apply {
                 moveTo(cx - r * 0.1f, my + r * 0.03f)
                 quadraticBezierTo(cx - r * 0.05f, my - r * 0.04f, cx, my + r * 0.02f)
                 quadraticBezierTo(cx + r * 0.05f, my - r * 0.04f, cx + r * 0.1f, my + r * 0.03f)
             }
-            drawPath(p, Palette.Ink, style = Stroke(width = s * 0.009f, cap = StrokeCap.Round))
+            drawPath(p, Ink, style = Stroke(width = s * 0.009f, cap = StrokeCap.Round))
         }
-        Mood.SLEEPY -> drawCircle(Palette.Ink.copy(alpha = 0.8f), radius = r * 0.035f, center = Offset(cx, my))
+        Mood.SLEEPY -> drawCircle(Ink.copy(alpha = 0.8f), radius = r * 0.035f, center = Offset(cx, my))
         else -> {
             // Cat-like "w" mouth
             val p = Path().apply {
@@ -308,7 +307,7 @@ private fun DrawScope.drawFace(cx: Float, cy: Float, s: Float, c: StageColors, m
                 quadraticBezierTo(cx - r * 0.065f, my + r * 0.08f, cx, my - r * 0.01f)
                 quadraticBezierTo(cx + r * 0.065f, my + r * 0.08f, cx + r * 0.13f, my - r * 0.02f)
             }
-            drawPath(p, Palette.Ink, style = Stroke(width = s * 0.009f, cap = StrokeCap.Round))
+            drawPath(p, Ink, style = Stroke(width = s * 0.009f, cap = StrokeCap.Round))
         }
     }
 }
@@ -345,7 +344,7 @@ private fun DrawScope.drawFlame(at: Offset, h: Float, c: StageColors, t: Float) 
         cubicTo(at.x - h * 0.5f, at.y + h * 0.4f, at.x - h * 0.7f, at.y - h * 0.3f, at.x, at.y - h * flick)
         close()
     }
-    drawPath(p, Brush.verticalGradient(listOf(Color.White, Palette.Gold, Palette.Ember), startY = at.y - h, endY = at.y + h * 0.4f))
+    drawPath(p, Brush.verticalGradient(listOf(Color.White, c.glow, c.iris), startY = at.y - h, endY = at.y + h * 0.4f))
 }
 
 private fun DrawScope.drawSparkle(at: Offset, r: Float, color: Color) {
@@ -366,7 +365,7 @@ private fun DrawScope.drawMoodFx(cx: Float, cy: Float, s: Float, mood: Mood, t: 
             val phase = (t * 2 + i * 0.25f) % 1f
             val a = TAU * i / 4f + 0.6f
             val d = s * (0.3f + 0.1f * phase)
-            drawSparkle(Offset(cx + cos(a) * d, cy - s * 0.05f + sin(a) * d * 0.8f), s * 0.03f * (1f - phase), Palette.Gold.copy(alpha = 1f - phase))
+            drawSparkle(Offset(cx + cos(a) * d, cy - s * 0.05f + sin(a) * d * 0.8f), s * 0.03f * (1f - phase), Palette.Cyan.copy(alpha = 1f - phase))
         }
         Mood.WORRIED -> {
             val drop = Path().apply {
@@ -394,7 +393,7 @@ private fun DrawScope.drawMoodFx(cx: Float, cy: Float, s: Float, mood: Mood, t: 
             val phase = (t * 3 + i / 6f) % 1f
             val x = cx + (i - 2.5f) * s * 0.09f
             val y = cy + s * 0.35f - phase * s * 0.6f
-            drawCircle(Palette.Ember.copy(alpha = (1f - phase) * 0.8f), radius = s * 0.012f * (1f - phase), center = Offset(x, y))
+            drawCircle(Palette.Orange.copy(alpha = (1f - phase) * 0.8f), radius = s * 0.012f * (1f - phase), center = Offset(x, y))
         }
         else -> Unit
     }

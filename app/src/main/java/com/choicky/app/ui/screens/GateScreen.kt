@@ -6,7 +6,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,31 +28,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.choicky.app.ui.AppInfo
+import com.choicky.app.ui.components.ActionButton
+import com.choicky.app.ui.components.Atmosphere
+import com.choicky.app.ui.components.Backdrop
+import com.choicky.app.ui.components.ButtonKind
 import com.choicky.app.ui.components.Companion
 import com.choicky.app.ui.components.Gap
-import com.choicky.app.ui.components.GhostButton
 import com.choicky.app.ui.components.GlassCard
+import com.choicky.app.ui.components.Glyph
 import com.choicky.app.ui.components.HoldButton
 import com.choicky.app.ui.components.KiChip
+import com.choicky.app.ui.components.Material
 import com.choicky.app.ui.components.MicroQuestRunner
-import com.choicky.app.ui.components.NeonButton
-import com.choicky.app.ui.components.NightSky
+import com.choicky.app.ui.components.PrimaryButton
 import com.choicky.app.ui.components.RowGap
+import com.choicky.app.ui.components.SecondaryButton
 import com.choicky.app.ui.components.SpeechBubble
 import com.choicky.app.ui.components.formatClock
 import com.choicky.app.ui.components.formatMinutes
-import com.choicky.app.ui.theme.LocalDisplayFont
+import com.choicky.app.ui.components.glassLayer
 import com.choicky.app.ui.theme.Palette
+import com.choicky.app.ui.theme.numberStyle
 import com.choicky.core.Balance
 import com.choicky.core.Clock
 import com.choicky.core.Content
@@ -65,11 +71,6 @@ import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
-/**
- * The Gate: what you see when a Hollow app opens. The design rule is
- * asymmetric friction: turning back is instant and rewarded; going in
- * requires a breath, costs Ki, and gets slower with every repeat visit.
- */
 @Composable
 fun GateScreen(
     state: GameState,
@@ -101,109 +102,116 @@ fun GateScreen(
         }
     }
     val overBudget = state.today.hollowMinutes >= state.settings.hollowBudgetMinutes
+    val bedtime = GameEngine.isBedtime(state.settings, clock.hour)
     val label = app?.label ?: "this app"
 
     Box(Modifier.fillMaxSize()) {
-        NightSky(petals = 6, skyline = false, fog = true)
+        Backdrop(
+            Modifier.glassLayer(0f),
+            atmosphere = if (focus != null) Atmosphere.Focus else if (bedtime) Atmosphere.Night else Atmosphere.Alert,
+            skyline = false,
+            fog = true,
+        )
         val running = micro
         if (running != null) {
-            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                MicroQuestRunner(running, onDone = { onMicroDone(running.id) }, onCancel = { micro = null })
+            Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                GlassCard(Modifier.widthIn(max = 460.dp).fillMaxWidth(), material = Material.Thick, padding = 22.dp) {
+                    MicroQuestRunner(running, onDone = { onMicroDone(running.id) }, onCancel = { micro = null })
+                }
             }
             return@Box
         }
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Gap(28.dp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val icon = app?.icon
-                if (icon != null) Image(icon, null, Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)))
-                RowGap(10.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.titleLarge, color = Palette.Text)
-                    Text(
-                        "${formatMinutes(appMinutesToday)} today · visit #${opensBefore + 1}",
-                        style = MaterialTheme.typography.bodySmall, color = Palette.TextDim,
-                    )
-                }
-                KiChip(state.ki)
-            }
-            Gap(6.dp)
-            Text("門", fontSize = 64.sp, color = Palette.Sakura.copy(alpha = 0.85f), fontWeight = FontWeight.Bold)
-            Text("THE GATE", style = MaterialTheme.typography.labelLarge, color = Palette.TextDim, letterSpacing = 6.sp)
-            Gap(8.dp)
-            SpeechBubble(Content.gateLine(opensBefore, focus != null, overBudget))
-            Companion(stage = state.stage, mood = if (focus != null) Mood.FIRED_UP else Mood.WORRIED, size = 170.dp)
-
-            if (focus != null) {
-                val left = ((focus.endsAt - clock.nowMillis) / 1000).coerceAtLeast(0)
-                GlassCard(Modifier.fillMaxWidth(), accent = Palette.Cyan) {
-                    Text("DOJO SEALED", style = MaterialTheme.typography.labelLarge, color = Palette.Cyan)
-                    Text(formatClock(left), fontFamily = LocalDisplayFont.current, fontWeight = FontWeight.Bold, fontSize = 44.sp, color = Palette.Text)
-                    Text("left against ${focus.bossName}. No Ki can open this Gate during training.", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Gap(20.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (app != null) AppIcon(app, 42.dp)
+                    RowGap(12.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.titleLarge, color = Palette.Label, maxLines = 1)
+                        Text("${formatMinutes(appMinutesToday)} today · visit ${opensBefore + 1}", style = MaterialTheme.typography.bodySmall, color = Palette.Label2)
+                    }
+                    KiChip(state.ki)
                 }
                 Gap(14.dp)
-                NeonButton("Back to training", Modifier.fillMaxWidth(), brush = Palette.focusGradient, glow = Palette.Cyan, sub = "+XP for turning back") { onResist() }
+                Companion(stage = state.stage, mood = if (focus != null) Mood.FIRED_UP else Mood.WORRIED, size = 150.dp)
+                SpeechBubble(Content.gateLine(opensBefore, focus != null, overBudget))
+                Gap(16.dp)
+
+                if (focus != null) {
+                    val left = ((focus.endsAt - clock.nowMillis) / 1000).coerceAtLeast(0)
+                    GlassCard(Modifier.fillMaxWidth(), accent = Palette.Blue) {
+                        Text("Focus session · sealed", style = MaterialTheme.typography.labelMedium, color = Palette.Blue)
+                        Text(formatClock(left), style = numberStyle(46.sp), color = Palette.Label)
+                        Text("left against ${focus.bossName}. No Ki opens this Gate during a session.", style = MaterialTheme.typography.bodySmall, color = Palette.Label2)
+                    }
+                    Gap(14.dp)
+                    PrimaryButton("Back to focus", Modifier.fillMaxWidth(), glyph = Glyph.Timer, sub = "+XP for turning back") { onResist() }
+                    Gap(10.dp)
+                    HoldButton("Hold to end the session early", Modifier.fillMaxWidth()) { onAbandonFocus() }
+                    Gap(24.dp)
+                    return@Column
+                }
+
+                PrimaryButton(
+                    "Turn back",
+                    Modifier.fillMaxWidth(),
+                    color = Palette.Label,
+                    glyph = Glyph.Back,
+                    sub = Balance.resistXp(state.today.resists).let { if (it > 0) "+$it XP · +${Balance.resistKi(state.today.resists)} Ki" else "Still a win" },
+                ) { onResist() }
                 Gap(10.dp)
-                HoldButton("Hold to abandon the round", Modifier.fillMaxWidth()) { onAbandonFocus() }
-                Gap(24.dp)
-                return@Column
-            }
+                val suggestion = Content.microQuests[Math.floorMod(opensBefore + clock.date.dayOfYear, Content.microQuests.size)]
+                SecondaryButton(suggestion.text, Modifier.fillMaxWidth(), color = Palette.Mint, sub = "${suggestion.seconds}s micro-quest · +${Balance.MICRO_XP} XP") {
+                    micro = suggestion
+                }
+                Gap(20.dp)
 
-            NeonButton(
-                "Turn back",
-                Modifier.fillMaxWidth(),
-                sub = Balance.resistXp(state.today.resists).let { if (it > 0) "+$it XP  +${Balance.resistKi(state.today.resists)} Ki" else "Still a win" },
-            ) { onResist() }
-            Gap(10.dp)
-            val suggestion = Content.microQuests[Math.floorMod(opensBefore + clock.date.dayOfYear, Content.microQuests.size)]
-            GhostButton("Swap the urge: ${suggestion.text}", Modifier.fillMaxWidth(), color = Palette.Jade, sub = "${suggestion.seconds}s micro-quest, +${Balance.MICRO_XP} XP") {
-                micro = suggestion
-            }
-            Gap(16.dp)
-
-            if (remaining > 0) {
-                BreathRing(remaining, delaySec)
-            } else {
-                Text("STILL WANT IN?", style = MaterialTheme.typography.labelMedium, color = Palette.TextMuted)
-                Gap(8.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (m in listOf(5, 15)) {
-                        val cost = GameEngine.allowanceCost(state, m, clock)
-                        GhostButton(
-                            "Enter $m min",
-                            Modifier.weight(1f),
-                            color = Palette.Gold,
-                            enabled = state.ki >= cost,
-                            sub = if (state.ki >= cost) "$cost Ki" else "Need $cost Ki",
-                        ) { onBuy(m) }
+                if (remaining > 0) {
+                    BreathRing(remaining, delaySec)
+                } else {
+                    Text("Still want in?", style = MaterialTheme.typography.titleSmall, color = Palette.Label2)
+                    Gap(10.dp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (m in listOf(5, 15)) {
+                            val cost = GameEngine.allowanceCost(state, m, clock)
+                            ActionButton(
+                                "$m min",
+                                Modifier.weight(1f),
+                                kind = ButtonKind.Glass,
+                                enabled = state.ki >= cost,
+                                sub = if (state.ki >= cost) "$cost Ki" else "Need $cost Ki",
+                            ) { onBuy(m) }
+                        }
+                    }
+                    if (overBudget || bedtime) {
+                        Text(
+                            if (overBudget) "Over budget: prices doubled." else "Downtime: prices doubled.",
+                            style = MaterialTheme.typography.bodySmall, color = Palette.Orange, modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    Gap(14.dp)
+                    when {
+                        overrideLeft < 0 -> ActionButton("Emergency override", Modifier.fillMaxWidth(), kind = ButtonKind.Plain, color = Palette.Label3, sub = "Free, but you'll wait ${Balance.OVERRIDE_WAIT_SEC}s") {
+                            overrideLeft = Balance.OVERRIDE_WAIT_SEC
+                        }
+                        overrideLeft > 0 -> Text(
+                            "Override in ${overrideLeft}s… still sure?",
+                            style = MaterialTheme.typography.bodyMedium, color = Palette.Label2, textAlign = TextAlign.Center,
+                        )
+                        else -> ActionButton("Break the seal (${Balance.OVERRIDE_MINUTES} min)", Modifier.fillMaxWidth(), kind = ButtonKind.Tinted, color = Palette.Red) { onOverride() }
                     }
                 }
-                if (overBudget || GameEngine.isBedtime(state.settings, clock.hour)) {
-                    Text(
-                        if (overBudget) "Over budget: prices doubled." else "Moon Shrine hours: prices doubled.",
-                        style = MaterialTheme.typography.bodySmall, color = Palette.Ember, modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-                Gap(14.dp)
-                when {
-                    overrideLeft < 0 -> GhostButton("Emergency override", Modifier.fillMaxWidth(), color = Palette.TextMuted, sub = "Free, but you'll wait ${Balance.OVERRIDE_WAIT_SEC}s") {
-                        overrideLeft = Balance.OVERRIDE_WAIT_SEC
-                    }
-                    overrideLeft > 0 -> Text(
-                        "Override in ${overrideLeft}s… still sure?",
-                        style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim, textAlign = TextAlign.Center,
-                    )
-                    else -> GhostButton("Break the seal (${Balance.OVERRIDE_MINUTES} min)", Modifier.fillMaxWidth(), color = Palette.Danger) { onOverride() }
-                }
+                Gap(28.dp)
             }
-            Gap(28.dp)
         }
     }
 }
 
+/** One slow breath: a soft disc that swells and settles while a hairline ring counts down. */
 @Composable
 private fun BreathRing(remaining: Int, total: Int) {
     val transition = rememberInfiniteTransition(label = "breath")
@@ -214,20 +222,21 @@ private fun BreathRing(remaining: Int, total: Int) {
         Canvas(Modifier.size(200.dp)) {
             val c = Offset(size.width / 2, size.height / 2)
             val r = size.minDimension / 2 * scale
-            drawCircle(Brush.radialGradient(listOf(Palette.Sakura.copy(alpha = 0.45f), Palette.Violet.copy(alpha = 0.1f), Color.Transparent), center = c, radius = r), radius = r, center = c)
-            drawCircle(Palette.Sakura.copy(alpha = 0.7f), radius = r * 0.92f, center = c, style = Stroke(3.dp.toPx()))
-            val progress = 1f - remaining / total.toFloat()
+            drawCircle(Brush.radialGradient(listOf(Palette.Cyan.copy(alpha = 0.32f), Palette.Blue.copy(alpha = 0.10f), Color.Transparent), center = c, radius = r), radius = r, center = c)
+            drawCircle(Color.White.copy(alpha = 0.55f), radius = r * 0.92f, center = c, style = Stroke(1.5.dp.toPx()))
+            val stroke = 3.dp.toPx()
+            val box = size.minDimension - stroke * 2
+            drawCircle(Color.White.copy(alpha = 0.10f), radius = box / 2, center = c, style = Stroke(stroke))
             drawArc(
-                Palette.Gold, -90f, 360f * progress, false,
-                topLeft = Offset(c.x - size.minDimension / 2 + 4, c.y - size.minDimension / 2 + 4),
-                size = androidx.compose.ui.geometry.Size(size.minDimension - 8, size.minDimension - 8),
-                style = Stroke(2.dp.toPx()),
+                Color.White, -90f, 360f * (1f - remaining / total.toFloat()), false,
+                topLeft = Offset(c.x - box / 2, c.y - box / 2), size = Size(box, box),
+                style = Stroke(stroke, cap = StrokeCap.Round),
             )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (inhale) "BREATHE IN" else "BREATHE OUT", style = MaterialTheme.typography.labelLarge, color = Palette.Text)
-            Text("$remaining", fontFamily = LocalDisplayFont.current, fontWeight = FontWeight.Bold, fontSize = 40.sp, color = Palette.Text)
+            Text(if (inhale) "Breathe in" else "Breathe out", style = MaterialTheme.typography.titleSmall, color = Palette.Label2)
+            Text("$remaining", style = numberStyle(44.sp, FontWeight.SemiBold), color = Palette.Label)
         }
     }
-    Text("Options to enter unlock after one slow breath.", style = MaterialTheme.typography.bodySmall, color = Palette.TextMuted)
+    Text("Options to enter unlock after one slow breath.", style = MaterialTheme.typography.bodySmall, color = Palette.Label3)
 }

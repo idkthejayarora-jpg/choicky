@@ -2,172 +2,210 @@ package com.choicky.app.ui.screens
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.choicky.app.ui.UiEnv
-import com.choicky.app.ui.components.BigNumber
+import com.choicky.app.ui.components.CapsuleBar
+import com.choicky.app.ui.components.ContinuousShape
 import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.GlassCard
-import com.choicky.app.ui.components.GlowBar
-import com.choicky.app.ui.components.Pill
+import com.choicky.app.ui.components.Glyph
+import com.choicky.app.ui.components.GroupFooter
+import com.choicky.app.ui.components.GroupedList
+import com.choicky.app.ui.components.IconTile
+import com.choicky.app.ui.components.ListRow
+import com.choicky.app.ui.components.Metric
 import com.choicky.app.ui.components.RowGap
-import com.choicky.app.ui.components.SectionHeader
+import com.choicky.app.ui.components.ScreenHeader
+import com.choicky.app.ui.components.SectionTitle
+import com.choicky.app.ui.components.Segmented
+import com.choicky.app.ui.components.Tag
+import com.choicky.app.ui.components.ValueChevron
 import com.choicky.app.ui.components.WeekBars
 import com.choicky.app.ui.components.formatMinutes
-import com.choicky.app.ui.theme.LocalDisplayFont
 import com.choicky.app.ui.theme.Palette
+import com.choicky.app.ui.theme.numberStyle
 import com.choicky.core.Chapter
 import com.choicky.core.Clock
+import com.choicky.core.Content
 import com.choicky.core.GameEngine
 import com.choicky.core.GameState
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
+private enum class Range(val label: String) { WEEK("Week"), DAY("Day") }
+
 @Composable
 fun ChronicleScreen(state: GameState, clock: Clock, env: UiEnv, onOpenStory: (Chapter) -> Unit) {
-    val recent = state.history.takeLast(7)
-    val avgScreen = if (recent.isEmpty()) null else recent.map { it.screenMinutes }.average().roundToInt()
-    val avgHollow = if (recent.isEmpty()) null else recent.map { it.hollowMinutes }.average().roundToInt()
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-        Gap(12.dp)
-        SectionHeader("録", "Chronicle", Palette.Cyan)
+    var range by remember { mutableStateOf(Range.WEEK) }
+    ScreenColumn {
+        ScreenHeader("Insights", overline = "Screen time")
+        Segmented(Range.entries, range, { it.label }, { range = it })
+        Gap(14.dp)
+        if (range == Range.WEEK) WeekView(state) else DayView(state, env)
 
-        GlassCard(Modifier.fillMaxWidth(), accent = Palette.Cyan) {
-            Text("BEFORE vs NOW", style = MaterialTheme.typography.labelMedium, color = Palette.Cyan)
-            Gap(8.dp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                BigNumber(state.baselineScreenMinutes?.let { formatMinutes(it) } ?: "–", "Baseline / day")
-                BigNumber(avgScreen?.let { formatMinutes(it) } ?: "–", "7-day avg", color = Palette.Cyan)
-                val delta = if (state.baselineScreenMinutes != null && avgScreen != null && state.baselineScreenMinutes!! > 0) {
-                    ((avgScreen - state.baselineScreenMinutes!!) * 100f / state.baselineScreenMinutes!!).roundToInt()
-                } else {
-                    null
-                }
-                BigNumber(
-                    delta?.let { if (it <= 0) "$it%" else "+$it%" } ?: "–", "Change",
-                    color = if ((delta ?: 0) <= 0) Palette.Jade else Palette.Ember,
-                )
+        SectionTitle("Lifetime")
+        GlassCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth()) {
+                StatBlock("${state.totalFocusMinutes / 60}h", "Focused", Palette.Blue, Modifier.weight(1f))
+                StatBlock("${state.totalResists}", "Turned back", Palette.Mint, Modifier.weight(1f))
+                StatBlock("${state.history.size}", "Days kept", Palette.Yellow, Modifier.weight(1f))
             }
-            Gap(8.dp)
+        }
+
+        SectionTitle("Story")
+        val chapters = GameEngine.unlockedChapters(state)
+        GroupedList {
+            chapters.forEachIndexed { i, ch ->
+                ListRow(
+                    ch.title,
+                    leading = { IconTile(Palette.Indigo, glyph = Glyph.Book) },
+                    divider = i < chapters.lastIndex,
+                    onClick = { onOpenStory(ch) },
+                ) { ValueChevron(if (ch.id in state.seenChapters) "Replay" else "New", if (ch.id in state.seenChapters) Palette.Label3 else Palette.Indigo) }
+            }
+        }
+        val next = Content.chapters.firstOrNull { it.unlockLevel > state.level }
+        if (next != null) GroupFooter("Next chapter unlocks at level ${next.unlockLevel}.")
+    }
+}
+
+@Composable
+private fun WeekView(state: GameState) {
+    val thisWeek = state.history.takeLast(7)
+    val lastWeek = state.history.dropLast(7).takeLast(7)
+    val avg = if (thisWeek.isEmpty()) null else thisWeek.map { it.screenMinutes }.average().roundToInt()
+    val prevAvg = if (lastWeek.isEmpty()) null else lastWeek.map { it.screenMinutes }.average().roundToInt()
+    val avgHollow = if (thisWeek.isEmpty()) null else thisWeek.map { it.hollowMinutes }.average().roundToInt()
+
+    GlassCard(Modifier.fillMaxWidth()) {
+        Text("Daily average", style = MaterialTheme.typography.bodySmall, color = Palette.Label2)
+        Text(avg?.let { formatMinutes(it) } ?: formatMinutes(state.today.screenMinutes), style = numberStyle(38.sp), color = Palette.Label)
+        val delta = deltaText(avg ?: 0, prevAvg, "from last week") ?: deltaText(avg ?: 0, state.baselineScreenMinutes, "vs before Choicky")
+        if (avg != null && delta != null) Text(delta.first, style = MaterialTheme.typography.labelMedium, color = delta.second)
+        if (avg == null) Text("Today so far. Your first full day lands here at midnight.", style = MaterialTheme.typography.labelMedium, color = Palette.Label3)
+        Gap(14.dp)
+        val bars = state.history.takeLast(6).map { Triple(dayLabel(it.date), it.screenMinutes, it.hollowMinutes) } +
+            Triple("Today", state.today.screenMinutes, state.today.hollowMinutes)
+        WeekBars(bars, state.settings.screenGoalMinutes)
+        Gap(8.dp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Legend(Palette.Blue, "All apps")
+            RowGap(14.dp)
+            Legend(Palette.Orange, "Hollow")
+            RowGap(14.dp)
+            Legend(Palette.Green, "Goal ${formatMinutes(state.settings.screenGoalMinutes)}")
+        }
+    }
+
+    SectionTitle("Before vs now")
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            Metric(state.baselineScreenMinutes?.let { formatMinutes(it) } ?: "–", "Before", Modifier.weight(1f), size = 22)
+            Metric(avg?.let { formatMinutes(it) } ?: "–", "7-day avg", Modifier.weight(1f), size = 22, color = Palette.Blue)
+            val base = state.baselineScreenMinutes
+            val change = if (base != null && base > 0 && avg != null) ((avg - base) * 100f / base).roundToInt() else null
+            Metric(change?.let { if (it <= 0) "$it%" else "+$it%" } ?: "–", "Change", Modifier.weight(1f), size = 22,
+                color = if ((change ?: 0) <= 0) Palette.Green else Palette.Orange)
+        }
+        Gap(10.dp)
+        Text(
+            "Hollow apps: ${state.baselineHollowMinutes?.let { formatMinutes(it) } ?: "–"} a day before, ${avgHollow?.let { formatMinutes(it) } ?: "–"} now. " +
+                "Judge the trend over weeks, not any single day.",
+            style = MaterialTheme.typography.bodySmall, color = Palette.Label2,
+        )
+    }
+}
+
+@Composable
+private fun DayView(state: GameState, env: UiEnv) {
+    val t = state.today
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            Metric(formatMinutes(t.screenMinutes), "Screen time", Modifier.weight(1.3f), size = 26)
+            Metric("${t.pickups}", "Pickups", Modifier.weight(1f), size = 26)
+            Metric("${t.gateEncounters}", "Gate visits", Modifier.weight(1f), size = 26)
+        }
+        Gap(14.dp)
+        val rate = if (t.gateEncounters == 0) 0f else t.resists / t.gateEncounters.toFloat()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Turned back", style = MaterialTheme.typography.bodySmall, color = Palette.Label2, modifier = Modifier.weight(1f))
+            Text("${(rate * 100).roundToInt()}%", style = numberStyle(15.sp), color = Palette.Mint)
+        }
+        Gap(6.dp)
+        CapsuleBar(rate, color = Palette.Mint)
+        Gap(6.dp)
+        Text("${t.resists} of ${t.gateEncounters} Gate encounters ended with you turning back.", style = MaterialTheme.typography.bodySmall, color = Palette.Label3)
+    }
+
+    SectionTitle("Most used")
+    val usage = env.usage
+    if (usage == null || usage.perApp.isEmpty()) {
+        GlassCard(Modifier.fillMaxWidth()) {
             Text(
-                if (recent.isEmpty()) "Your first full day lands in the Chronicle at midnight. The baseline is what your phone recorded before you started."
-                else "Hollow apps: ${state.baselineHollowMinutes?.let { formatMinutes(it) } ?: "–"} before, ${avgHollow?.let { formatMinutes(it) } ?: "–"} now. " +
-                    "Judge the trend over weeks, not any single day.",
-                style = MaterialTheme.typography.bodySmall, color = Palette.TextDim,
+                if (env.permissions.usageAccess) "No app usage recorded yet today." else "Allow Usage Access in Settings to see time per app.",
+                style = MaterialTheme.typography.bodyMedium, color = Palette.Label2,
             )
         }
-        Gap(14.dp)
-
-        GlassCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("LAST 7 DAYS", style = MaterialTheme.typography.labelMedium, color = Palette.Text, modifier = Modifier.weight(1f))
-                Pill("HOLLOW", Palette.Sakura)
-                RowGap(6.dp)
-                Pill("GOAL", Palette.Gold)
-            }
-            Gap(10.dp)
-            val bars = state.history.takeLast(6).map { Triple(dayLabel(it.date), it.screenMinutes, it.hollowMinutes) } +
-                Triple("Now", state.today.screenMinutes, state.today.hollowMinutes)
-            WeekBars(bars, state.settings.screenGoalMinutes)
-        }
-        Gap(14.dp)
-
-        SectionHeader("今", "Today by App", Palette.Sakura)
-        val usage = env.usage
-        if (usage == null || usage.perApp.isEmpty()) {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text(
-                    if (env.permissions.usageAccess) "No app usage recorded yet today." else "Grant Usage Access in Settings to see per-app time.",
-                    style = MaterialTheme.typography.bodyMedium, color = Palette.TextDim,
-                )
-            }
-        } else {
-            val top = usage.perApp.entries.sortedByDescending { it.value }.take(10)
-            val maxMs = top.first().value.coerceAtLeast(1L)
-            GlassCard(Modifier.fillMaxWidth()) {
-                top.forEach { (pkg, ms) ->
-                    val app = env.apps.firstOrNull { it.pkg == pkg }
-                    val hollow = pkg in state.hollowApps
-                    Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val icon = app?.icon
-                        if (icon != null) {
-                            Image(icon, contentDescription = null, modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)))
-                        } else {
-                            Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Palette.Night3), contentAlignment = Alignment.Center) {
-                                Text((app?.label ?: pkg).take(1).uppercase(), color = Palette.TextDim, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        RowGap(12.dp)
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(app?.label ?: pkg.substringAfterLast('.'), style = MaterialTheme.typography.titleSmall, color = Palette.Text, modifier = Modifier.weight(1f), maxLines = 1)
-                                if (hollow) Pill("HOLLOW", Palette.Sakura)
-                                RowGap(8.dp)
-                                Text(formatMinutes((ms / 60_000L).toInt()), style = MaterialTheme.typography.labelLarge, color = Palette.Text)
-                            }
-                            Gap(4.dp)
-                            GlowBar(
-                                ms / maxMs.toFloat(),
-                                brush = if (hollow) Brush.horizontalGradient(listOf(Palette.Sakura, Palette.Violet)) else Brush.horizontalGradient(listOf(Palette.Cyan, Palette.Violet)),
-                                height = 5.dp,
-                            )
+        return
+    }
+    val top = usage.perApp.entries.filter { it.value >= 60_000L }.sortedByDescending { it.value }.take(10)
+    val maxMs = top.firstOrNull()?.value?.coerceAtLeast(1L) ?: 1L
+    val labels = env.apps.associateBy { it.pkg }
+    GroupedList {
+        top.forEachIndexed { i, (pkg, ms) ->
+            val app = labels[pkg]
+            val hollow = pkg in state.hollowApps
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val icon = app?.icon
+                    val shape = ContinuousShape(8.dp)
+                    if (icon != null) {
+                        Image(icon, contentDescription = null, modifier = Modifier.size(30.dp).clip(shape))
+                    } else {
+                        Box(Modifier.size(30.dp).clip(shape).background(Palette.Raised), contentAlignment = Alignment.Center) {
+                            Text((app?.label ?: pkg).take(1).uppercase(), color = Palette.Label2, fontWeight = FontWeight.Bold)
                         }
                     }
+                    RowGap(12.dp)
+                    Text(app?.label ?: pkg.substringAfterLast('.'), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = Palette.Label, modifier = Modifier.weight(1f), maxLines = 1)
+                    if (hollow) {
+                        Tag("Hollow", Palette.Orange)
+                        RowGap(8.dp)
+                    }
+                    Text(formatMinutes((ms / 60_000L).toInt()), style = numberStyle(15.sp, FontWeight.SemiBold), color = Palette.Label2)
                 }
+                Gap(7.dp)
+                CapsuleBar(ms / maxMs.toFloat(), Modifier.padding(start = 42.dp), color = if (hollow) Palette.Orange else Palette.Blue, height = 4.dp)
             }
+            if (i < top.lastIndex) Box(Modifier.padding(start = 58.dp).fillMaxWidth().size(height = 0.8.dp, width = 0.dp).background(Palette.Separator))
         }
-        Gap(14.dp)
+    }
+}
 
-        SectionHeader("歴", "Lifetime", Palette.Gold)
-        GlassCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                StatBlock("${state.totalFocusMinutes / 60}h", "Focused", Palette.Cyan)
-                StatBlock("${state.totalResists}", "Resists", Palette.Sakura)
-                StatBlock("${state.history.size}", "Days kept", Palette.Gold)
-            }
-            Gap(12.dp)
-            val enc = state.today.gateEncounters
-            val rate = if (enc == 0) 0f else state.today.resists / enc.toFloat()
-            Text("TODAY'S RESIST RATE", style = MaterialTheme.typography.labelSmall, color = Palette.TextMuted)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${(rate * 100).roundToInt()}%", fontFamily = LocalDisplayFont.current, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Palette.Text)
-                RowGap(12.dp)
-                GlowBar(rate, Modifier.weight(1f), brush = Brush.horizontalGradient(listOf(Palette.Sakura, Palette.Gold)), height = 8.dp)
-            }
-            Text("${state.today.resists} of $enc Gate encounters ended with you turning back.", style = MaterialTheme.typography.bodySmall, color = Palette.TextDim)
-        }
-        Gap(14.dp)
-
-        SectionHeader("話", "Story", Palette.Violet)
-        GameEngine.unlockedChapters(state).forEach { ch ->
-            GlassCard(Modifier.fillMaxWidth().padding(bottom = 8.dp), padding = 14.dp, onClick = { onOpenStory(ch) }) {
-                Text(ch.title, style = MaterialTheme.typography.titleSmall, color = Palette.Text)
-                Text("Replay", style = MaterialTheme.typography.labelSmall, color = Palette.Violet)
-            }
-        }
-        val next = com.choicky.core.Content.chapters.firstOrNull { it.unlockLevel > state.level }
-        if (next != null) {
-            Text("Next chapter unlocks at level ${next.unlockLevel}.", style = MaterialTheme.typography.bodySmall, color = Palette.TextMuted)
-        }
-        Gap(110.dp)
+@Composable
+private fun Legend(color: androidx.compose.ui.graphics.Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(ContinuousShape(2.dp)).background(color))
+        RowGap(5.dp)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Palette.Label2)
     }
 }
 

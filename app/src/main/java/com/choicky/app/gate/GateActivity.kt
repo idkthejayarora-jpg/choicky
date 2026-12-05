@@ -1,5 +1,10 @@
 package com.choicky.app.gate
 
+import dev.chrisbanes.haze.HazeState
+import com.choicky.app.ui.components.LocalGlassBackdrop
+import com.choicky.app.platform.HazeGlass
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -50,29 +55,32 @@ class GateActivity : ComponentActivity() {
         handle(intent)
         val store = choicky.store
         setContent {
-            ChoickyTheme(displayFont = ChoickyApp.displayFont) {
-                val state by store.state.collectAsState()
-                val now by produceState(System.currentTimeMillis()) {
-                    while (true) {
-                        delay(1000)
-                        value = System.currentTimeMillis()
+            val haze = remember { HazeGlass(HazeState()) }
+            ChoickyTheme(fonts = ChoickyApp.fonts) {
+                CompositionLocalProvider(LocalGlassBackdrop provides haze) {
+                    val state by store.state.collectAsState()
+                    val now by produceState(System.currentTimeMillis()) {
+                        while (true) {
+                            delay(1000)
+                            value = System.currentTimeMillis()
+                        }
                     }
-                }
-                BackHandler { resist() }
-                Box(Modifier.fillMaxSize().background(Palette.Night0)) {
-                    Box(Modifier.safeDrawingPadding()) {
-                        GateScreen(
-                            state = state,
-                            clock = Clock(now),
-                            app = app,
-                            appMinutesToday = appMinutes,
-                            opensBefore = opensBefore,
-                            onResist = ::resist,
-                            onMicroDone = ::micro,
-                            onBuy = ::buy,
-                            onOverride = ::breakSeal,
-                            onAbandonFocus = ::abandonFocus,
-                        )
+                    BackHandler { resist() }
+                    Box(Modifier.fillMaxSize().background(Palette.Base)) {
+                        Box(Modifier.safeDrawingPadding()) {
+                            GateScreen(
+                                state = state,
+                                clock = Clock(now),
+                                app = app,
+                                appMinutesToday = appMinutes,
+                                opensBefore = opensBefore,
+                                onResist = ::resist,
+                                onMicroDone = ::micro,
+                                onBuy = ::buy,
+                                onOverride = ::breakSeal,
+                                onAbandonFocus = ::abandonFocus,
+                            )
+                        }
                     }
                 }
             }
