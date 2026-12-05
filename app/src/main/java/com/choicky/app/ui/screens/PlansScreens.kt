@@ -194,8 +194,9 @@ fun PlanDetailScreen(
         GroupedList {
             ListRow(planTime(p.startsAt), leading = { GlyphIcon(Glyph.Calendar, c, size = 22.dp) })
             ListRow(p.area, subtitle = cityName(p.city), leading = { GlyphIcon(Glyph.Pin, c, size = 22.dp) })
-            if (p.venue != null) {
-                ListRow(p.venue, subtitle = "Venue · only people going can see this", leading = { GlyphIcon(Glyph.Torii, c, size = 22.dp) }, divider = false)
+            val venue = p.venue
+            if (venue != null) {
+                ListRow(venue, subtitle = "Venue · only people going can see this", leading = { GlyphIcon(Glyph.Torii, c, size = 22.dp) }, divider = false)
             } else {
                 ListRow("Venue shown when you join", titleColor = Palette.Label2, leading = { GlyphIcon(Glyph.Lock, Palette.Label3, size = 22.dp) }, divider = false)
             }
