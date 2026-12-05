@@ -284,6 +284,20 @@ def run() -> None:
         except RuntimeError as e:  # screenshots of tabs are nice-to-have
             log(f"tab screenshot skipped: {e}")
 
+    log("checking the home-screen widget is registered and renders")
+    wait_for(lambda: "widget.RingsWidget" in sh("dumpsys appwidget", check=False), "RingsWidget provider")
+    # Run the widget's draw path once. The receiver isn't exported, so only root may
+    # poke it; an unbound id is skipped by the system after our code has built the views.
+    if "cannot run as root" in adb("root", check=False):
+        log("widget draw skipped: adb cannot become root on this image")
+    else:
+        time.sleep(3)
+        adb("wait-for-device", check=False)
+        out = sh(f"am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -n {PKG}/com.choicky.app.widget.RingsWidget "
+                 "--eia appWidgetIds 4242", check=False)
+        log(f"widget update broadcast: {out.strip().splitlines()[-1] if out.strip() else 'no output'}")
+        time.sleep(2)
+
     trace = crashed()
     if trace:
         raise RuntimeError(f"app crashed:\n{trace}")

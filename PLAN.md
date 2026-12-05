@@ -26,7 +26,7 @@ rule.
 | *Extrinsic rewards crowd out intrinsic motivation* (overjustification; Deci, Koestner & Ryan 1999 meta-analysis) | **Partly.** Expected, tangible rewards for activities you already enjoy do lower later free-choice interest. | XP is framed as *feedback on competence*, not payment. Reading 10 pages earns 25 XP, which is not worth gaming. Skill Paths end in a **title** (identity), not a currency dump. Plan to **taper** rewards after graduation (see §6). |
 | *Self-reported actions can be faked* | **Yes.** | Daily caps per action (1–3), modest XP. The only person you can cheat is yourself. There is deliberately no anti-cheat; the real metric (measured Hollow minutes) cannot be self-reported. |
 | *Friction gets bypassed: you'll revoke the permission or uninstall* | **Yes, eventually.** Commitment devices work only while you keep consenting. | The Gate costs a few seconds, not a lockout. A 45-second emergency override always exists, so there is never a reason to rage-uninstall. Breathing delay escalates per repeat visit, so the friction scales with the compulsion, not with normal use. |
-| *You'll just move to another app (substitution)* | **Yes, and it is the biggest blind spot.** Cut Instagram and the browser absorbs the time. | Chronicle tracks **total screen time** as well as Hollow time, so substitution shows up. Website-level blocking would need an AccessibilityService or a local VPN, and both are Play-policy minefields (§7). Add the browser to Hollow apps if it becomes the leak. |
+| *You'll just move to another app (substitution)* | **Yes, and it is the biggest blind spot.** Cut Instagram and the browser absorbs the time. | Insights tracks **total screen time** as well as Hollow time, so substitution shows up. Website-level blocking would need an AccessibilityService or a local VPN, and both are Play-policy minefields (§7). Add the browser to Hollow apps if it becomes the leak. |
 | *Streaks cause anxiety, and one miss triggers a binge* (the "what-the-hell" effect, Polivy & Herman) | **Yes.** | **Streak shields**: earn one per 7 clean days, hold up to 3, and they auto-absorb a missed day. The weekly boss resets every Monday (fresh-start effect, Dai, Milkman & Riis 2014), so a bad week never compounds. |
 | *Buying feed time with Ki makes the feed a prize* | **Yes, a real risk.** Using screen time as a reward raises its perceived value. | The "buy" price rises with each unlock (×1.5, ×2, …), doubles when over budget and doubles again at bedtime, so it reads as a tax, not a treat. The copy never calls it a reward. **Open question:** remove "buy" entirely after graduation. |
 | *Variable rewards are what make feeds addictive; don't copy them* | **Agreed.** | No random loot. The trial chest pays a fixed, known amount. Surprise comes only from story chapters, which are finite and unlock by level. |
@@ -207,7 +207,7 @@ Each sector lists its **purpose**, **mechanic**, the **lever** it pulls, how it
   locks in that no restraint quest has a target count.
 - **Status:** ✅ built.
 
-### Sector 6: The Sanctuary 灯 and Yori (companion)
+### Sector 6: Today 灯 and Yori (companion)
 
 - **Purpose.** An emotional anchor and a glanceable home screen. You should
   read the day in about 2 seconds and leave.
@@ -222,35 +222,50 @@ Each sector lists its **purpose**, **mechanic**, the **lever** it pulls, how it
   - *happy* once you've done anything
   - *calm* by default
   - *worried* at budget
-  - *drained* at 1.5× budget The Sanctuary shows the
-  twin ring (Hollow vs budget, screen vs goal), the streak and the quests.
+  - *drained* at 1.5× budget
+
+  The Today tab reads like an iPhone summary screen:
+  - three **activity rings**: Focus (50 minutes), Train (2 real-world
+    actions or a path check-in) and Quests (all three claimed)
+  - a **Screen Time-style Hollow card**: minutes against budget, a stacked
+    bar of the top three Hollow apps, and the change against your 7-day
+    average (or your pre-Choicky baseline in week one)
+  - level, rank and streak, the weekly boss, and the daily quests
+
+  A **home-screen widget** shows the same three rings and today's Hollow
+  minutes. The point is fewer opens: the home screen is already in view
+  every time you unlock, so the check costs no app launch. It redraws only
+  when a number it shows changes, never on a timer of its own.
 - **Rule.** Yori is never used to guilt you (see §0). Over-budget lines talk
   about the fog and offer one off-screen action. They never say Yori is
   hurt or disappointed. An early draft broke this rule ("I'm not mad, just
   dim") and was rewritten.
 - **Status:** ✅ built (code-drawn; see §8 for the art pipeline).
 
-### Sector 7: Moon Shrine 月 (sleep)
+### Sector 7: Downtime 月 (sleep)
 
 - **Purpose.** Late-night scrolling is the highest-cost screen time because it
   eats sleep, and sleep debt makes tomorrow's impulse control worse.
-- **Mechanic.** Configurable bedtime hours (default 23:00–06:00, wrapping
-  midnight correctly). During them, allowance prices double again and Yori is
+- **Mechanic.** Configurable Downtime hours (default 23:00–06:00, wrapping
+  midnight correctly; the name borrows the iOS term people already know). During them, allowance prices double again and Yori is
   sleepy. "Slept 7+ hours" is a Vitality action.
 - **Roadmap.** A wind-down prompt 30 minutes before bedtime, and Health
   Connect sleep import to replace self-report.
 - **Status:** ✅ pricing and mood built; wind-down prompt on the roadmap.
 
-### Sector 8: Chronicle 録 (measurement and story)
+### Sector 8: Insights 録 (measurement and story)
 
 - **Purpose.** Make the data honest and make progress visible.
 - **Mechanic.**
   - The 7-day baseline is read from the OS at onboarding, before you change
     anything, so your "before" is real.
   - "Before vs now" against that baseline.
-  - Week bars for screen vs Hollow time.
+  - A Week/Day segmented control. Week: daily average, change from the
+    previous week, and Screen Time-style day bars (all apps vs Hollow, with
+    the goal line). Day: pickups, Gate visits, turn-back rate and the most
+    used apps.
   - Today's resist rate and days kept (history holds the last 120 days).
-  - Pickups and the weekly boss appear on the Sanctuary instead.
+  - The weekly boss lives on Today.
   - **Story chapters**: seven chapters of an original story (the city of
     Kairos, the Drift fog, six mentors) unlocking at levels 1, 3, 5, 10, 15,
     20 and 30. They are finite and authored, a payoff rather than a slot
@@ -310,12 +325,12 @@ Each sector lists its **purpose**, **mechanic**, the **lever** it pulls, how it
 | Area | In this build | Next |
 |---|---|---|
 | Gate | Usage-event detection, escalating breath, 4 exits, taper | Per-app daily hard cap option; "intent" prompt ("why are you opening this?") with a weekly review of answers |
-| Dojo | Rounds, raids, weekly boss, auto-finish, chronometer notification | Count any phone use during focus as damage; ambient sound; tile and widget |
+| Focus | Rounds, raids, weekly boss, auto-finish, chronometer notification | Count any phone use during focus as damage; ambient sound; Quick Settings tile |
 | Training | 12 actions, 6 stats, caps, radar | Custom actions; Health Connect (steps, sleep, workouts) to replace self-report |
 | Paths | 7 × 21 check-ins, 3 phases | Custom paths; when-then plans; "walk it again" at a harder tier |
 | Quests | 3/day, evening restraint claims, chest | Weekly quest; quests weighted to your weakest stat |
 | Companion | 5 evolutions, 7 moods, code-drawn | Commissioned art and animation (§8); outfits unlocked by titles only |
-| Chronicle | Baseline, week bars, history, 7 chapters | Monthly report card; CSV export; more chapters |
+| Insights | Baseline, week/day views, week-over-week, 7 chapters | Monthly report card; CSV export; more chapters |
 | Social | none | Opt-in "guild" of 3–5 friends sharing *only* clean-day ticks (needs a backend; privacy design first) |
 | Graduation | not yet | See §6 |
 
@@ -377,13 +392,25 @@ submitting.*
 
 ## 8. Art pipeline
 
-- **Now.** Everything is drawn with Compose Canvas: the night skyline, sakura,
-  fog, Yori's 5 stages × 7 moods, and the kanji seals. This keeps the APK small
+- **Visual direction.** Restraint over decoration: an obsidian base, the iOS
+  dark-mode system colours with one electric-blue accent, frosted glass
+  panels, continuous (squircle) corners and Inter (Text and Display cuts).
+  Colour carries meaning only: stats, rings, warnings. The anime soul lives
+  in Yori, the kanji stat tiles, the story scenes and the impact-frame
+  celebrations, not in the chrome. "Built for men" here means no pink, no
+  cute UI and nothing that talks down; the design shouldn't push anyone away.
+- **Glass and battery.** The backdrop blur uses Haze (RenderEffect on
+  Android 12+, half-resolution input). Older phones get a denser solid tint.
+  The sky behind the glass is deliberately still: an animated sky would make
+  every panel re-blur every frame, which costs battery. That's the wrong
+  trade for a screen-time app, and on the CI emulator it caused an ANR.
+- **Now.** Everything is drawn with Compose Canvas: the night skyline, fog,
+  Yori's 5 stages × 7 moods, the icons and the kanji tiles. This keeps the APK small
   and the IP clean, but it is **placeholder quality** next to commissioned
   anime art.
 - **Next.**
-  1. A style sheet: line weight, a palette (already in `Theme.kt`: night
-     indigo, sakura, cyan, gold) and Yori turnarounds.
+  1. A style sheet: line weight, a palette (already in `Theme.kt`:
+     graphite, electric blue, cyan, indigo, with gold for the final form) and Yori turnarounds.
   2. Commission an illustrator for Yori's 5 stages and 6 mentor portraits.
      Get a written licence for commercial app use.
   3. If you use AI image tools for concept work, two cautions. Don't prompt

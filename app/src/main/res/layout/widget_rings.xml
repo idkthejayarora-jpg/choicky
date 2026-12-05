@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="14dp">
+
+    <ImageView
+        android:id="@+id/widget_rings"
+        android:layout_width="88dp"
+        android:layout_height="88dp"
+        android:contentDescription="@string/widget_rings_description" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="14dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_focus"
+            style="@style/WidgetValue"
+            android:textColor="#FF0A84FF" />
+
+        <TextView
+            android:id="@+id/widget_train"
+            style="@style/WidgetValue"
+            android:textColor="#FF30D158" />
+
+        <TextView
+            android:id="@+id/widget_quests"
+            style="@style/WidgetValue"
+            android:textColor="#FFFF9F0A" />
+
+        <TextView
+            android:id="@+id/widget_hollow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:maxLines="1"
+            android:textColor="#A8EBEBF5"
+            android:textSize="12sp" />
+    </LinearLayout>
+</LinearLayout>
