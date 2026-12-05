@@ -20,7 +20,11 @@ kotlin {
 // The shared game and social model, and its tests, compiled from core/.
 sourceSets {
     main { kotlin.srcDir("../core/src/main/kotlin") }
-    test { kotlin.srcDir("../core/src/test/kotlin") }
+    test {
+        kotlin.srcDir("../core/src/test/kotlin")
+        // The app's networking and state code (pure JVM), driven against a live server in ClientContractTest.
+        kotlin.srcDir("../app/src/main/java/com/choicky/app/net")
+    }
 }
 
 dependencies {
