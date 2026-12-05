@@ -258,12 +258,12 @@ object Content {
             )
             Mood.WORRIED -> listOf(
                 "The fog's getting thick... maybe a walk?",
-                "You're past your Hollow budget. I'm not mad, just dim.",
+                "Past the Hollow budget. No drama: what's one thing you can do off-screen now?",
                 "Try one micro-quest? Ten squats beats ten more reels.",
             )
             Mood.DRAINED -> listOf(
-                "I can barely glow... the Drift got a big meal today.",
-                "Tomorrow's a fresh page. Tonight, maybe put me on the charger?",
+                "Heavy fog day. Everyone has them, and one day doesn't define the week.",
+                "Tomorrow's a fresh page. Tonight, maybe put the phone on its charger across the room?",
                 "It happens. What would make tomorrow 10% better?",
             )
             Mood.SLEEPY -> listOf(

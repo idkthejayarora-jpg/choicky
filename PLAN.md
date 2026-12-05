@@ -224,7 +224,10 @@ Each sector lists its **purpose**, **mechanic**, the **lever** it pulls, how it
   - *worried* at budget
   - *drained* at 1.5× budget The Sanctuary shows the
   twin ring (Hollow vs budget, screen vs goal), the streak and the quests.
-- **Rule.** Yori is never used to guilt you (see §0).
+- **Rule.** Yori is never used to guilt you (see §0). Over-budget lines talk
+  about the fog and offer one off-screen action. They never say Yori is
+  hurt or disappointed. An early draft broke this rule ("I'm not mad, just
+  dim") and was rewritten.
 - **Status:** ✅ built (code-drawn; see §8 for the art pipeline).
 
 ### Sector 7: Moon Shrine 月 (sleep)
@@ -244,9 +247,10 @@ Each sector lists its **purpose**, **mechanic**, the **lever** it pulls, how it
 - **Mechanic.**
   - The 7-day baseline is read from the OS at onboarding, before you change
     anything, so your "before" is real.
-  - Week bars for screen vs Hollow time, a delta vs baseline, history (the
-    last 120 days) and pickups.
-  - Rank and title timeline.
+  - "Before vs now" against that baseline.
+  - Week bars for screen vs Hollow time.
+  - Today's resist rate and days kept (history holds the last 120 days).
+  - Pickups and the weekly boss appear on the Sanctuary instead.
   - **Story chapters**: seven chapters of an original story (the city of
     Kairos, the Drift fog, six mentors) unlocking at levels 1, 3, 5, 10, 15,
     20 and 30. They are finite and authored, a payoff rather than a slot
