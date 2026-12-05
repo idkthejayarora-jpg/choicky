@@ -109,7 +109,8 @@
       throw new Error("Can't reach the server. Check your connection and try again.");
     }
     const text = await res.text();
-    const data = text ? JSON.parse(text) : null;
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
     if (!res.ok) throw new Error((data && data.message) || ("Something went wrong (HTTP " + res.status + ")."));
     return data;
   }

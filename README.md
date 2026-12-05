@@ -155,7 +155,10 @@ core/   Pure Kotlin, no Android. The whole game: XP curve, ranks, Ki economy,
         the usage-event maths. Unit-tested on the JVM.
 app/    Android + Jetpack Compose.
   ui/         Android-free Compose UI (also renders on desktop for previews):
-              theme, glass components, icons, rings and charts, Yori, screens.
+              theme, glass components, icons, rings and charts, Yori, screens,
+              and the social tabs (Plans, People, Chats, You).
+  net/        Social client: state, actions, and a java.net HTTP client. No
+              Android imports, so the server's tests drive it end to end.
   data/       GameStore: one StateFlow, mutex-guarded, atomic JSON on disk.
   platform/   Permissions, launchable-app catalogue, UsageStats reader, and
               HazeGlass (real backdrop blur on Android 12+).

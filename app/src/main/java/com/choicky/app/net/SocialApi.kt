@@ -25,6 +25,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URLEncoder
+import java.net.UnknownServiceException
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
@@ -111,6 +112,9 @@ class SocialApi(baseUrl: String, private val token: String?) {
             }
             if (status == 204 || text.isEmpty()) return Unit as O
             return SocialJson.decodeFromString(out, text)
+        } catch (e: UnknownServiceException) {
+            // Android refuses plain HTTP outside debug builds (network_security_config.xml).
+            throw SocialException(0, "cleartext", "This server needs an https:// address.")
         } catch (e: IOException) {
             throw SocialException(0, "offline", "Can't reach Choicky right now. Check your connection.")
         } finally {
