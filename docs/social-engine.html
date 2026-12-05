@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choicky Social Engine</title>
+<meta name="description" content="How Choicky Social works: profiles, plans, daily picks, matching, chats, safety, the API and the data model.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical reference, calm and exact, every rule stated once
+   IDEA the app's own spec sheet, set in its night-glass look (base #030406, iOS blue, glass panels)
+   PICTURE the social loop as one route of eight stations, with the two off-the-phone stops as green fields
+   COLOUR near-black ground, white ink, blue for in-app, green for off the phone, red for never; stat colours only on hobbies
+   TYPE Inter Tight 700 for headings, Inter for text
+   LAYOUT title and conclusion across the top, the route full width beneath; one column of sections, tables at full width */
+:root{color-scheme:dark;--bg:#05070c;--panel:#10141c;--panel2:#161b25;--ink:#f5f6f8;--mute:rgba(235,235,245,.7);--dim:rgba(235,235,245,.48);--line:rgba(255,255,255,.11);--blue:#0a84ff;--green:#30d158;--red:#ff453a;--orange:#ff9f0a;--indigo:#5e5ce6;--mint:#63e6e2;--purple:#bf5af2}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;letter-spacing:-.006em;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight","Inter",-apple-system,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5.2vw,52px);font-weight:700;max-width:21ch}
+h2{font-size:clamp(26px,3.4vw,34px);font-weight:700;max-width:30ch}
+h3{font-size:19px;font-weight:600;margin:28px 0 10px}
+p{margin:0 0 14px;max-width:70ch}
+a{color:#5aa9ff;text-decoration:none}
+a:hover{text-decoration:underline}
+code{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:rgba(255,255,255,.07);padding:1px 5px;border-radius:6px;overflow-wrap:anywhere}
+.wrap{max-width:1180px;margin:0 auto}
+.band{padding-block:clamp(36px,5vw,72px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.band+.band{border-top:1px solid var(--line)}
+.top{background:radial-gradient(900px 520px at 12% -10%,rgba(10,132,255,.24),transparent 62%),radial-gradient(700px 420px at 95% 30%,rgba(48,209,88,.10),transparent 60%),var(--bg)}
+.kicker{color:var(--dim);font-size:15px;margin-bottom:14px}
+.hero{display:grid;gap:18px}
+@media(min-width:1000px){.hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:end}.hero .lead{margin:0}}
+.lead{font-size:clamp(17px,1.6vw,18.5px);color:var(--mute);max-width:66ch;margin:0}
+.lead b{color:var(--ink);font-weight:600}
+.sub{color:var(--mute);margin-top:12px}
+.nav{position:relative;z-index:5;background:rgba(5,7,12,.92);border-block:1px solid var(--line);padding:0 max(5vw,16px)}
+.scroll{overflow-x:auto}
+.nav .row{display:flex;gap:6px;max-width:1180px;margin:0 auto;padding-block:10px;white-space:nowrap}
+.nav a{flex:none;color:var(--mute);font-size:15px;padding:8px 12px;border-radius:999px;min-height:40px;display:inline-flex;align-items:center}
+.nav a:hover{background:rgba(255,255,255,.07);color:var(--ink);text-decoration:none}
+@media(min-width:900px){.nav{position:sticky;top:0;backdrop-filter:blur(14px)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+ul.clean{list-style:none;padding:0;margin:0}
+ul.clean li{padding:10px 0;border-top:1px solid var(--line)}
+ul.clean li:first-child{border-top:0}
+ul.clean b{font-weight:600}
+.small{font-size:14px;color:var(--dim)}
+.yes{color:var(--green)}.no{color:var(--red)}.soon{color:var(--orange)}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.t-built{background:rgba(48,209,88,.16);color:var(--green)}
+.t-road{background:rgba(255,159,10,.16);color:var(--orange)}
+.t-rule{background:rgba(10,132,255,.18);color:#5aa9ff}
+blockquote{margin:22px 0 0;padding:18px 22px;border-radius:18px;background:rgba(10,132,255,.12);font:600 clamp(19px,2vw,23px)/1.3 "Inter Tight","Inter",system-ui,sans-serif;letter-spacing:-.015em;max-width:40ch}
+/* the route */
+.loop{margin:34px 0 0;padding:26px 22px 18px;border-radius:26px;background:linear-gradient(180deg,rgba(22,27,37,.92),rgba(14,17,24,.92));border:1px solid var(--line)}
+.route{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));position:relative}
+.route::before{content:"";position:absolute;left:6.25%;right:6.25%;top:52px;height:3px;background:rgba(255,255,255,.22);border-radius:2px}
+.route::after{content:"";position:absolute;top:47px;left:6.25%;width:13px;height:13px;margin-left:-6px;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.18);animation:ride 11s linear infinite}
+@keyframes ride{from{left:6.25%}to{left:93.75%}}
+@media(prefers-reduced-motion:reduce){.route::after{display:none}}
+.st{position:relative;text-align:center;padding:0 8px 16px;display:flex;flex-direction:column;align-items:center}
+.st .zone{height:26px;font-size:13px;font-weight:600;color:var(--dim);white-space:nowrap}
+.st.off{background:linear-gradient(180deg,rgba(48,209,88,.20),rgba(48,209,88,.06));border-radius:18px}
+.st.off .zone{color:var(--green)}
+.st .dot{width:22px;height:22px;border-radius:50%;margin:12px 0 14px;background:var(--bg);border:4px solid var(--blue);position:relative;z-index:1}
+.st.off .dot{border-color:var(--green)}
+.st b{font:700 18px/1.15 "Inter Tight","Inter",system-ui,sans-serif;letter-spacing:-.015em}
+.st span.d{font-size:14px;color:var(--mute);margin-top:6px;line-height:1.4}
+.back{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));margin-top:6px}
+.back i{grid-column:2/-1;height:26px;margin-inline:calc(100% / 14);border:3px solid var(--green);border-top:0;border-radius:0 0 16px 16px;position:relative}
+.back i::before{content:"";position:absolute;left:-9px;top:-12px;border:7.5px solid transparent;border-bottom:11px solid var(--green)}
+.back span{grid-column:2/-1;text-align:center;font-size:14px;color:var(--mute);margin-top:8px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;color:var(--mute);margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:-1px}
+@media(max-width:899px){
+.route{grid-template-columns:minmax(0,1fr);gap:0}
+.route::before{left:23px;right:auto;top:18px;bottom:18px;width:3px;height:auto}
+.route::after{display:none}
+.st{display:grid;grid-template-columns:48px minmax(0,1fr);grid-template-areas:"dot name" "dot desc";text-align:left;align-items:start;padding:10px 10px 10px 0;column-gap:6px}
+.st .zone{display:none}
+.st .dot{grid-area:dot;margin:2px 0 0 13px}
+.st b{grid-area:name}
+.st span.d{grid-area:desc;margin-top:2px}
+.st.off b::after{content:"  Phone away";font:600 13px "Inter",system-ui,sans-serif;color:var(--green)}
+.back{display:block;margin-top:8px}
+.back i{display:none}
+.back span{display:block;text-align:left;padding-left:48px}
+}
+/* tables */
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{font-weight:600;color:var(--dim);text-align:left;font-size:14px}
+th,td{padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nw{white-space:nowrap}
+.tbl{margin-top:18px}
+/* hobbies */
+.stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:20px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 14px;border-top:4px solid var(--c)}
+.stat .k{font-size:26px;line-height:1;color:var(--c)}
+.stat h4{margin:8px 0 2px;font:700 17px "Inter Tight","Inter",system-ui,sans-serif}
+.stat p{font-size:13px;color:var(--dim);margin:0 0 10px}
+.stat ul{list-style:none;padding:0;margin:0;font-size:14.5px;line-height:1.75;color:var(--mute)}
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:20px;counter-reset:s}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 14px;position:relative}
+.step b{display:block;font:700 16px/1.2 "Inter Tight","Inter",system-ui,sans-serif;margin-bottom:6px}
+.step span{font-size:14px;color:var(--mute);line-height:1.45;display:block}
+.step.hi{border-color:rgba(10,132,255,.6);background:rgba(10,132,255,.10)}
+.formula{margin-top:18px;font:600 clamp(18px,2.2vw,24px)/1.3 "Inter Tight","Inter",system-ui,sans-serif;letter-spacing:-.01em}
+.formula em{font-style:normal;color:#5aa9ff}
+/* ranker */
+.ranker{margin-top:24px;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:18px;align-items:start}
+.ctl h4{margin:0 0 8px;font:600 15px "Inter",system-ui,sans-serif;color:var(--mute)}
+.seg{display:flex;background:rgba(120,120,128,.2);border-radius:12px;padding:3px;margin-bottom:18px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:9px;background:none;color:var(--ink);font:500 15px "Inter",system-ui,sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:#3a3f4b;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:500 14.5px "Inter",system-ui,sans-serif;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#03140a;font-weight:600}
+button:focus-visible{outline:3px solid #5aa9ff;outline-offset:2px}
+.result{font-weight:600;margin:0 0 10px}
+.ranker table td{font-size:14.5px}
+.pk{color:var(--green);font-weight:600}
+.nt{color:var(--orange);font-weight:600}
+.hd{color:var(--dim)}
+tr.hidden td{color:var(--dim)}
+.sh{display:inline-block;background:rgba(48,209,88,.16);color:var(--green);border-radius:999px;padding:0 8px;margin:1px 4px 1px 0;font-size:13px;white-space:nowrap}
+/* matrix */
+.mx{display:grid;grid-template-columns:minmax(0,.8fr) repeat(3,minmax(0,1fr));gap:8px;margin-top:22px}
+.mx div{border-radius:14px;padding:14px;font-size:14.5px;line-height:1.4}
+.mx .h{background:none;font-weight:600;color:var(--mute);padding:8px 4px;align-self:end}
+.mx .rh{align-self:center}
+.mx .ok{background:rgba(48,209,88,.15)}
+.mx .if{background:rgba(10,132,255,.15)}
+.mx .nope{background:rgba(255,69,58,.14)}
+.mx b{display:block;font-size:15.5px;margin-bottom:2px}
+.mx .ok b{color:var(--green)}.mx .if b{color:#5aa9ff}.mx .nope b{color:var(--red)}
+/* architecture */
+.arch{display:grid;grid-template-columns:minmax(0,1fr) 90px minmax(0,1fr) 70px minmax(0,.7fr);align-items:stretch;margin-top:22px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px}
+.box h4{margin:0 0 4px;font:700 18px "Inter Tight","Inter",system-ui,sans-serif}
+.box .small{margin-bottom:10px}
+.box ol{margin:0;padding-left:20px;color:var(--mute);font-size:14.5px}
+.box ol li{padding:3px 0}
+.wire{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:13px;color:var(--mute);gap:6px;padding:0 6px}
+.wire i{display:block;width:100%;height:3px;background:var(--blue);position:relative}
+.wire i::after{content:"";position:absolute;right:-2px;top:-6px;border:7px solid transparent;border-left:10px solid var(--blue)}
+.core{grid-column:1/4;margin-top:14px;background:rgba(10,132,255,.10);border:1px dashed rgba(10,132,255,.55);border-radius:20px;padding:16px 18px}
+.core h4{margin:0 0 6px;font:700 17px "Inter Tight","Inter",system-ui,sans-serif}
+.core p{margin:0;font-size:14.5px;color:var(--mute);max-width:none}
+.phases{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+.phases span{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:14.5px;font-weight:600}
+.phases em{font-style:normal;color:var(--dim)}
+.phases .last{border-color:var(--green);color:var(--green)}
+footer{color:var(--dim);font-size:14px}
+@media(max-width:1000px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:899px){.ranker{grid-template-columns:minmax(0,1fr)}.arch{grid-template-columns:minmax(0,1fr)}.wire{flex-direction:row;padding:10px 0}.wire i{width:3px;height:26px}.wire i::after{right:-6px;top:auto;bottom:-6px;border:7px solid transparent;border-top:10px solid var(--blue)}.core{grid-column:auto}.grid3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.grid2{grid-template-columns:minmax(0,1fr)}.mx{grid-template-columns:repeat(3,minmax(0,1fr))}.mx .corner{display:none}.mx .rh{grid-column:1/-1;padding:10px 4px 0}}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13.5px}th,td{padding:8px 6px 8px 0}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--dim);text-align:left;flex:none;max-width:45%}.stack td.n{white-space:normal}.panel{padding:18px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+  <div class="hero">
+  <h1>A hobby social app that counts plans attended, not minutes spent</h1>
+  <p class="lead">Choicky Social adds people to a screen-time game without adding a feed. It takes two mechanics: <b>from Hinge</b>, liking one specific part of a profile under a daily cap, and <b>from District</b>, what's on in your city this week. Every list is finite, a plan's venue stays private until you join, and the loop is designed to leave the app twice: to go to the plan, and to meet the person you matched. The phone and the server compile the same rules from one Kotlin core, so they can't disagree about a hobby, a limit or who may see whom.</p>
+  </div>
+
+  <figure class="loop" aria-label="The social loop">
+    <ol class="route">
+      <li class="st"><span class="zone">In the app</span><i class="dot"></i><b>Profile</b><span class="d">3 to 8 hobbies and up to 3 answers</span></li>
+      <li class="st"><span class="zone">In the app</span><i class="dot"></i><b>Plans</b><span class="d">This week in your city; join or host</span></li>
+      <li class="st off"><span class="zone">Phone away</span><i class="dot"></i><b>Go</b><span class="d">Do the hobby with the group</span></li>
+      <li class="st"><span class="zone">In the app</span><i class="dot"></i><b>People</b><span class="d">6 picks; people from your plans rank first</span></li>
+      <li class="st"><span class="zone">In the app</span><i class="dot"></i><b>Like a part</b><span class="d">One hobby or one answer, with a line</span></li>
+      <li class="st"><span class="zone">In the app</span><i class="dot"></i><b>Match</b><span class="d">Only when the like goes both ways</span></li>
+      <li class="st"><span class="zone">In the app</span><i class="dot"></i><b>Chat</b><span class="d">No read receipts, no typing dots</span></li>
+      <li class="st off"><span class="zone">Phone away</span><i class="dot"></i><b>Meet</b><span class="d">At the next plan, in person</span></li>
+    </ol>
+    <div class="back"><i></i><span>The meeting is another plan, so the loop starts again at Plans</span></div>
+    <figcaption class="legend"><span><i style="background:var(--blue)"></i>Screens in the app, each one finite</span><span><i style="background:var(--green)"></i>The two stops where the product succeeds by being closed</span></figcaption>
+  </figure>
+</div>
+</header>
+
+<nav class="nav scroll" aria-label="Sections"><div class="row">
+  <a href="#principles">Principles</a><a href="#profiles">Profiles</a><a href="#plans">Plans</a><a href="#people">Picks and likes</a><a href="#matching">Matching</a><a href="#chats">Chats</a><a href="#safety">Safety</a><a href="#engine">Engine</a><a href="#api">API</a><a href="#data">Data</a><a href="#game">Game link</a><a href="#roadmap">Roadmap</a>
+</div></nav>
+
+<main>
+<section class="band" id="principles"><div class="wrap">
+  <h2>It is a social app, not social media</h2>
+  <p class="sub">Choicky's Gate stands between people and Instagram. If Choicky then rebuilt Instagram, the product would argue with itself. So the social layer is held to the same rule as the game.</p>
+  <blockquote>Success is measured in plans attended, not minutes in the app.</blockquote>
+  <div class="grid2" style="margin-top:26px">
+    <div class="panel">
+      <h3 style="margin-top:0">What it has</h3>
+      <ul class="clean">
+        <li><b>Plans:</b> small hobby meetups in your city, with a time, an area and a capacity.</li>
+        <li><b>Picks:</b> six people a day, chosen for shared hobbies and shared plans.</li>
+        <li><b>Part-likes:</b> you like one hobby or one answer, optionally with a 140-character line.</li>
+        <li><b>Matches and chats:</b> a thread opens only when a like goes both ways.</li>
+        <li><b>Safety on the server:</b> 18+, private venues, block, report and full deletion.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3 style="margin-top:0">What it leaves out, on purpose</h3>
+      <ul class="clean">
+        <li><b>Feed, posts, followers:</b> the variable-reward machinery the Gate exists to resist.</li>
+        <li><b>Public like counts:</b> nothing to compare, nothing to chase.</li>
+        <li><b>Read receipts, typing dots, "online now":</b> each one turns a conversation into something to check.</li>
+        <li><b>Paid visibility:</b> nobody pays to be seen or to send likes.</li>
+        <li><b>XP for likes or matches:</b> paying XP for social activity would reward time in the app.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="small" style="margin-top:18px">The kill switch: if median time on the social screens passes 20 minutes a day, or people's Hollow-app minutes climb back toward their baseline after joining, cut People to weekly picks before adding anything else.</p>
+</div></section>
+
+<section class="band" id="profiles"><div class="wrap">
+  <h2>A profile is hobbies and answers, not photos and a bio</h2>
+  <p class="sub">A prompt gives the other person something to respond to; a bio gives them something to judge. Photos wait for a moderation pipeline, so this build is deliberately text and hobbies.</p>
+  <div class="scroll tbl"><table class="stack">
+    <thead><tr><th>Field</th><th>Rule</th><th>Who sees it</th></tr></thead>
+    <tbody>
+      <tr><td>First name</td><td>1 to 40 characters</td><td>Everyone shown your profile</td></tr>
+      <tr><td>Date of birth</td><td>Age 18 to 100, checked on the server</td><td>Age only</td></tr>
+      <tr><td>City</td><td>One of 14 launch cities; picks and plans are per city</td><td>Everyone shown your profile</td></tr>
+      <tr><td>Here for</td><td>Friends, Dating or Both</td><td>Everyone shown your profile</td></tr>
+      <tr><td>Gender</td><td>Asked only for Dating or Both, and not stored otherwise</td><td>Everyone shown your profile, when set</td></tr>
+      <tr><td>Interested in</td><td>Asked only for Dating or Both</td><td>Nobody; used only for matching</td></tr>
+      <tr><td>Hobbies</td><td>3 to 8 from the catalogue of 48</td><td>Everyone; shared ones are marked for the viewer</td></tr>
+      <tr><td>Answers</td><td>Up to 3 of 10 prompts, 200 characters each</td><td>Everyone shown your profile</td></tr>
+      <tr><td>Rank and Skill Paths</td><td>Sent from the game on the phone</td><td>Everyone, labelled "From Choicky, not verified"</td></tr>
+      <tr><td>Phone number</td><td>One account per number</td><td>Nobody</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>48 hobbies, grouped under the game's six stats</h3>
+  <p>The catalogue lives in shared code, so the app's picker, the server's validation and the plan filters use the same ids. The stat a hobby belongs to also tints the person's avatar and filters Plans.</p>
+  <div class="stats" id="stats"></div>
+
+  <div class="grid2" style="margin-top:22px">
+    <div class="panel"><h3 style="margin-top:0">The 10 prompts</h3><ul class="clean" id="prompts"></ul></div>
+    <div class="panel"><h3 style="margin-top:0">The 14 launch cities</h3><p class="small">Density beats reach: matching and plans never cross a city line.</p><p id="cities" style="color:var(--mute);margin:0"></p></div>
+  </div>
+</div></section>
+
+<section class="band" id="plans"><div class="wrap">
+  <h2>Plans make a city work with 40 people, not 4,000</h2>
+  <p class="sub">One-to-one matching splits a city by intent, gender, preference and age, so a small city leaves each person with almost nobody to see. A plan needs one host and a few joiners. That is why Plans is the front door and People is the second layer.</p>
+  <div class="scroll tbl"><table class="stack">
+    <thead><tr><th>Part of a plan</th><th>Rule</th><th>Who sees it</th></tr></thead>
+    <tbody>
+      <tr><td>Hobby</td><td>One from the catalogue</td><td>Everyone in the city</td></tr>
+      <tr><td>Title</td><td>3 to 60 characters</td><td>Everyone in the city</td></tr>
+      <tr><td>Start time</td><td>In the future, at most 60 days ahead</td><td>Everyone in the city</td></tr>
+      <tr><td>Area</td><td>A neighbourhood, up to 80 characters</td><td>Everyone in the city</td></tr>
+      <tr><td>Venue</td><td>The exact place, up to 80 characters</td><td><b>Only the host and people who joined</b></td></tr>
+      <tr><td>Capacity</td><td>2 to 20, counting the host</td><td>Everyone, as "going" and "spots left"</td></tr>
+      <tr><td>Note</td><td>Up to 300 characters</td><td>Everyone in the city</td></tr>
+      <tr><td>Who's going</td><td>Names, in the order they joined</td><td>Only the host and people who joined</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>A plan's life</h3>
+  <div class="steps">
+    <div class="step"><b>Host</b><span>The host posts it and is the first member.</span></div>
+    <div class="step"><b>Listed</b><span>Shown in the host's city, soonest first, filterable by stat.</span></div>
+    <div class="step hi"><b>Join</b><span>Checked under a row lock: not full, not cancelled, not started.</span></div>
+    <div class="step"><b>Venue opens</b><span>Joiners see the venue and who else is going.</span></div>
+    <div class="step"><b>Starts</b><span>Joining closes at the start time.</span></div>
+    <div class="step"><b>Drops off</b><span>It leaves the list 3 hours after it starts.</span></div>
+  </div>
+  <div class="grid3" style="margin-top:14px">
+    <div class="panel"><b>Leave</b><p class="small" style="margin:4px 0 0">Anyone but the host can leave. Hosts cancel instead.</p></div>
+    <div class="panel"><b>Cancel</b><p class="small" style="margin:4px 0 0">Host only. The plan stays visible to its members, marked cancelled, and leaves the city list.</p></div>
+    <div class="panel"><b>Remove</b><p class="small" style="margin:4px 0 0">Host only, for one member at a time, with a confirming tap in the app.</p></div>
+  </div>
+  <p style="margin-top:18px">A join is refused, with the generic "That plan isn't available", if anyone already in the plan has blocked you or been blocked by you. A plan whose host you blocked never appears in your list. When hosting, the app reminds people to meet in public places.</p>
+</div></section>
+
+<section class="band" id="people"><div class="wrap">
+  <h2>Six picks a day, ranked by what you share</h2>
+  <p class="sub">The server chooses a person's picks the first time the app asks for them each day, stores them, and shows the same six all day. People drop out as you act on them; nobody new is added until tomorrow.</p>
+  <div class="steps">
+    <div class="step"><b>Pool</b><span>Profiles in your city, the 1,000 most recently active.</span></div>
+    <div class="step"><b>Exclude</b><span>You, anyone blocked either way, anyone you passed, liked or matched, and anyone picked for you in the last 7 days.</span></div>
+    <div class="step"><b>Fit</b><span>Keep only people the matching rule lets you see.</span></div>
+    <div class="step hi"><b>Score</b><span>Shared hobbies, a shared plan, recent activity.</span></div>
+    <div class="step"><b>Take 6</b><span>Highest score first; ties go to whoever was active most recently.</span></div>
+    <div class="step"><b>Freeze</b><span>Stored for the day; the day starts at midnight in <code>APP_TIMEZONE</code>.</span></div>
+  </div>
+  <p class="formula">score = <em>3</em> × shared hobbies + <em>4</em> if you were on a plan together + <em>1</em> if active this week</p>
+
+  <h3>Try the ranker</h3>
+  <p>This runs the same scoring and matching rules as the server, on ten made-up people in Pune. The viewer is Aditya, a man interested in women. Change what he's here for and which hobbies he has.</p>
+  <div class="ranker">
+    <div class="ctl panel">
+      <h4>Aditya is here for</h4>
+      <div class="seg" role="group" aria-label="Here for">
+        <button id="i-FRIENDS" data-i="FRIENDS">Friends</button><button id="i-DATING" data-i="DATING">Dating</button><button id="i-BOTH" data-i="BOTH">Both</button>
+      </div>
+      <h4>His hobbies</h4>
+      <div class="chips" id="hob"></div>
+      <p class="small" id="hobnote" style="margin:12px 0 0"></p>
+    </div>
+    <div>
+      <p class="result" id="res"></p>
+      <div class="scroll"><table class="stack" id="rank">
+        <thead><tr><th>Person</th><th>Here for</th><th>Shared</th><th class="n">Score</th><th>Today</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <p class="small" style="margin-top:10px">Sample people and data. A plan-mate earns +4; everyone here except Kunal was active this week (+1).</p>
+    </div>
+  </div>
+
+  <h3>The rules of a like</h3>
+  <div class="grid2">
+    <ul class="clean panel">
+      <li><b>It points at one part:</b> <code>hobby:&lt;id&gt;</code> or <code>answer:&lt;prompt&gt;</code>, which must exist on their profile.</li>
+      <li><b>An optional line,</b> up to 140 characters, so the opener is specific.</li>
+      <li><b>8 likes a day,</b> counted from midnight in <code>APP_TIMEZONE</code>. Picks are 6, so the spare likes go to likes back and plan-mates.</li>
+      <li><b>One like per person.</b> Liking someone you passed earlier clears the pass.</li>
+    </ul>
+    <ul class="clean panel">
+      <li><b>Who you can like:</b> someone who has been one of your picks, someone who liked you first, or someone from one of your plans. That stops scraping and cold spam.</li>
+      <li><b>Likes you:</b> incoming likes show what they liked and their line. Like back to match, or pass.</li>
+      <li><b>Match:</b> created the moment both people have liked each other.</li>
+      <li><b>No XP, ever,</b> for likes or matches.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band" id="matching"><div class="wrap">
+  <h2>Who can see whom is one symmetric rule</h2>
+  <p class="sub">The same function decides picks, likes and profile views, and it gives the same answer whichever side asks. Friends never appear to someone looking only to date. Dating needs each person to be someone the other wants to date.</p>
+  <div class="mx" role="table" aria-label="Who can see whom">
+    <div class="h corner" role="columnheader"></div>
+    <div class="h" role="columnheader">Friends</div><div class="h" role="columnheader">Dating</div><div class="h" role="columnheader">Both</div>
+    <div class="h rh" role="rowheader">Friends</div>
+    <div class="ok"><b>Yes</b>as friends</div>
+    <div class="nope"><b>Never</b>one wants only friends, one only dates</div>
+    <div class="ok"><b>Yes</b>as friends</div>
+    <div class="h rh" role="rowheader">Dating</div>
+    <div class="nope"><b>Never</b>one only dates, one wants only friends</div>
+    <div class="if"><b>If both fit</b>each one's gender is in the other's "interested in"</div>
+    <div class="if"><b>If both fit</b>same test as dating</div>
+    <div class="h rh" role="rowheader">Both</div>
+    <div class="ok"><b>Yes</b>as friends</div>
+    <div class="if"><b>If both fit</b>same test as dating</div>
+    <div class="ok"><b>Always</b>as friends, and for dating too if both fit</div>
+  </div>
+  <p style="margin-top:18px">The cost of dating is visible in the ranker above: switch Aditya to Dating and his ten-person pool shrinks to two. That is the density problem in miniature, and the reason the app leads with plans.</p>
+</div></section>
+
+<section class="band" id="chats"><div class="wrap">
+  <h2>Chats are for arranging the next meeting</h2>
+  <div class="grid2" style="margin-top:20px">
+    <ul class="clean panel">
+      <li><b>One thread per match,</b> text only, up to 1,000 characters a message.</li>
+      <li><b>Sorted by the latest message;</b> a new match shows "New match, say hi".</li>
+      <li><b>An open thread checks for new messages every 4 seconds,</b> fetching only those after the last one it has, up to 200 at a time. Closed threads aren't polled.</li>
+      <li><b>"Suggest a plan"</b> sits at the top of every new thread and leads to Plans.</li>
+    </ul>
+    <ul class="clean panel">
+      <li><b>No read receipts, no typing dots, no "online now".</b> Reply when you're ready.</li>
+      <li><b>Unmatch</b> deletes the thread for both people and counts as a pass, so they don't come back as a pick.</li>
+      <li><b>Block</b> ends the match and hides both people from each other everywhere.</li>
+      <li><b>Notifications</b> are on the roadmap as one digest a day, not a buzz per like.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band" id="safety"><div class="wrap">
+  <h2>Safety is enforced on the server, not just hidden on the screen</h2>
+  <div class="scroll tbl"><table class="stack">
+    <thead><tr><th>Measure</th><th>How it works</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>18+ only</td><td>Age computed from date of birth on the server; younger profiles are refused</td><td><span class="tag t-built">Built</span></td></tr>
+      <tr><td>Phone-verified sign-in</td><td>6-digit code by SMS; one account per number</td><td><span class="tag t-built">Built</span> <span class="small">real SMS needs a provider</span></td></tr>
+      <tr><td>Private venues</td><td>The server leaves the venue out of every response to people who haven't joined</td><td><span class="tag t-built">Built</span></td></tr>
+      <tr><td>Block</td><td>Either direction hides both people from each other in picks, profiles, likes, matches, chats and attendee lists, and hides plans the other person hosts; ends any match</td><td><span class="tag t-built">Built</span></td></tr>
+      <tr><td>Report</td><td>A reason of up to 500 characters is stored, and reporting always blocks too</td><td><span class="tag t-built">Built</span> <span class="small">review tools are roadmap</span></td></tr>
+      <tr><td>Delete account</td><td>In the app (hold to delete) or at <code>/delete.html</code>; removes the profile, likes, matches, messages, hosted plans, sessions and unused codes at once</td><td><span class="tag t-built">Built</span></td></tr>
+      <tr><td>Data minimisation</td><td>Gender and preferences are stored only for Dating or Both; screen-time data never leaves the phone</td><td><span class="tag t-built">Built</span></td></tr>
+      <tr><td>Photo verification</td><td>Selfie match, required before photos ship</td><td><span class="tag t-road">Roadmap</span></td></tr>
+      <tr><td>Moderation queue</td><td>Review reports, auto-hide after repeated reports; required before a public launch</td><td><span class="tag t-road">Roadmap</span></td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="engine"><div class="wrap">
+  <h2>One Kotlin core, compiled into the phone and the server</h2>
+  <p class="sub">The request and response types, the hobby catalogue, the limits, the matching rule and the form validation are written once and compiled into both sides. A disagreement between app and server fails the build, not a user's sign-up.</p>
+  <div class="arch">
+    <div class="box"><h4>Android app</h4><p class="small">Kotlin, Jetpack Compose</p><ol><li>Screens: Plans, People, Chats, You</li><li><code>SocialController</code>: one state object, every action</li><li><code>SocialApi</code>: HTTPS and JSON, bearer token</li></ol></div>
+    <div class="wire"><span>HTTPS, JSON</span><i></i></div>
+    <div class="box"><h4>Server on Railway</h4><p class="small">Ktor, Kotlin</p><ol><li><code>Auth</code>: codes and sessions</li><li><code>SocialStore</code>: profiles, picks, likes, matches, chats, safety</li><li><code>PlanStore</code>: plans and members</li></ol></div>
+    <div class="wire"><span>JDBC</span><i></i></div>
+    <div class="box"><h4>Postgres</h4><p class="small">13 tables, cascading deletes</p></div>
+    <div class="core"><h4>Shared core</h4><p><code>Catalog.kt</code> (hobbies, prompts, cities, limits, matching, validation) and <code>Api.kt</code> (every wire type). The same module holds the screen-time game, which never leaves the phone.</p></div>
+  </div>
+
+  <h3>The app's social states</h3>
+  <div class="phases"><span>Unavailable</span><em>server address set</em><span>Signed out</span><em>code sent</em><span>Code sent</span><em>code right</em><span>Needs profile</span><em>profile saved</em><span class="last">Ready</span></div>
+  <p class="small" style="margin-top:10px">Unavailable means the APK was built without a server address and none was entered in Settings. Any 401 drops back to Signed out and clears the stored token. The token is kept out of phone backups and device transfers.</p>
+
+  <div class="grid2" style="margin-top:8px">
+    <div>
+      <h3>Sign-in</h3>
+      <ul class="clean">
+        <li>Codes are 6 digits, stored only as SHA-256 hashes, and expire after 10 minutes.</li>
+        <li>5 tries per code, 30 seconds between sends, 5 sends an hour per number.</li>
+        <li>Sessions are random 256-bit tokens, stored only as hashes.</li>
+        <li>Per IP, sign-in calls are capped at 20 a minute; per session, the API at 240 a minute.</li>
+        <li><code>OTP_DEV_MODE</code> shows the code in the app for testing; <code>REVIEW_LOGIN</code> gives Play reviewers a fixed number and code.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Every limit, in one file</h3>
+      <div class="scroll"><table>
+        <tbody id="limits"></tbody>
+      </table></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="api"><div class="wrap">
+  <h2>26 routes, and all but sign-in need a session</h2>
+  <p class="sub">Everything under <code>/api</code> except the two sign-in calls needs <code>Authorization: Bearer &lt;token&gt;</code>. Without <code>DATABASE_URL</code> the server still serves the website and answers the API with 503, so deploying before adding Postgres breaks nothing.</p>
+  <div class="scroll tbl"><table class="stack">
+    <thead><tr><th>Method</th><th>Path</th><th>What it does</th></tr></thead>
+    <tbody id="routes"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="data"><div class="wrap">
+  <h2>Deleting an account removes a person's whole footprint at once</h2>
+  <p class="sub">Almost every table hangs off <code>users</code> with a cascading delete, so deleting the user row removes the rest. Sign-in codes are keyed by phone number, so they are deleted explicitly first, and reports keep their text but lose the deleted person's id.</p>
+  <div class="scroll tbl"><table class="stack">
+    <thead><tr><th>Table</th><th>Holds</th><th>When the user deletes their account</th></tr></thead>
+    <tbody id="tables"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="game"><div class="wrap">
+  <h2>The social layer feeds the game, never the other way round</h2>
+  <p class="sub">The core engine is a screen-time game that runs entirely on the phone. The social layer borrows its six stats as hobby categories and shows its rank on profiles, but social activity earns no XP.</p>
+  <div class="scroll tbl"><table class="stack">
+    <thead><tr><th>Social action</th><th>Effect in the game</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Rank and finished Skill Paths</td><td>Shown on your profile, labelled "From Choicky, not verified"</td><td><span class="tag t-built">Built</span></td></tr>
+      <tr><td>Hobby categories</td><td>The six stats group the catalogue and filter Plans</td><td><span class="tag t-built">Built</span></td></tr>
+      <tr><td>Likes and matches</td><td>No XP, ever</td><td><span class="tag t-rule">Rule</span></td></tr>
+      <tr><td>Attend a plan, confirmed by the host</td><td>Bond XP and progress on the Train ring; no GPS needed</td><td><span class="tag t-road">Roadmap</span></td></tr>
+      <tr><td>Host a plan that happens</td><td>Bond XP and a hosting title track</td><td><span class="tag t-road">Roadmap</span></td></tr>
+      <tr><td>Extra picks</td><td>Bought with Ki, which is earned only off the screen; never with money</td><td><span class="tag t-road">Roadmap</span></td></tr>
+      <tr><td>Social browsing</td><td>Its own 20-minute daily ring, so Choicky gates itself the way it gates Instagram</td><td><span class="tag t-road">Roadmap</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>The core engine at a glance</h3>
+  <div class="scroll tbl"><table class="stack">
+    <thead><tr><th>Part</th><th>What it does</th><th>Key numbers</th></tr></thead>
+    <tbody id="core"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" id="roadmap"><div class="wrap">
+  <h2>Before a public launch: photos, moderation and real SMS</h2>
+  <div class="scroll tbl"><table class="stack">
+    <thead><tr><th>Area</th><th>In this build</th><th>Before public launch</th><th>Later</th></tr></thead>
+    <tbody id="road"></tbody>
+  </table></div>
+  <h3>How to tell it's working</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Metric</th><th class="n">Target</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Plans attended per active user per month</td><td class="n">2 or more</td><td>The north star: real meetings</td></tr>
+      <tr><td>Median social-screen minutes per day</td><td class="n">under 15</td><td>Guardrail: the social layer must not become the habit</td></tr>
+      <tr><td>Hollow-app minutes vs baseline, social users</td><td class="n">still 25% down</td><td>Guardrail: the social layer must not erode the core</td></tr>
+      <tr><td>Matches that lead to meeting, self-reported</td><td class="n">30% or more</td><td>Matching quality</td></tr>
+      <tr><td>Women's share of new profiles, per city</td><td class="n">40% or more</td><td>Pool health; below this, pause dating promotion</td></tr>
+      <tr><td>Reports per 1,000 plans</td><td class="n">falling</td><td>Safety</td></tr>
+    </tbody>
+  </table></div>
+  <p style="margin-top:18px">Launch in one city or one campus, host two plans a week yourself for the first month so Plans is never empty, and give run clubs, climbing gyms, studios and quiz nights free hosting. Revenue comes later from hosts (promoted plans in a labelled section, ticketing, recurring schedules), never from selling attention.</p>
+</div></section>
+</main>
+
+<footer class="band"><div class="wrap">
+  <p>Choicky Social as built in version 0.2.0, December 2026. Sources in the repository: <code>core/src/main/kotlin/com/choicky/core/social/Catalog.kt</code>, <code>core/…/social/Api.kt</code>, <code>server/…/SocialStore.kt</code>, <code>server/…/PlanStore.kt</code>, <code>server/…/Auth.kt</code>, <code>server/…/Db.kt</code>, <code>app/…/net/SocialController.kt</code>, <code>core/…/Balance.kt</code>. The reasoning behind each choice is in <code>SOCIAL.md</code> and <code>PLAN.md</code>.</p>
+</div></footer>
+
+<script>
+{
+const C={FOCUS:'var(--blue)',INTELLECT:'var(--indigo)',VITALITY:'var(--green)',SPIRIT:'var(--mint)',CRAFT:'var(--orange)',BOND:'var(--purple)'};
+const STATS=[
+ ['FOCUS','集','Focus','Deep work and attention',['Chess','Coding','Writing','Board games','Puzzles','Speedcubing','Calligraphy','Co-working sessions']],
+ ['INTELLECT','知','Intellect','Reading and learning',['Books','Languages','History','Science','Philosophy','Quizzing','Debate','Museums']],
+ ['VITALITY','体','Vitality','Body, movement, sleep',['Running','Bouldering','Gym','Cycling','Football','Badminton','Yoga','Trekking']],
+ ['SPIRIT','心','Spirit','Calm, reflection, willpower',['Meditation','Journaling','Volunteering','Nature walks','Birdwatching','Stargazing','Gardening','Breathwork']],
+ ['CRAFT','創','Craft','Skills built by practice',['Photography','Pottery','Cooking','Baking','Sketching','Guitar','Dance','Film-making']],
+ ['BOND','絆','Bond','Real-world connection',['Live music','Stand-up comedy','Theatre','Food walks','Café hopping','Karaoke','Road trips','Dinner parties']]];
+document.getElementById('stats').innerHTML=STATS.map(([id,k,t,b,h])=>`<div class="stat" style="--c:${C[id]}"><div class="k">${k}</div><h4>${t}</h4><p>${b}</p><ul>${h.map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('');
+
+const PROMPTS=["A plan I'd host this weekend","I'll teach you this if you teach me that","My best phone-free hour looks like","The hobby I'm worst at and still love","The last thing I made with my hands","The best spot in this city for","I'm hoping to meet people who","A small win from this week","Currently learning","A hobby opinion I'll defend"];
+document.getElementById('prompts').innerHTML=PROMPTS.map(p=>`<li>${p}</li>`).join('');
+document.getElementById('cities').textContent=['Bengaluru','Mumbai','Delhi NCR','Hyderabad','Pune','Chennai','Kolkata','Ahmedabad','Jaipur','Chandigarh','Kochi','Goa','Indore','Lucknow'].join(', ')+'.';
+
+const LIMITS=[['Minimum age','18'],['Name','40 characters'],['Hobbies','3 to 8'],['Answers','3, of 200 characters'],['Picks a day','6'],['Likes a day','8'],['Like comment','140 characters'],['Message','1,000 characters'],['Plan title','3 to 60 characters'],['Plan area and venue','80 characters'],['Plan note','300 characters'],['Plan size','2 to 20'],['Plan start','up to 60 days ahead'],['Report reason','500 characters']];
+document.getElementById('limits').innerHTML=LIMITS.map(([a,b])=>`<tr><td>${a}</td><td class="n">${b}</td></tr>`).join('');
+
+const ROUTES=[
+ ['GET','/healthz','Liveness for Railway'],['GET','/api/health','API and database status, and whether dev mode is on'],
+ ['POST','/api/auth/start','Send a sign-in code to a phone number'],['POST','/api/auth/verify','Check the code; returns a token and whether a profile exists'],['POST','/api/auth/logout','End this session'],
+ ['GET','/api/me','Your account, profile and likes left today'],['PUT','/api/me/profile','Create or update your profile'],['DELETE','/api/me','Delete your account and everything in it'],
+ ['GET','/api/people/picks',"Today's picks and likes left"],['GET','/api/people/{id}','One profile, if you may see it'],['POST','/api/people/{id}/pass','Pass on someone'],
+ ['POST','/api/likes','Like a hobby or answer; returns the match id if it was mutual'],['GET','/api/likes/incoming',"Likes you haven't answered"],
+ ['GET','/api/matches','Your matches, latest message first'],['DELETE','/api/matches/{id}','Unmatch'],['GET','/api/matches/{id}/messages?after=','Messages after a given id'],['POST','/api/matches/{id}/messages','Send a message'],
+ ['GET','/api/plans?stat=&scope=mine','Plans in your city, or plans you host or joined'],['POST','/api/plans','Host a plan'],['GET','/api/plans/{id}','A plan, with venue and attendees for members'],
+ ['POST','/api/plans/{id}/join','Join'],['POST','/api/plans/{id}/leave','Leave'],['POST','/api/plans/{id}/cancel','Cancel (host)'],['POST','/api/plans/{id}/remove','Remove a member (host)'],
+ ['POST','/api/blocks','Block someone'],['POST','/api/reports','Report someone, which also blocks them']];
+document.getElementById('routes').innerHTML=ROUTES.map(([m,p,w])=>`<tr><td class="nw"><b>${m}</b></td><td><code>${p}</code></td><td>${w}</td></tr>`).join('');
+
+const TABLES=[['users','Phone number, last active time','Deleted'],['sessions','Hashed session tokens','Deleted'],['otps','Hashed sign-in codes, by phone','Deleted explicitly, first'],['profiles','Everything on the profile','Deleted'],['picks','Each day\'s picks, in order','Deleted, both as viewer and as pick'],['passes','Who passed on whom','Deleted'],['likes','Target, comment, time','Deleted, sent and received'],['matches','Pairs of people','Deleted'],['messages','Chat messages','Deleted with the match'],['plans','Plans and their private venues','Plans they host are deleted for everyone'],['plan_members','Who joined which plan','Deleted'],['blocks','Who blocked whom','Deleted'],['reports','Reason and time','Kept, with the deleted person\'s id removed']];
+document.getElementById('tables').innerHTML=TABLES.map(([t,h,d])=>`<tr><td><code>${t}</code></td><td>${h}</td><td>${d}</td></tr>`).join('');
+
+const CORE=[
+ ['The Gate','Stands between you and the apps you chose as Hollow: a breathing pause, then resist, a micro-quest, buy minutes with Ki, or an emergency override','Pause grows 4 s per open, up to 30 s; override waits 45 s for 5 minutes'],
+ ['The Dojo','Focus sessions that earn XP and Ki and hit the weekly boss','2 XP a minute, +25% if finished; 1 Ki per 5 minutes; 50-minute raid +60 XP'],
+ ['Training','Real-world actions logged against the six stats','Stat levels need 60, then +30 XP each'],
+ ['Skill Paths','21-day upskilling tracks with one check-in a day','40 XP and 8 Ki a check-in; 300 XP and 60 Ki to finish'],
+ ['Quests and Trials','3 daily quests, a chest for all three, a weekly boss','50 XP and 10 Ki a quest; chest 60 XP and 15 Ki; boss 300 focus-minute HP'],
+ ['Today and Yori','The companion, who evolves with focus time','Spark, Ember (120 min), Lantern (600), Aurora (1,800), Kairos (4,800)'],
+ ['Clean days','Hollow minutes at or under budget, measured at midnight','100 XP and 20 Ki; a shield every 7 clean days, up to 3'],
+ ['Economy','XP sets level and rank; Ki is spent only on Gate minutes','Level step 100 + 60 per level; S rank at level 30 (27,260 XP, about 8 weeks); 10 minutes costs 16 Ki, then 24, then 32']];
+document.getElementById('core').innerHTML=CORE.map(([a,b,c])=>`<tr><td><b>${a}</b></td><td>${b}</td><td>${c}</td></tr>`).join('');
+
+const ROAD=[['Profiles','Hobbies, answers, intent, 18+','Photos and selfie verification','Age-range preference, distance'],['Plans','Host, browse, join, leave, cancel, remove','Host-confirmed check-in and XP','Recurring plans; club and venue pages'],['People','6 picks, part-likes, likes you, 8 likes a day','Extra picks for Ki','"Met at" plan recaps'],['Chats','Polling threads, unmatch','A daily digest notification','Group chats for plans'],['Safety','Block, report, deletion, private venues','Moderation queue; auto-hide on reports','Share a plan with a trusted contact'],['Self-limits','Daily caps','A 20-minute social ring','A weekly-picks mode'],['Sign-in','Dev codes, review login, Twilio','A DLT-registered SMS provider for India','']];
+document.getElementById('road').innerHTML=ROAD.map(r=>`<tr>${r.map((c,i)=>`<td>${i?c:'<b>'+c+'</b>'}</td>`).join('')}</tr>`).join('');
+
+/* ranker: the server's Matching.compatible and Matching.score, on sample people */
+const HOB=['running','bouldering','chess','coding','books','pottery','yoga','cooking','photography','quizzing','cycling','live_music'];
+const NAME={running:'Running',bouldering:'Bouldering',chess:'Chess',coding:'Coding',books:'Books',pottery:'Pottery',yoga:'Yoga',cooking:'Cooking',photography:'Photography',quizzing:'Quizzing',cycling:'Cycling',live_music:'Live music',speedcubing:'Speedcubing',sketching:'Sketching',baking:'Baking',board_games:'Board games',meditation:'Meditation',gym:'Gym',football:'Football'};
+const PEOPLE=[
+ {n:'Meera',a:27,g:'W',i:'BOTH',w:['M'],h:['bouldering','pottery','books'],plan:true,hrs:2},
+ {n:'Rohan',a:31,g:'M',i:'FRIENDS',w:[],h:['running','cycling','photography'],plan:false,hrs:5},
+ {n:'Ishaan',a:30,g:'M',i:'FRIENDS',w:[],h:['chess','speedcubing','coding'],plan:false,hrs:30},
+ {n:'Sana',a:26,g:'W',i:'DATING',w:['M'],h:['running','yoga','books','cooking'],plan:false,hrs:1},
+ {n:'Kunal',a:34,g:'M',i:'BOTH',w:['W'],h:['chess','quizzing','books'],plan:true,hrs:200},
+ {n:'Priya',a:29,g:'W',i:'FRIENDS',w:[],h:['pottery','sketching','baking'],plan:false,hrs:12},
+ {n:'Tara',a:28,g:'W',i:'DATING',w:['W'],h:['bouldering','running','live_music'],plan:false,hrs:3},
+ {n:'Dev',a:28,g:'M',i:'DATING',w:['W'],h:['coding','chess','board_games'],plan:false,hrs:8},
+ {n:'Zoya',a:25,g:'N',i:'BOTH',w:['M','W','N'],h:['yoga','photography','meditation'],plan:false,hrs:48},
+ {n:'Neel',a:32,g:'M',i:'FRIENDS',w:[],h:['gym','football','cooking'],plan:false,hrs:6}];
+const LABEL={FRIENDS:'Friends',DATING:'Dating',BOTH:'Both'};
+const me={g:'M',w:['W'],i:'FRIENDS',h:new Set(['running','bouldering','chess','coding','books'])};
+const dating=i=>i!=='FRIENDS';
+const compatible=(a,b)=>(dating(a.i)&&dating(b.i)&&b.w.includes(a.g)&&a.w.includes(b.g))||(a.i!=='DATING'&&b.i!=='DATING');
+const hobEl=document.getElementById('hob');
+hobEl.innerHTML=HOB.map(h=>`<button class="chip" id="h-${h}" data-h="${h}">${NAME[h]}</button>`).join('');
+function render(){
+  for(const b of document.querySelectorAll('.seg button'))b.setAttribute('aria-pressed',String(b.dataset.i===me.i));
+  for(const b of hobEl.querySelectorAll('.chip'))b.setAttribute('aria-pressed',String(me.h.has(b.dataset.h)));
+  const n=me.h.size;
+  document.getElementById('hobnote').textContent=n<3?'A real profile needs at least 3 hobbies.':n>8?'A real profile allows at most 8.':n+' selected. A profile takes 3 to 8.';
+  const rows=PEOPLE.map(p=>{
+    const ok=compatible(me,p);
+    const shared=p.h.filter(x=>me.h.has(x));
+    const active=p.hrs<168;
+    const score=shared.length*3+(p.plan?4:0)+(active?1:0);
+    return {p,ok,shared,score,active};
+  });
+  const vis=rows.filter(r=>r.ok).sort((x,y)=>y.score-x.score||x.p.hrs-y.p.hrs);
+  vis.forEach((r,k)=>r.pick=k<6);
+  const hid=rows.filter(r=>!r.ok);
+  const picks=vis.filter(r=>r.pick).length;
+  document.getElementById('res').textContent=`${picks} pick${picks===1?'':'s'} today from ${vis.length} compatible ${vis.length===1?'person':'people'}, out of ${PEOPLE.length}.`;
+  const cell=r=>{
+    const parts=[];
+    if(r.shared.length)parts.push(`3×${r.shared.length}`);
+    if(r.p.plan)parts.push('4');
+    if(r.active)parts.push('1');
+    return `<span class="nw">${parts.join(' + ')||'0'}${parts.length>1?' = '+r.score:''}</span>`;
+  };
+  const body=vis.map(r=>`<tr><td><b>${r.p.n}, ${r.p.a}</b>${r.p.plan?'<br><span class="small">Met at Thursday bouldering</span>':''}</td><td>${LABEL[r.p.i]}</td><td>${r.shared.map(x=>`<span class="sh">${NAME[x]}</span>`).join('')||'<span class="hd">None</span>'}</td><td class="n">${cell(r)}</td><td>${r.pick?'<span class="pk">Pick</span>':'<span class="nt">Not today</span>'}</td></tr>`)
+   .concat(hid.map(r=>`<tr class="hidden"><td>${r.p.n}, ${r.p.a}</td><td>${LABEL[r.p.i]}</td><td></td><td class="n"></td><td>Hidden: ${me.i==='FRIENDS'||r.p.i==='FRIENDS'?'here for something else':'preferences don\'t fit both ways'}</td></tr>`)).join('');
+  document.querySelector('#rank tbody').innerHTML=body;
+}
+document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;me.i=b.dataset.i;render()});
+hobEl.addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const h=b.dataset.h;if(me.h.has(h))me.h.delete(h);else me.h.add(h);render()});
+render();
+}
+</script>
+</body>
+</html>
