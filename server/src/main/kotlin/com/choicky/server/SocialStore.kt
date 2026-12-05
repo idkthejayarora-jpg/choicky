@@ -265,7 +265,15 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
     }
 
     /** Deletes the account and everything attached to it (sessions, profile, likes, matches, messages, plans). */
-    fun deleteAccount(viewer: UUID) = db.tx { update("DELETE FROM users WHERE id = ?", viewer) }
+    /**
+     * Deletes the user and, by cascade, everything that references them. Sign-in
+     * codes are keyed by phone number rather than user, so they go explicitly:
+     * afterwards the server holds no trace of the number.
+     */
+    fun deleteAccount(viewer: UUID) = db.tx {
+        update("DELETE FROM otps WHERE phone = (SELECT phone FROM users WHERE id = ?)", viewer)
+        update("DELETE FROM users WHERE id = ?", viewer)
+    }
 
     // ---- helpers ----
 

@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
                     val state by store.state.collectAsState()
                     val events by store.events.collectAsState()
                     val usage by store.usage.collectAsState()
+                    val social by choicky.social.state.collectAsState()
                     val now by produceState(System.currentTimeMillis()) {
                         while (true) {
                             delay(if (store.current().focus != null) 1_000L else 15_000L)
@@ -91,6 +92,8 @@ class MainActivity : ComponentActivity() {
                         actions = actions,
                         contentModifier = Modifier.safeDrawingPadding(),
                         back = { enabled, onBack -> BackHandler(enabled, onBack) },
+                        social = social,
+                        socialActions = choicky.social,
                     )
                 }
             }
@@ -114,6 +117,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (app.store.current().onboarded) GuardianService.start(this)
+        app.social.refresh()
     }
 
     private fun refreshPermissions() {

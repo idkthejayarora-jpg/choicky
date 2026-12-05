@@ -177,7 +177,7 @@
           </a>
           <a class="btn glassy" href="https://github.com/idkthejayarora-jpg/choicky">View source</a>
         </div>
-        <p class="meta js-meta">Free · Android 8.0+ · No account · Data stays on your phone</p>
+        <p class="meta js-meta">Free · Android 8.0+ · Screen-time data stays on your phone</p>
       </div>
       <div class="phones" aria-hidden="true">
         <div class="phone back"><img src="/img/focus.webp" alt=""></div>
@@ -211,7 +211,7 @@
         </article>
         <article class="card glass">
           <div class="tile" style="background:#8e8e93"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/></svg></div>
-          <h3>Private by design</h3><p>No account, no servers, no ads, no tracking. Usage data is read on your phone and never leaves it.</p>
+          <h3>Private by design</h3><p>No ads, no tracking. Usage data is read on your phone and never leaves it. The optional social side only sees your profile, plans and messages. <a href="/delete.html">Delete your social account</a>.</p>
         </article>
       </div>
     </section>
@@ -278,7 +278,7 @@
         if (!apk) return;
         document.querySelectorAll(".js-download").forEach(a => { a.href = apk.browser_download_url; a.setAttribute("download", ""); });
         const mb = (apk.size / 1048576).toFixed(1);
-        const line = `Version ${rel.tag_name.replace(/^v/, "")} · ${mb} MB · Android 8.0+ · No account`;
+        const line = `Version ${rel.tag_name.replace(/^v/, "")} · ${mb} MB · Android 8.0+`;
         document.querySelector(".js-meta").textContent = line;
         document.querySelector(".js-meta-2").textContent = line;
       } catch (_) { /* offline or rate-limited: keep the Releases link */ }

@@ -315,7 +315,7 @@ def run() -> None:
         raise RuntimeError("onboarding shown again after restart: state did not persist")
     shot("09_relaunch_home")
 
-    for i, tab in enumerate(["Focus", "Quests", "Paths", "Insights"], start=10):
+    for i, tab in enumerate(["Focus", "Plans", "People", "Chats"], start=10):
         try:
             tap_text(tab, timeout=6)
             time.sleep(1)

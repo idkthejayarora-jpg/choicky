@@ -32,13 +32,14 @@ The full design, including the psychology, the counter-arguments, the
 roadmap, the Play-policy risks and the publishing checklist, is in
 **[PLAN.md](PLAN.md)**.
 
-**Choicky Social (in progress)** is a hobby-first social layer: hobby
-profiles, plans to do things together in your city this week, six daily
-picks, and likes that point at one hobby or one answer. It is designed so
-that success means plans attended, not minutes in the app. There is no feed.
-The design, the counter-arguments, safety and policy are in
-**[SOCIAL.md](SOCIAL.md)**. The server is built and tested; the app screens
-come next. Screen-time data never leaves the phone.
+**Choicky Social** is a hobby-first social layer, in the tabs **Plans**,
+**People** and **Chats**: hobby profiles, small plans to do things together
+in your city this week, six daily picks, and likes that point at one hobby
+or one answer. It is designed so that success means plans attended, not
+minutes in the app. There is no feed. The design, the counter-arguments,
+safety and policy are in **[SOCIAL.md](SOCIAL.md)**. It needs the server
+below; without one, the social tabs explain how to connect and the rest of
+the app works as before. Screen-time data never leaves the phone.
 
 ## Get the APK
 
@@ -94,6 +95,12 @@ To deploy it:
    The server creates its tables when it starts.
 4. Open `https://<your-domain>/api/health` and check that it shows
    `"database":"ok"`.
+5. Point the app at it. Either add a repository variable
+   `CHOICKY_API_URL` = `https://<your-domain>` (*Settings → Secrets and
+   variables → Actions → Variables*) so every APK built from then on has it,
+   or type the address into the app under *You → Settings → Social*.
+6. To try sign-in before SMS is set up, set `OTP_DEV_MODE=true`: the app
+   then shows the code on screen. Turn it off before anyone else joins.
 
 | Variable | When | What it does |
 |---|---|---|
@@ -171,8 +178,11 @@ Design choices worth knowing:
 - **No `QUERY_ALL_PACKAGES`.** App lists come from launcher `<queries>`.
 - **Glass without the battery bill.** Panels blur a still backdrop at half
   resolution; older phones get a solid tint instead.
-- **No internet permission.** All state lives in one JSON file in app
-  storage.
+- **The network is for Choicky Social only.** The game, screen time, Hollow
+  apps and Gate history live in one JSON file in app storage and are never
+  sent anywhere. The server only receives what you put on your social
+  profile, your plans, likes and messages. The session token is excluded
+  from cloud backup, and release builds allow HTTPS only.
 - **Day totals are re-measured from raw events** at midnight rollover, rather
   than taken from Android's daily usage buckets, which mis-split sessions.
 

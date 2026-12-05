@@ -240,7 +240,10 @@ Picking the production provider is a business decision and is still open.
 - **Dating features** must be 18+ and rated for mature audiences. Expect
   more review scrutiny than the screen-time app alone got.
 - **Account deletion.** Play requires both in-app deletion and a web link to
-  request deletion. In-app is built; the landing page needs a deletion page.
+  request deletion. Both are built: *You → Hold to delete* in the app, and
+  `/delete.html` on the server, which signs in with an SMS code and deletes
+  immediately. Use `https://<your-domain>/delete.html` as the Play Console's
+  deletion URL.
 - **Data Safety form** changes from "collects nothing" to:
   - phone number, name, date of birth, city
   - gender (optional)

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +65,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -648,19 +651,37 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
     }
 }
 
-/** Glass text field with a placeholder. */
+/**
+ * Glass text field with a placeholder. [maxLength] trims input as it is typed;
+ * [lines] above 1 makes it a multi-line field of at least that height.
+ */
 @Composable
-fun GlassField(placeholder: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, glyph: Glyph? = null) {
+fun GlassField(
+    placeholder: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    glyph: Glyph? = null,
+    keyboard: KeyboardType = KeyboardType.Text,
+    maxLength: Int? = null,
+    lines: Int = 1,
+) {
     Glass(modifier.fillMaxWidth(), shape = Shapes.Inner, material = Material.Thin) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = if (lines > 1) Alignment.Top else Alignment.CenterVertically) {
             if (glyph != null) {
                 GlyphIcon(glyph, Palette.Label3, size = 17.dp)
                 Spacer(Modifier.width(9.dp))
             }
             BasicTextField(
                 value = value,
-                onValueChange = onChange,
-                singleLine = true,
+                onValueChange = { onChange(if (maxLength != null) it.take(maxLength) else it) },
+                singleLine = lines == 1,
+                minLines = lines,
+                maxLines = if (lines == 1) 1 else lines + 4,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = keyboard,
+                    capitalization = if (keyboard == KeyboardType.Text) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
+                ),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.Label),
                 cursorBrush = SolidColor(Palette.Accent),
                 modifier = Modifier.weight(1f),

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. The social session token is never backed up or copied to a new phone. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="social.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="social.xml" />
+    </device-transfer>
+</data-extraction-rules>

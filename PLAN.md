@@ -381,7 +381,7 @@ A screen-time app's success condition is being needed less. Proposed design
 | **SYSTEM_ALERT_WINDOW** | Medium | No special form, but reviewers look at it. It is used only to let the Gate launch from the background, and the store listing must say so. |
 | **PACKAGE_USAGE_STATS** | Low–medium | Granted by the user in Settings, not at install. Disclose it in the Data Safety form. All data stays on the device. |
 | **OEM background killing** | Product risk | Xiaomi/MIUI, Huawei, Oppo and some Samsung builds kill services aggressively. The app links to battery settings; also point users at dontkillmyapp.com. |
-| **Data Safety form** | Required | Choicky collects nothing off-device: no analytics, no network permission. Say so. Re-check this if a guild backend is ever added. |
+| **Data Safety form** | Required | The screen-time side collects nothing off-device: no analytics, and usage data never leaves the phone. Choicky Social does collect data (phone number, name, date of birth, city, optional gender, hobbies, answers, plans, likes, messages) for app functionality only; see SOCIAL.md §6 for the exact declaration. |
 | **Original IP** | Hard rule | Characters, city, story and art are original. Do **not** add licensed characters or name-drop real anime. The store listing can say "anime-inspired", but not "featuring X". |
 
 *Policy details change. Re-read the current Google Play Developer Policy

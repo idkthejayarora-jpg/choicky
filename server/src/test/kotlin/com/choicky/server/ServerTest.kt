@@ -354,6 +354,9 @@ class ServerTest {
         c.post("/api/likes") { bearerAuth(a); json(LikeInput(bId, LikeTarget.hobby("running"))) }
         c.post("/api/likes") { bearerAuth(b); json(LikeInput(aId, LikeTarget.hobby("running"))) }
         c.post("/api/plans") { bearerAuth(a); json(plan()) }
+        // An unused sign-in code is keyed by phone number, not by user.
+        clock.now = clock.now.plusSeconds(31)
+        assertEquals(HttpStatusCode.OK, c.post("/api/auth/start") { json(AuthStart("+919800000061")) }.status)
 
         assertEquals(HttpStatusCode.NoContent, c.delete("/api/me") { bearerAuth(a) }.status)
         assertEquals(HttpStatusCode.Unauthorized, c.get("/api/me") { bearerAuth(a) }.status)
@@ -363,5 +366,7 @@ class ServerTest {
             listOf("profiles", "likes", "matches", "plans", "sessions").sumOf { t -> one("SELECT count(*) FROM $t WHERE true") { it.getInt(1) }!! }
         }
         assertEquals(2, left, "only Ben's profile and session remain")
+        val phones = services.db!!.tx { query("SELECT phone FROM otps UNION ALL SELECT phone FROM users") { it.getString(1) } }
+        assertEquals(listOf("+919800000062"), phones, "Asha's number is gone, unused sign-in codes included")
     }
 }

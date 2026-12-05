@@ -166,7 +166,16 @@ class ClientContractTest {
         assertNull(ashaPrefs.token)
 
         // No server configured: the social tabs show as unavailable and nothing is called.
-        val none = SocialController("", MemoryPrefs(), scope)
+        val nonePrefs = MemoryPrefs()
+        val none = SocialController("", nonePrefs, scope)
+        assertEquals(SocialPhase.Unavailable, none.state.value.phase)
+
+        // Entering a server in Settings turns the social tabs on, and survives a restart.
+        none.setServer("$base/")
+        assertEquals(SocialPhase.SignedOut, none.state.value.phase)
+        assertEquals(base, none.state.value.server)
+        assertEquals(base, SocialController("", nonePrefs, scope).state.value.server)
+        none.setServer(null)
         assertEquals(SocialPhase.Unavailable, none.state.value.phase)
     }
 

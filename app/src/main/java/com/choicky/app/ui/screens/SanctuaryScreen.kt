@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.choicky.app.net.SocialState
 import com.choicky.app.ui.ChoickyActions
 import com.choicky.app.ui.UiEnv
 import com.choicky.app.ui.components.ActivityRings
@@ -91,8 +92,9 @@ fun SanctuaryScreen(
     clock: Clock,
     env: UiEnv,
     actions: ChoickyActions,
+    social: SocialState,
     onOpenTab: (Tab) -> Unit,
-    onOpenSettings: () -> Unit,
+    onOpenPage: (Page) -> Unit,
     onOpenStory: (Chapter) -> Unit,
 ) {
     val mood = GameEngine.mood(state, clock)
@@ -103,11 +105,11 @@ fun SanctuaryScreen(
     ScreenColumn {
         ScreenHeader("Today", overline = dateLine(clock)) {
             KiChip(state.ki)
-            CircleGlyphButton(Glyph.Gear, onClick = onOpenSettings)
+            CircleGlyphButton(Glyph.Person) { onOpenPage(Page.You) }
         }
 
         if (!env.permissions.guardianReady) {
-            GlassCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), accent = Palette.Red, onClick = onOpenSettings) {
+            GlassCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), accent = Palette.Red, onClick = { onOpenPage(Page.Settings) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconTile(Palette.Red, glyph = Glyph.Shield)
                     RowGap(12.dp)
@@ -153,7 +155,7 @@ fun SanctuaryScreen(
         }
 
         // Screen Time style Hollow card
-        SectionTitle("Hollow apps", action = "Insights", onAction = { onOpenTab(Tab.CHRONICLE) })
+        SectionTitle("Hollow apps", action = "Insights", onAction = { onOpenPage(Page.Insights) })
         val over = t.hollowMinutes > budget
         GlassCard(Modifier.fillMaxWidth(), accent = if (over) Palette.Red else null) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -194,7 +196,7 @@ fun SanctuaryScreen(
             Modifier.fillMaxWidth(),
             glyph = Glyph.Timer,
             sub = if (state.focus != null) "Session in progress" else "Seal your Hollow apps and train",
-        ) { onOpenTab(Tab.DOJO) }
+        ) { onOpenTab(Tab.FOCUS) }
 
         val chapter = GameEngine.nextUnseenChapter(state)
         if (chapter != null) {
@@ -210,6 +212,11 @@ fun SanctuaryScreen(
                     ValueChevron()
                 }
             }
+        }
+
+        social.nextPlan?.let { next ->
+            SectionTitle("Next plan", action = "Plans", onAction = { onOpenTab(Tab.PLANS) })
+            PlanCard(next) { onOpenPage(Page.Plan(next.id)) }
         }
 
         // Progress
@@ -243,9 +250,9 @@ fun SanctuaryScreen(
         }
 
         // Weekly boss
-        SectionTitle("Weekly boss", action = "Quests", onAction = { onOpenTab(Tab.QUESTS) })
+        SectionTitle("Weekly boss", action = "Quests", onAction = { onOpenPage(Page.Quests) })
         val hpLeft = (Balance.WEEKLY_BOSS_HP - state.week.focusMinutes).coerceAtLeast(0)
-        GlassCard(Modifier.fillMaxWidth(), onClick = { onOpenTab(Tab.QUESTS) }) {
+        GlassCard(Modifier.fillMaxWidth(), onClick = { onOpenPage(Page.Quests) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconTile(Palette.Red, glyph = Glyph.Bolt, dim = state.week.bossDefeated)
                 RowGap(12.dp)
@@ -263,7 +270,7 @@ fun SanctuaryScreen(
         }
 
         // Daily quests
-        SectionTitle("Daily trial", action = "All", onAction = { onOpenTab(Tab.QUESTS) })
+        SectionTitle("Daily trial", action = "All", onAction = { onOpenPage(Page.Quests) })
         GroupedList {
             val qs = Quests.dailyProgress(state, clock)
             qs.forEachIndexed { i, q ->
@@ -273,7 +280,7 @@ fun SanctuaryScreen(
                     leading = { IconTile(statColor(q.quest.stat), kanji = q.quest.stat.kanji, dim = q.claimed) },
                     divider = i < qs.lastIndex,
                     titleColor = if (q.claimed) Palette.Label3 else Palette.Label,
-                    onClick = { onOpenTab(Tab.QUESTS) },
+                    onClick = { onOpenPage(Page.Quests) },
                 ) {
                     if (q.claimed || q.complete) {
                         CheckCircle(q.claimed, if (q.claimed) Palette.Green else Palette.Yellow)
@@ -282,6 +289,13 @@ fun SanctuaryScreen(
                     }
                 }
             }
+        }
+
+        SectionTitle("More")
+        GroupedList {
+            ListRow("Quests", leading = { IconTile(Palette.Orange, glyph = Glyph.Target) }, onClick = { onOpenPage(Page.Quests) }) { ValueChevron() }
+            ListRow("Skill Paths", leading = { IconTile(Palette.Green, glyph = Glyph.Mountain) }, onClick = { onOpenPage(Page.Paths) }) { ValueChevron() }
+            ListRow("Insights", leading = { IconTile(Palette.Blue, glyph = Glyph.Chart) }, divider = false, onClick = { onOpenPage(Page.Insights) }) { ValueChevron() }
         }
     }
 }

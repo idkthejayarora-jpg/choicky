@@ -53,9 +53,10 @@ import kotlin.math.roundToInt
 private enum class Range(val label: String) { WEEK("Week"), DAY("Day") }
 
 @Composable
-fun ChronicleScreen(state: GameState, clock: Clock, env: UiEnv, onOpenStory: (Chapter) -> Unit) {
+fun ChronicleScreen(state: GameState, clock: Clock, env: UiEnv, onBack: (() -> Unit)? = null, onOpenStory: (Chapter) -> Unit) {
     var range by remember { mutableStateOf(Range.WEEK) }
     ScreenColumn {
+        if (onBack != null) PageTop(onBack)
         ScreenHeader("Insights", overline = "Screen time")
         Segmented(Range.entries, range, { it.label }, { range = it })
         Gap(14.dp)

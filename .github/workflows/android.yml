@@ -15,6 +15,9 @@ jobs:
     timeout-minutes: 40
     env:
       CHOICKY_VERSION_CODE: ${{ github.run_number }}
+      # The social server baked into the APK. Set it under Settings → Secrets and
+      # variables → Actions → Variables, e.g. https://your-app.up.railway.app.
+      CHOICKY_API_URL: ${{ vars.CHOICKY_API_URL }}
     steps:
       - uses: actions/checkout@v4
 
@@ -96,6 +99,7 @@ jobs:
             for i in $(seq 1 45); do curl -fsS "localhost:$port/healthz" >/dev/null && break; sleep 2; done
           done
           curl -fsS localhost:8081/ | grep -q "Choicky"
+          curl -fsS localhost:8081/delete.html | grep -q "Delete your Choicky Social account"
           curl -fsS -o /dev/null -w "%{content_type}\n" localhost:8081/fonts/inter_regular.otf | grep -q "font/otf"
           curl -fsS localhost:8081/api/health | grep -q '"database":"missing"'
           curl -fsS localhost:8082/api/health | grep -q '"database":"ok"'

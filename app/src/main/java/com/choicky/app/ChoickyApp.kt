@@ -7,6 +7,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.choicky.app.ui.theme.ChoickyFonts
 import com.choicky.app.data.GameStore
+import com.choicky.app.net.SocialController
+import com.choicky.app.platform.AndroidSocialPrefs
 import com.choicky.app.platform.AppCatalog
 import com.choicky.app.platform.Permissions
 import com.choicky.app.platform.UsageReader
@@ -25,12 +27,15 @@ class ChoickyApp : Application() {
         private set
     lateinit var reader: UsageReader
         private set
+    lateinit var social: SocialController
+        private set
     val excluded: Set<String> by lazy { AppCatalog.launchers(this) }
 
     override fun onCreate() {
         super.onCreate()
         store = GameStore(this)
         reader = UsageReader(this)
+        social = SocialController(BuildConfig.SOCIAL_API_URL, AndroidSocialPrefs(this), store.scope)
         // Keep the home-screen widget in step with the game, but only redraw when
         // something it shows has changed (the service syncs every 30 s).
         store.scope.launch {

@@ -51,19 +51,23 @@ class SocialController(
         connect()
     }
 
-    /** Point the app at another server (Settings → Server). Signs out of the old one. */
-    fun setServer(url: String?) {
-        prefs.serverUrl = url?.trim()?.ifEmpty { null }
+    /** Point the app at another server (Settings → Social server). Signs out of the old one. */
+    override fun setServer(url: String?) {
+        prefs.serverUrl = url?.trim()?.trimEnd('/')?.ifEmpty { null }
         prefs.token = null
+        stopThreads()
         connect()
     }
 
+    /** A clean state for [phase], keeping only the server address. */
+    private fun fresh(phase: SocialPhase, notice: Notice? = null) = SocialState(phase = phase, server = serverUrl, notice = notice)
+
     private fun connect() {
         when {
-            serverUrl == null -> _state.value = SocialState(phase = SocialPhase.Unavailable)
-            prefs.token == null -> _state.value = SocialState(phase = SocialPhase.SignedOut)
+            serverUrl == null -> _state.value = fresh(SocialPhase.Unavailable)
+            prefs.token == null -> _state.value = fresh(SocialPhase.SignedOut)
             else -> {
-                _state.value = SocialState(phase = SocialPhase.Loading)
+                _state.value = fresh(SocialPhase.Loading)
                 run { api -> afterMe(api, api.me()) }
             }
         }
@@ -91,7 +95,7 @@ class SocialController(
             e.status == 401 -> {
                 prefs.token = null
                 stopThreads()
-                _state.value = SocialState(phase = SocialPhase.SignedOut, notice = Notice("You were signed out. Sign in again.", error = true))
+                _state.value = fresh(SocialPhase.SignedOut, Notice("You were signed out. Sign in again.", error = true))
             }
             e.code == "profile_required" -> set { it.copy(phase = SocialPhase.NeedsProfile) }
             else -> say(e.message ?: "Something went wrong.", error = true)
@@ -114,6 +118,11 @@ class SocialController(
         set {
             it.copy(plans = plans, myPlans = mine, picks = picks.picks, likesLeft = picks.likesLeft, incoming = incoming, matches = matches)
         }
+    }
+
+    /** Reloads plans, picks, likes and chats, e.g. when the app comes back to the front. */
+    fun refresh() {
+        if (_state.value.ready) run(busy = false) { api -> loadAll(api) }
     }
 
     // ---- sign-in and profile ----
@@ -310,7 +319,7 @@ class SocialController(
         val token = prefs.token
         prefs.token = null
         stopThreads()
-        _state.value = SocialState(phase = if (url == null) SocialPhase.Unavailable else SocialPhase.SignedOut)
+        _state.value = fresh(if (url == null) SocialPhase.Unavailable else SocialPhase.SignedOut)
         if (url != null && token != null) {
             scope.launch { runCatching { withContext(io) { SocialApi(url, token).logout() } } }
         }
@@ -321,10 +330,7 @@ class SocialController(
             api.deleteAccount()
             prefs.token = null
             stopThreads()
-            _state.value = SocialState(
-                phase = SocialPhase.SignedOut,
-                notice = Notice("Your social account and everything in it has been deleted."),
-            )
+            _state.value = fresh(SocialPhase.SignedOut, Notice("Your social account and everything in it has been deleted."))
         }
     }
 

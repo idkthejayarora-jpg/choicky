@@ -42,8 +42,9 @@ import com.choicky.core.GameState
 import com.choicky.core.Stat
 
 @Composable
-fun PathsScreen(state: GameState, clock: Clock, actions: ChoickyActions) {
+fun PathsScreen(state: GameState, clock: Clock, actions: ChoickyActions, onBack: (() -> Unit)? = null) {
     ScreenColumn {
+        if (onBack != null) PageTop(onBack)
         ScreenHeader("Paths", overline = "Level ${state.level} · ${state.rank.letter}-Rank")
 
         // Status window

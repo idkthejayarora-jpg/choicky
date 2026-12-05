@@ -26,8 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.choicky.app.ui.AppInfo
+import com.choicky.app.net.NoSocial
+import com.choicky.app.net.SocialActions
+import com.choicky.app.net.SocialState
 import com.choicky.app.ui.ChoickyActions
 import com.choicky.app.ui.UiEnv
 import com.choicky.app.ui.components.ActionButton
@@ -56,7 +60,14 @@ import com.choicky.core.GameState
 import com.choicky.core.UsageSnapshot
 
 @Composable
-fun SettingsScreen(state: GameState, env: UiEnv, actions: ChoickyActions, onClose: () -> Unit) {
+fun SettingsScreen(
+    state: GameState,
+    env: UiEnv,
+    actions: ChoickyActions,
+    social: SocialState = SocialState(),
+    socialActions: SocialActions = NoSocial,
+    onClose: () -> Unit,
+) {
     var pickingApps by remember { mutableStateOf(false) }
     if (pickingApps) {
         AppPicker(
@@ -74,6 +85,7 @@ fun SettingsScreen(state: GameState, env: UiEnv, actions: ChoickyActions, onClos
     }
     var hero by remember { mutableStateOf(state.heroName) }
     var companion by remember { mutableStateOf(state.companionName) }
+    var server by remember(social.server) { mutableStateOf(social.server.orEmpty()) }
     val s = state.settings
     val p = env.permissions
 
@@ -145,6 +157,26 @@ fun SettingsScreen(state: GameState, env: UiEnv, actions: ChoickyActions, onClos
             }
         }
 
+        GroupHeader("Social")
+        GroupedList {
+            Column(Modifier.padding(12.dp)) {
+                GlassField("https://your-app.up.railway.app", server, { server = it.trim() }, glyph = Glyph.People, keyboard = KeyboardType.Uri)
+                Gap(10.dp)
+                ActionButton(
+                    "Use this server",
+                    Modifier.fillMaxWidth(),
+                    kind = ButtonKind.Tinted,
+                    enabled = server != social.server.orEmpty() && (server.isEmpty() || server.startsWith("https://") || server.startsWith("http://")),
+                ) { socialActions.setServer(server.ifEmpty { null }) }
+            }
+        }
+        GroupFooter(
+            when (social.server) {
+                null -> "No social server is set, so Plans, People and Chats are off. Enter your server's address to turn them on."
+                else -> "Connected to ${social.server}. Changing it signs you out. Leave it empty to go back to the built-in server."
+            },
+        )
+
         GroupHeader("Reset")
         GroupedList {
             Column(Modifier.padding(12.dp)) {
@@ -154,7 +186,7 @@ fun SettingsScreen(state: GameState, env: UiEnv, actions: ChoickyActions, onClos
         GroupFooter("Erases levels, history and settings on this phone. This can't be undone.")
         Gap(24.dp)
         Text(
-            "Choicky keeps every byte on this device. No account, no ads, no tracking.",
+            "Your game, screen time and app usage stay on this device. Choicky Social only sends what's on your social profile, your plans and your messages. No ads, no tracking.",
             style = MaterialTheme.typography.bodySmall, color = Palette.Label3, modifier = Modifier.padding(horizontal = 16.dp),
         )
     }

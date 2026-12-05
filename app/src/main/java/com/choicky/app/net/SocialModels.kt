@@ -29,6 +29,8 @@ sealed interface SocialPhase {
 
 data class SocialState(
     val phase: SocialPhase = SocialPhase.Unavailable,
+    /** The server this app talks to, or null when none is set. */
+    val server: String? = null,
     val me: Me? = null,
     val picks: List<PublicProfile> = emptyList(),
     val likesLeft: Int = 0,
@@ -54,6 +56,8 @@ data class Notice(val text: String, val error: Boolean = false, val id: Long = S
 
 /** Everything the social screens can ask for. The controller runs each one in the background. */
 interface SocialActions {
+    /** Points the app at another server, or back at the built-in one with null. Signs out. */
+    fun setServer(url: String?)
     fun startSignIn(phone: String)
     fun verifyCode(code: String)
     fun cancelSignIn()
@@ -83,6 +87,7 @@ interface SocialActions {
 
 /** Does nothing; for previews and for builds without a server. */
 object NoSocial : SocialActions {
+    override fun setServer(url: String?) = Unit
     override fun startSignIn(phone: String) = Unit
     override fun verifyCode(code: String) = Unit
     override fun cancelSignIn() = Unit

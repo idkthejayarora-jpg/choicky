@@ -42,6 +42,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.choicky.app.net.NoSocial
+import com.choicky.app.net.SocialActions
+import com.choicky.app.net.SocialState
 import com.choicky.app.ui.BackSlot
 import com.choicky.app.ui.ChoickyActions
 import com.choicky.app.ui.UiEnv
@@ -69,11 +72,25 @@ import com.choicky.core.GameEvent
 import com.choicky.core.GameState
 
 enum class Tab(val glyph: Glyph, val label: String) {
-    SANCTUARY(Glyph.Home, "Today"),
-    DOJO(Glyph.Timer, "Focus"),
-    QUESTS(Glyph.Target, "Quests"),
-    PATHS(Glyph.Mountain, "Paths"),
-    CHRONICLE(Glyph.Chart, "Insights"),
+    TODAY(Glyph.Home, "Today"),
+    FOCUS(Glyph.Timer, "Focus"),
+    PLANS(Glyph.Calendar, "Plans"),
+    PEOPLE(Glyph.People, "People"),
+    CHATS(Glyph.Chat, "Chats"),
+}
+
+/** Screens pushed over the tabs, iOS-style: they slide in from the right and hide the tab bar. */
+sealed interface Page {
+    data object Settings : Page
+    data object Quests : Page
+    data object Paths : Page
+    data object Insights : Page
+    data object You : Page
+    data object SignIn : Page
+    data object EditProfile : Page
+    data object HostPlan : Page
+    data class Plan(val id: String) : Page
+    data class Thread(val matchId: String) : Page
 }
 
 /** Root of the main app: onboarding or the tabbed shell, with the event layer on top. */
@@ -86,14 +103,17 @@ fun ChoickyRoot(
     actions: ChoickyActions,
     contentModifier: Modifier,
     back: BackSlot,
-    initialTab: Tab = Tab.SANCTUARY,
+    initialTab: Tab = Tab.TODAY,
+    social: SocialState = SocialState(),
+    socialActions: SocialActions = NoSocial,
+    initialPages: List<Page> = emptyList(),
 ) {
     Box(Modifier.fillMaxSize().background(Palette.Base)) {
         if (!state.onboarded) {
             Backdrop(Modifier.glassLayer(0f), atmosphere = Atmosphere.Calm, litFraction = 0.25f)
             Box(contentModifier.fillMaxSize()) { OnboardingFlow(env, actions) }
         } else {
-            AppShell(state, clock, env, actions, contentModifier, back, initialTab)
+            AppShell(state, clock, env, actions, contentModifier, back, initialTab, social, socialActions, initialPages)
         }
         val head = events.firstOrNull()
         if (head != null && head.isBig()) {
@@ -114,22 +134,33 @@ fun AppShell(
     actions: ChoickyActions,
     contentModifier: Modifier = Modifier,
     back: BackSlot,
-    initialTab: Tab = Tab.SANCTUARY,
+    initialTab: Tab = Tab.TODAY,
+    social: SocialState = SocialState(),
+    socialActions: SocialActions = NoSocial,
+    initialPages: List<Page> = emptyList(),
 ) {
     var tab by remember { mutableStateOf(initialTab) }
-    var settingsOpen by remember { mutableStateOf(false) }
+    var pages by remember { mutableStateOf(initialPages) }
     var story by remember { mutableStateOf<Chapter?>(null) }
+    val push: (Page) -> Unit = { p -> if (pages.lastOrNull() != p) pages = pages + p }
+    val pop: () -> Unit = { pages = pages.dropLast(1) }
+    /** Leaves every pushed page and shows [t]: used when a page links to a tab. */
+    val goTab: (Tab) -> Unit = { t ->
+        pages = emptyList()
+        tab = t
+    }
 
-    back(story != null || settingsOpen || tab != Tab.SANCTUARY) {
+    back(story != null || pages.isNotEmpty() || tab != Tab.TODAY) {
         when {
             story != null -> story = null
-            settingsOpen -> settingsOpen = false
-            else -> tab = Tab.SANCTUARY
+            pages.isNotEmpty() -> pop()
+            else -> tab = Tab.TODAY
         }
     }
 
+    val top = pages.lastOrNull()
     val atmosphere = when {
-        state.focus != null || (tab == Tab.DOJO && !settingsOpen) -> Atmosphere.Focus
+        state.focus != null || (tab == Tab.FOCUS && top == null) -> Atmosphere.Focus
         GameEngine.isBedtime(state.settings, clock.hour) -> Atmosphere.Night
         else -> Atmosphere.Calm
     }
@@ -145,36 +176,78 @@ fun AppShell(
         )
         Box(Modifier.fillMaxSize().glassLayer(1f)) {
             AnimatedContent(
-                targetState = settingsOpen,
+                targetState = pages,
                 transitionSpec = {
-                    if (targetState) {
+                    if (targetState.size >= initialState.size) {
                         (slideInHorizontally(tween(320)) { it } + fadeIn(tween(200))) togetherWith (slideOutHorizontally(tween(320)) { -it / 4 } + fadeOut(tween(200)))
                     } else {
                         (slideInHorizontally(tween(320)) { -it / 4 } + fadeIn(tween(200))) togetherWith (slideOutHorizontally(tween(320)) { it } + fadeOut(tween(200)))
                     }
                 },
+                contentKey = { it.lastOrNull() },
                 label = "push",
-            ) { pushed ->
+            ) { stack ->
                 Box(contentModifier.fillMaxSize()) {
-                    if (pushed) {
-                        SettingsScreen(state, env, actions) { settingsOpen = false }
-                    } else {
-                        Crossfade(targetState = tab, animationSpec = tween(220), label = "tabs") { t ->
+                    when (val page = stack.lastOrNull()) {
+                        null -> Crossfade(targetState = tab, animationSpec = tween(220), label = "tabs") { t ->
                             when (t) {
-                                Tab.SANCTUARY -> SanctuaryScreen(state, clock, env, actions, { tab = it }, { settingsOpen = true }, { story = it })
-                                Tab.DOJO -> DojoScreen(state, clock, actions)
-                                Tab.QUESTS -> QuestsScreen(state, clock, actions)
-                                Tab.PATHS -> PathsScreen(state, clock, actions)
-                                Tab.CHRONICLE -> ChronicleScreen(state, clock, env) { story = it }
+                                Tab.TODAY -> SanctuaryScreen(state, clock, env, actions, social, goTab, push) { story = it }
+                                Tab.FOCUS -> DojoScreen(state, clock, actions)
+                                Tab.PLANS -> if (social.ready) {
+                                    PlansScreen(social, socialActions, { push(Page.Plan(it)) }, { push(Page.HostPlan) }, { push(Page.You) })
+                                } else {
+                                    SocialIntro(
+                                        social, "Plans", Glyph.Calendar,
+                                        "Small plans around the things you like doing: a Thursday climb, a Sunday chess table. Join one, or host your own.",
+                                        { push(Page.SignIn) }, { push(Page.Settings) }, { push(Page.You) },
+                                    )
+                                }
+                                Tab.PEOPLE -> if (social.ready) {
+                                    PeopleScreen(social, socialActions, { goTab(Tab.PLANS) }, { push(Page.You) })
+                                } else {
+                                    SocialIntro(
+                                        social, "People", Glyph.People,
+                                        "Six people a day who share your hobbies. Like one hobby or one answer, with a line of comment.",
+                                        { push(Page.SignIn) }, { push(Page.Settings) }, { push(Page.You) },
+                                    )
+                                }
+                                Tab.CHATS -> if (social.ready) {
+                                    ChatsScreen(social, socialActions, clock.nowMillis, { push(Page.Thread(it)) }, { goTab(Tab.PEOPLE) }, { push(Page.You) })
+                                } else {
+                                    SocialIntro(
+                                        social, "Chats", Glyph.Chat,
+                                        "When a like goes both ways, you can talk. No read receipts and no typing dots, so there's nothing to keep checking.",
+                                        { push(Page.SignIn) }, { push(Page.Settings) }, { push(Page.You) },
+                                    )
+                                }
                             }
                         }
+                        Page.Settings -> SettingsScreen(state, env, actions, social, socialActions, onClose = pop)
+                        Page.Quests -> QuestsScreen(state, clock, actions, onBack = pop)
+                        Page.Paths -> PathsScreen(state, clock, actions, onBack = pop)
+                        Page.Insights -> ChronicleScreen(state, clock, env, onBack = pop) { story = it }
+                        Page.You -> YouScreen(state, social, socialActions, pop, { push(Page.EditProfile) }, { push(Page.SignIn) }, { push(Page.Settings) })
+                        Page.SignIn -> SignInScreen(state, social, socialActions, clock, onDone = pop, onOpenSettings = { push(Page.Settings) })
+                        Page.EditProfile -> EditProfileScreen(state, social, socialActions, clock, pop)
+                        Page.HostPlan -> HostPlanScreen(social, socialActions, clock, pop) { id -> pages = pages.dropLast(1) + Page.Plan(id) }
+                        is Page.Plan -> PlanDetailScreen(page.id, social, socialActions) {
+                            socialActions.closePlan()
+                            pop()
+                        }
+                        is Page.Thread -> ThreadScreen(page.matchId, social, socialActions, clock.nowMillis, pop) { goTab(Tab.PLANS) }
                     }
                 }
             }
         }
-        if (!settingsOpen) {
-            TabBar(tab, focusActive = state.focus != null, modifier = contentModifier.align(Alignment.BottomCenter)) { tab = it }
+        if (top == null) {
+            TabBar(
+                tab,
+                focusActive = state.focus != null,
+                badges = mapOf(Tab.PEOPLE to social.incoming.isNotEmpty()),
+                modifier = contentModifier.align(Alignment.BottomCenter),
+            ) { tab = it }
         }
+        NoticeBanner(social.notice, socialActions::dismissNotice, contentModifier)
 
         story?.let { ch ->
             StoryScene(ch, state.stage, state.companionName) {
@@ -190,7 +263,7 @@ fun AppShell(
  * newer iOS tab bars do; a dot on Focus shows a session is running.
  */
 @Composable
-private fun TabBar(current: Tab, focusActive: Boolean, modifier: Modifier = Modifier, onSelect: (Tab) -> Unit) {
+private fun TabBar(current: Tab, focusActive: Boolean, badges: Map<Tab, Boolean>, modifier: Modifier = Modifier, onSelect: (Tab) -> Unit) {
     val haptics = LocalHapticFeedback.current
     // Scroll-edge fade: content dims as it slides under the bar instead of peeking out
     // below it. No pointer input here, so scrolling in the faded strip still works.
@@ -232,8 +305,11 @@ private fun TabBar(current: Tab, focusActive: Boolean, modifier: Modifier = Modi
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Box {
                                 GlyphIcon(t.glyph, color, size = 23.dp)
-                                if (t == Tab.DOJO && focusActive) {
+                                if (t == Tab.FOCUS && focusActive) {
                                     Box(Modifier.size(8.dp).align(Alignment.TopEnd).offset(x = 3.dp, y = (-1).dp).clip(CircleShape).background(Palette.Green))
+                                }
+                                if (badges[t] == true) {
+                                    Box(Modifier.size(8.dp).align(Alignment.TopEnd).offset(x = 3.dp, y = (-1).dp).clip(CircleShape).background(Palette.Red))
                                 }
                             }
                             Text(

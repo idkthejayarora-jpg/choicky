@@ -28,6 +28,7 @@ import kotlin.math.sin
 enum class Glyph {
     Home, Timer, Target, Mountain, Chart, Gear, Flame, Shield, Bolt, Chevron, Back, Plus, Check, Close,
     Lock, Moon, Sparkle, Diamond, Book, Torii, Bell, Battery, Grid, Phone, Eye, Person, Hourglass, Trophy, Leaf,
+    Calendar, People, Chat, Heart, HeartFilled, Send, Pin, More, Flag,
 }
 
 @Composable
@@ -191,6 +192,59 @@ fun DrawScope.drawGlyph(glyph: Glyph, color: Color) {
         Glyph.Leaf -> {
             drawPath(path { m(0.18f, 0.82f); c(0.14f, 0.4f, 0.4f, 0.16f, 0.84f, 0.16f); c(0.84f, 0.6f, 0.6f, 0.86f, 0.18f, 0.82f); close() }, color, style = line)
             drawLine(color, p(0.18f, 0.82f), p(0.62f, 0.38f), w, StrokeCap.Round)
+        }
+        Glyph.Calendar -> {
+            drawRoundRect(color, topLeft = p(0.16f, 0.22f), size = Size(0.68f * s, 0.62f * s), cornerRadius = CornerRadius(0.12f * s), style = line)
+            drawLine(color, p(0.16f, 0.4f), p(0.84f, 0.4f), w, StrokeCap.Round)
+            drawLine(color, p(0.34f, 0.12f), p(0.34f, 0.28f), w, StrokeCap.Round)
+            drawLine(color, p(0.66f, 0.12f), p(0.66f, 0.28f), w, StrokeCap.Round)
+            drawCircle(color, radius = 0.045f * s, center = p(0.36f, 0.58f))
+            drawCircle(color, radius = 0.045f * s, center = p(0.5f, 0.58f))
+            drawCircle(color, radius = 0.045f * s, center = p(0.64f, 0.58f))
+            drawCircle(color, radius = 0.045f * s, center = p(0.36f, 0.72f))
+            drawCircle(color, radius = 0.045f * s, center = p(0.5f, 0.72f))
+        }
+        Glyph.People -> {
+            drawCircle(color, radius = 0.13f * s, center = p(0.38f, 0.34f), style = line)
+            drawPath(path { m(0.1f, 0.84f); c(0.12f, 0.64f, 0.24f, 0.56f, 0.38f, 0.56f); c(0.52f, 0.56f, 0.64f, 0.64f, 0.66f, 0.84f) }, color, style = line)
+            drawPath(path { m(0.62f, 0.22f); c(0.72f, 0.2f, 0.8f, 0.28f, 0.8f, 0.36f); c(0.8f, 0.44f, 0.74f, 0.5f, 0.66f, 0.5f) }, color, style = line)
+            drawPath(path { m(0.72f, 0.58f); c(0.82f, 0.62f, 0.88f, 0.7f, 0.9f, 0.84f) }, color, style = line)
+        }
+        Glyph.Chat -> {
+            drawPath(
+                path {
+                    m(0.5f, 0.16f); c(0.72f, 0.16f, 0.88f, 0.3f, 0.88f, 0.48f); c(0.88f, 0.66f, 0.72f, 0.8f, 0.5f, 0.8f)
+                    c(0.44f, 0.8f, 0.38f, 0.79f, 0.33f, 0.77f); l(0.16f, 0.86f); l(0.2f, 0.7f)
+                    c(0.15f, 0.64f, 0.12f, 0.56f, 0.12f, 0.48f); c(0.12f, 0.3f, 0.28f, 0.16f, 0.5f, 0.16f); close()
+                },
+                color,
+                style = line,
+            )
+        }
+        Glyph.Heart, Glyph.HeartFilled -> {
+            val heart = path {
+                m(0.5f, 0.84f); c(0.3f, 0.7f, 0.12f, 0.56f, 0.12f, 0.38f); c(0.12f, 0.26f, 0.22f, 0.17f, 0.33f, 0.17f)
+                c(0.41f, 0.17f, 0.47f, 0.22f, 0.5f, 0.28f); c(0.53f, 0.22f, 0.59f, 0.17f, 0.67f, 0.17f)
+                c(0.78f, 0.17f, 0.88f, 0.26f, 0.88f, 0.38f); c(0.88f, 0.56f, 0.7f, 0.7f, 0.5f, 0.84f); close()
+            }
+            if (glyph == Glyph.HeartFilled) drawPath(heart, color) else drawPath(heart, color, style = line)
+        }
+        Glyph.Send -> {
+            drawLine(color, p(0.5f, 0.84f), p(0.5f, 0.2f), w * 1.2f, StrokeCap.Round)
+            drawPath(path { m(0.24f, 0.44f); l(0.5f, 0.18f); l(0.76f, 0.44f) }, color, style = Stroke(w * 1.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+        Glyph.Pin -> {
+            drawPath(path { m(0.5f, 0.88f); c(0.36f, 0.72f, 0.22f, 0.56f, 0.22f, 0.4f); c(0.22f, 0.24f, 0.34f, 0.12f, 0.5f, 0.12f); c(0.66f, 0.12f, 0.78f, 0.24f, 0.78f, 0.4f); c(0.78f, 0.56f, 0.64f, 0.72f, 0.5f, 0.88f); close() }, color, style = line)
+            drawCircle(color, radius = 0.09f * s, center = p(0.5f, 0.4f), style = line)
+        }
+        Glyph.More -> {
+            drawCircle(color, radius = 0.07f * s, center = p(0.24f, 0.5f))
+            drawCircle(color, radius = 0.07f * s, center = p(0.5f, 0.5f))
+            drawCircle(color, radius = 0.07f * s, center = p(0.76f, 0.5f))
+        }
+        Glyph.Flag -> {
+            drawLine(color, p(0.24f, 0.12f), p(0.24f, 0.88f), w, StrokeCap.Round)
+            drawPath(path { m(0.24f, 0.16f); c(0.42f, 0.1f, 0.56f, 0.26f, 0.78f, 0.18f); l(0.78f, 0.56f); c(0.56f, 0.64f, 0.42f, 0.48f, 0.24f, 0.54f) }, color, style = line)
         }
     }
 }

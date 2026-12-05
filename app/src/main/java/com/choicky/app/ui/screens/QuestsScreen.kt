@@ -59,10 +59,11 @@ private fun QuestKind.label() = when (this) {
 }
 
 @Composable
-fun QuestsScreen(state: GameState, clock: Clock, actions: ChoickyActions) {
+fun QuestsScreen(state: GameState, clock: Clock, actions: ChoickyActions, onBack: (() -> Unit)? = null) {
     var runningMicro by remember { mutableStateOf<MicroQuest?>(null) }
     Box(Modifier.fillMaxSize()) {
         ScreenColumn {
+            if (onBack != null) PageTop(onBack)
             ScreenHeader("Quests", overline = "Resets at midnight")
             val quests = Quests.dailyProgress(state, clock)
             quests.forEach { q ->
