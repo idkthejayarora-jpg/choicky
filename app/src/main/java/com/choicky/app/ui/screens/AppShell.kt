@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -191,7 +192,20 @@ fun AppShell(
 @Composable
 private fun TabBar(current: Tab, focusActive: Boolean, modifier: Modifier = Modifier, onSelect: (Tab) -> Unit) {
     val haptics = LocalHapticFeedback.current
-    Box(modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
+    // Scroll-edge fade: content dims as it slides under the bar instead of peeking out
+    // below it. No pointer input here, so scrolling in the faded strip still works.
+    val fade = Brush.verticalGradient(
+        0f to Color.Transparent,
+        0.45f to Palette.Base.copy(alpha = 0.78f),
+        1f to Palette.Base.copy(alpha = 0.96f),
+    )
+    Box(
+        modifier
+            .fillMaxWidth()
+            .background(fade)
+            .padding(start = 18.dp, end = 18.dp, top = 26.dp, bottom = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
         Glass(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(64.dp), shape = Shapes.Capsule, material = Material.Thick) {
             Row(Modifier.fillMaxSize().padding(4.dp)) {
                 Tab.entries.forEach { t ->
