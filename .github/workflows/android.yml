@@ -1,0 +1,52 @@
+name: Build APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Game-engine unit tests
+        run: ./gradlew :core:test --stacktrace
+
+      - name: Debug APK
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Release APK + AAB (signed when secrets are set)
+        env:
+          CHOICKY_KEYSTORE_B64: ${{ secrets.CHOICKY_KEYSTORE_B64 }}
+          CHOICKY_KEYSTORE_PASSWORD: ${{ secrets.CHOICKY_KEYSTORE_PASSWORD }}
+          CHOICKY_KEY_ALIAS: ${{ secrets.CHOICKY_KEY_ALIAS }}
+          CHOICKY_KEY_PASSWORD: ${{ secrets.CHOICKY_KEY_PASSWORD }}
+        run: |
+          if [ -n "$CHOICKY_KEYSTORE_B64" ]; then
+            echo "$CHOICKY_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/choicky.jks"
+            export CHOICKY_KEYSTORE="$RUNNER_TEMP/choicky.jks"
+          fi
+          ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: choicky-apk
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error

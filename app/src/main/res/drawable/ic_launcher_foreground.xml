@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Yori, the lantern spirit, simplified for the launcher. Content stays inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- glow -->
+    <path android:fillColor="#33FF7EB6" android:pathData="M54,56m-30,0a30,30 0,1 1,60 0a30,30 0,1 1,-60 0" />
+    <!-- ears -->
+    <path android:fillColor="#FFFFC6E0" android:pathData="M37,48 Q35,30 33,26 Q44,29 50,40 Z" />
+    <path android:fillColor="#FFFFC6E0" android:pathData="M71,48 Q73,30 75,26 Q64,29 58,40 Z" />
+    <path android:fillColor="#FFFF7EB6" android:pathData="M39,44 Q38,34 36.5,30.5 Q43,33 47,40 Z" />
+    <path android:fillColor="#FFFF7EB6" android:pathData="M69,44 Q70,34 71.5,30.5 Q65,33 61,40 Z" />
+    <!-- flame tail -->
+    <path android:fillColor="#FFFF8CC0" android:pathData="M45,66 Q46,76 54,84 Q62,76 63,66 Z" />
+    <!-- head -->
+    <path android:fillColor="#FFFFF4FA" android:pathData="M54,55m-19,0a19,17 0,1 1,38 0a19,17 0,1 1,-38 0" />
+    <!-- eyes -->
+    <path android:fillColor="#FF2A1B4A" android:pathData="M46,56m-3.6,0a3.6,4.6 0,1 1,7.2 0a3.6,4.6 0,1 1,-7.2 0" />
+    <path android:fillColor="#FF2A1B4A" android:pathData="M62,56m-3.6,0a3.6,4.6 0,1 1,7.2 0a3.6,4.6 0,1 1,-7.2 0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M45,54.2m-1.4,0a1.4,1.4 0,1 1,2.8 0a1.4,1.4 0,1 1,-2.8 0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M61,54.2m-1.4,0a1.4,1.4 0,1 1,2.8 0a1.4,1.4 0,1 1,-2.8 0" />
+    <!-- blush -->
+    <path android:fillColor="#88FF7EB6" android:pathData="M41,62m-3,0a3,1.4 0,1 1,6 0a3,1.4 0,1 1,-6 0" />
+    <path android:fillColor="#88FF7EB6" android:pathData="M67,62m-3,0a3,1.4 0,1 1,6 0a3,1.4 0,1 1,-6 0" />
+    <!-- gem -->
+    <path android:fillColor="#FFA98BFF" android:pathData="M54,42 L56.2,45 L54,48 L51.8,45 Z" />
+    <!-- mouth -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M51,61 Q52.5,63 54,61.4 Q55.5,63 57,61"
+        android:strokeColor="#FF2A1B4A"
+        android:strokeLineCap="round"
+        android:strokeWidth="1" />
+</vector>
