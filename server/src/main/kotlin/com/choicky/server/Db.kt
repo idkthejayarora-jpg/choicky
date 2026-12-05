@@ -1,0 +1,220 @@
+package com.choicky.server
+
+import com.zaxxer.hikari.HikariConfig
+import com.zaxxer.hikari.HikariDataSource
+import java.net.URI
+import java.net.URLDecoder
+import java.sql.Connection
+import java.sql.PreparedStatement
+import java.sql.ResultSet
+import java.sql.Types
+import java.time.Instant
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.util.UUID
+import javax.sql.DataSource
+
+/** JDBC settings from a Railway-style `postgresql://user:pass@host:port/db` URL, or a plain JDBC URL. */
+data class DbUrl(val jdbc: String, val user: String?, val password: String?) {
+    companion object {
+        fun parse(raw: String): DbUrl {
+            if (raw.startsWith("jdbc:")) return DbUrl(raw, null, null)
+            val uri = URI(raw.replaceFirst(Regex("^postgres(ql)?://"), "http://"))
+            val (user, pass) = (uri.rawUserInfo ?: "").split(":", limit = 2).map { URLDecoder.decode(it, Charsets.UTF_8) }
+                .let { it.getOrNull(0) to it.getOrNull(1) }
+            val port = if (uri.port > 0) uri.port else 5432
+            val query = uri.rawQuery?.let { "?$it" } ?: ""
+            return DbUrl("jdbc:postgresql://${uri.host}:$port${uri.rawPath}$query", user?.ifEmpty { null }, pass)
+        }
+    }
+}
+
+class Db(private val ds: DataSource) : AutoCloseable {
+    override fun close() {
+        (ds as? AutoCloseable)?.close()
+    }
+
+    fun <T> tx(block: Tx.() -> T): T = ds.connection.use { c ->
+        c.autoCommit = false
+        try {
+            Tx(c).block().also { c.commit() }
+        } catch (e: Throwable) {
+            c.rollback()
+            throw e
+        }
+    }
+
+    fun migrate() = tx {
+        update("CREATE TABLE IF NOT EXISTS schema_version (version int PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())")
+        // One migrator at a time, even with several server instances starting together.
+        update("LOCK TABLE schema_version IN EXCLUSIVE MODE")
+        val current = one("SELECT coalesce(max(version), 0) FROM schema_version") { it.getInt(1) } ?: 0
+        MIGRATIONS.drop(current).forEachIndexed { i, sql ->
+            sql.split(";").map { it.trim() }.filter { it.isNotEmpty() }.forEach { update(it) }
+            update("INSERT INTO schema_version (version) VALUES (?)", current + i + 1)
+        }
+    }
+
+    companion object {
+        fun connect(url: DbUrl, poolSize: Int = 8): Db {
+            val cfg = HikariConfig().apply {
+                jdbcUrl = url.jdbc
+                url.user?.let { username = it }
+                url.password?.let { password = it }
+                maximumPoolSize = poolSize
+                connectionTimeout = 10_000
+                poolName = "choicky"
+            }
+            return Db(HikariDataSource(cfg))
+        }
+    }
+}
+
+class Tx(val c: Connection) {
+    fun update(sql: String, vararg args: Any?): Int = prepare(sql, args).use { it.executeUpdate() }
+
+    fun <T> query(sql: String, vararg args: Any?, map: (ResultSet) -> T): List<T> = prepare(sql, args).use { st ->
+        st.executeQuery().use { rs -> buildList { while (rs.next()) add(map(rs)) } }
+    }
+
+    fun <T> one(sql: String, vararg args: Any?, map: (ResultSet) -> T): T? = query(sql, *args, map = map).firstOrNull()
+
+    fun exists(sql: String, vararg args: Any?): Boolean = one("SELECT EXISTS ($sql)", *args) { it.getBoolean(1) } ?: false
+
+    private fun prepare(sql: String, args: Array<out Any?>): PreparedStatement {
+        val st = c.prepareStatement(sql)
+        args.forEachIndexed { i, a ->
+            val n = i + 1
+            when (a) {
+                null -> st.setNull(n, Types.NULL)
+                is Instant -> st.setObject(n, OffsetDateTime.ofInstant(a, ZoneOffset.UTC))
+                is LocalDate -> st.setObject(n, a)
+                is UUID -> st.setObject(n, a)
+                is Collection<*> -> st.setArray(n, c.createArrayOf("text", a.map { it.toString() }.toTypedArray()))
+                is Enum<*> -> st.setString(n, a.name)
+                else -> st.setObject(n, a)
+            }
+        }
+        return st
+    }
+}
+
+fun ResultSet.uuid(col: String): UUID = getObject(col, UUID::class.java)
+fun ResultSet.instant(col: String): Instant = getObject(col, OffsetDateTime::class.java).toInstant()
+fun ResultSet.strings(col: String): List<String> = (getArray(col)?.array as? Array<*>)?.map { it.toString() } ?: emptyList()
+
+/** Append-only. Never edit a migration that has shipped; add a new one. */
+private val MIGRATIONS = listOf(
+    """
+    CREATE TABLE users (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        phone text NOT NULL UNIQUE,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        last_active timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE sessions (
+        token_hash text PRIMARY KEY,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX sessions_user ON sessions(user_id);
+    CREATE TABLE otps (
+        phone text PRIMARY KEY,
+        code_hash text NOT NULL,
+        expires_at timestamptz NOT NULL,
+        attempts int NOT NULL DEFAULT 0,
+        last_sent timestamptz NOT NULL,
+        window_start timestamptz NOT NULL,
+        sends_in_window int NOT NULL
+    );
+    CREATE TABLE profiles (
+        user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        name text NOT NULL,
+        birth_date date NOT NULL,
+        city text NOT NULL,
+        intent text NOT NULL,
+        gender text,
+        interested_in text[] NOT NULL DEFAULT '{}',
+        hobbies text[] NOT NULL,
+        answers jsonb NOT NULL DEFAULT '[]',
+        rank text,
+        paths text[] NOT NULL DEFAULT '{}',
+        updated_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX profiles_city ON profiles(city);
+    CREATE TABLE picks (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        day date NOT NULL,
+        pick_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        position int NOT NULL,
+        PRIMARY KEY (user_id, day, pick_id)
+    );
+    CREATE TABLE passes (
+        from_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        to_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (from_id, to_id)
+    );
+    CREATE TABLE likes (
+        from_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        to_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        target text NOT NULL,
+        comment text,
+        created_at timestamptz NOT NULL,
+        PRIMARY KEY (from_id, to_id)
+    );
+    CREATE INDEX likes_to ON likes(to_id);
+    CREATE TABLE matches (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        a uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        b uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at timestamptz NOT NULL,
+        UNIQUE (a, b),
+        CHECK (a < b)
+    );
+    CREATE TABLE messages (
+        id bigserial PRIMARY KEY,
+        match_id uuid NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+        sender uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body text NOT NULL,
+        created_at timestamptz NOT NULL
+    );
+    CREATE INDEX messages_match ON messages(match_id, id);
+    CREATE TABLE plans (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        host_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        hobby text NOT NULL,
+        title text NOT NULL,
+        starts_at timestamptz NOT NULL,
+        city text NOT NULL,
+        area text NOT NULL,
+        venue text NOT NULL,
+        capacity int NOT NULL,
+        note text NOT NULL DEFAULT '',
+        cancelled boolean NOT NULL DEFAULT false,
+        created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX plans_city_time ON plans(city, starts_at);
+    CREATE TABLE plan_members (
+        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        joined_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (plan_id, user_id)
+    );
+    CREATE INDEX plan_members_user ON plan_members(user_id);
+    CREATE TABLE blocks (
+        blocker uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        blocked uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (blocker, blocked)
+    );
+    CREATE TABLE reports (
+        id bigserial PRIMARY KEY,
+        reporter uuid REFERENCES users(id) ON DELETE SET NULL,
+        reported uuid REFERENCES users(id) ON DELETE SET NULL,
+        reason text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+    )
+    """.trimIndent(),
+)

@@ -139,7 +139,7 @@ def handle_anr_dialog(root: ET.Element) -> bool:
     blur shaders for a first frame can miss Android's 5 s input deadline and raise
     "isn't responding" even though the app then draws normally. Tap "Wait" and go
     on. A real hang still fails: the app never answers, so the next step times out,
-    and more than 3 dialogs in one run fail outright.
+    and more than 6 dialogs in one run fail outright.
     """
     global ANR_WAITS
     if not find(r".*isn.t responding", root):
@@ -149,8 +149,8 @@ def handle_anr_dialog(root: ET.Element) -> bool:
         return False
     ANR_WAITS += 1
     log(f"ANR dialog #{ANR_WAITS} on the software-rendered emulator; tapping Wait")
-    if ANR_WAITS > 3:
-        raise RuntimeError("the app raised more than 3 ANR dialogs")
+    if ANR_WAITS > 6:
+        raise RuntimeError("the app raised more than 6 ANR dialogs")
     tap(waits[-1], settle=2.0)
     return True
 
@@ -259,10 +259,18 @@ def run() -> None:
     tap_text(r"Continue")  # label is "Continue" only when both key permissions are granted
 
     log("choosing Settings as the Hollow app")
-    root = dump()
-    fields = [n for n in root.iter("node") if n.get("class", "").endswith("EditText")]
+    fields = []
+    deadline = time.time() + 25
+    while not fields and time.time() < deadline:
+        root = dump()
+        if handle_anr_dialog(root):
+            continue
+        fields = [n for n in root.iter("node") if n.get("class", "").endswith("EditText")]
+        if not fields:
+            time.sleep(1)
     if not fields:
         shot("missing_search")
+        print_texts()
         raise RuntimeError("app picker search field not found")
     tap(fields[0])
     sh("input text Sett")

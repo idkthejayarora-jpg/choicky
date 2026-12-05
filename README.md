@@ -32,6 +32,14 @@ The full design, including the psychology, the counter-arguments, the
 roadmap, the Play-policy risks and the publishing checklist, is in
 **[PLAN.md](PLAN.md)**.
 
+**Choicky Social (in progress)** is a hobby-first social layer: hobby
+profiles, plans to do things together in your city this week, six daily
+picks, and likes that point at one hobby or one answer. It is designed so
+that success means plans attended, not minutes in the app. There is no feed.
+The design, the counter-arguments, safety and policy are in
+**[SOCIAL.md](SOCIAL.md)**. The server is built and tested; the app screens
+come next. Screen-time data never leaves the phone.
+
 ## Get the APK
 
 **Releases.** Every push to `main` that passes the emulator smoke test is
@@ -62,27 +70,41 @@ On Xiaomi, Huawei, Oppo and some Samsung phones, also exempt Choicky from
 battery optimisation (Settings → *Battery*), or the system may stop the
 Guardian.
 
-## The download page (Railway)
+## Railway: the download page and the social API
 
-Railway hosts web services. It can't run an Android app, and a Gradle repo
-with no web server fails to deploy there. So the repo includes a small static
-download page in `web/`, and `railway.json` tells Railway to build it:
+Railway can't run an Android app, so `railway.json` builds one web service
+from `server/Dockerfile`: the download page plus the social API
+([SOCIAL.md](SOCIAL.md)).
 
 ```
-railway.json         build web/Dockerfile, health check /healthz
-web/Dockerfile       nginx serving web/site/ and the Inter fonts on $PORT
-web/site/index.html  the page; its buttons resolve to the latest release APK
+railway.json        build server/Dockerfile, health check /healthz
+server/             Ktor + Postgres API; also serves the download page
+web/site/           the page; its buttons resolve to the latest release APK
 ```
 
 To deploy it:
 
 1. **Merge this work into `main`**, or switch the branch the Railway service
    deploys from in its settings. Railway only sees the branch it watches.
-2. Railway picks up `railway.json` and builds the Dockerfile. In the
-   service's networking settings, generate a public domain.
-3. The first push to `main` that passes CI creates a release, and the page's
-   Download button then serves that APK directly. Until a release exists,
-   the button opens the Releases page.
+2. In the service's networking settings, generate a public domain. Without
+   a database, the service serves the download page and the API answers
+   503, so it is safe to deploy before step 3.
+3. Add Postgres to the project (*New → Database → PostgreSQL*). In the
+   service's *Variables*, set `DATABASE_URL` to `${{Postgres.DATABASE_URL}}`.
+   The server creates its tables when it starts.
+4. Open `https://<your-domain>/api/health` and check that it shows
+   `"database":"ok"`.
+
+| Variable | When | What it does |
+|---|---|---|
+| `DATABASE_URL` | for the API | The Railway reference to Postgres |
+| `OTP_DEV_MODE` | testing only | `true` shows sign-in codes in the app instead of texting them. Anyone can then sign in as any number, so never turn it on with real users |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | real sign-in | Sends codes by SMS through Twilio. Indian numbers need DLT registration first (SOCIAL.md §4) |
+| `REVIEW_LOGIN` | Play review | A fixed `number:code` pair, such as `+910000000000:246810`, for the Play reviewer |
+| `APP_TIMEZONE` | optional | When "today" starts for daily picks and likes. Default `Asia/Kolkata` |
+
+CI builds the same image on every push. It checks that the image serves the
+page without a database, and the API with one.
 
 Releases are public because the repository is public. They are only created
 by pushes to `main`, never by branch builds.
@@ -134,8 +156,11 @@ app/    Android + Jetpack Compose.
               finishes focus rounds) + boot receiver.
   gate/       GateActivity, the full-screen interception.
   widget/     Home-screen rings widget (RemoteViews, redrawn on change).
+server/       Social API (Ktor + Postgres): profiles, plans, daily picks, likes,
+              matches, chat, blocking, reports. It compiles core's sources, so
+              the app and the server share one set of types and limits.
 scripts/ci/   Emulator smoke test (installs, onboards, checks the Gate).
-web/          Static download page, deployed on Railway.
+web/site/     Download page, served by the server on Railway.
 ```
 
 Design choices worth knowing:
