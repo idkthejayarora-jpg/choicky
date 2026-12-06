@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.choicky.app.MainActivity
@@ -34,6 +35,7 @@ object Nudger {
     const val EXTRA_OPEN_PLANS = "com.choicky.app.extra.OPEN_PLANS"
     private const val CHANNEL = "nudge"
     private const val NOTIFICATION_ID = 7
+    private const val TAG = "ChoickyNudge"
 
     private fun alarmIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
         context,
@@ -61,12 +63,23 @@ object Nudger {
     /** One check: reads today's usage and posts the nudge if it's due. Runs off the main thread. */
     fun check(context: Context, nowMillis: Long = System.currentTimeMillis()) {
         val prefs = NudgePrefs(context)
-        if (!prefs.enabled || !Permissions.hasUsageAccess(context) || !Permissions.hasNotifications(context)) return
+        val skip = when {
+            !prefs.enabled -> "off"
+            !Permissions.hasUsageAccess(context) -> "no Usage Access"
+            !Permissions.hasNotifications(context) -> "notifications not allowed"
+            else -> null
+        }
+        if (skip != null) {
+            Log.i(TAG, "check skipped: $skip")
+            return
+        }
         val clock = Clock(nowMillis)
         val counted = SocialApps.all.map { it.pkg }.toSet() - prefs.excluded
         val usage = Nudge.usage(UsageReader(context).today(clock), counted)
         val (log, due) = Nudge.check(clock.iso, usage.totalMinutes, prefs.limit, prefs.log)
         prefs.log = log
+        // Stays on the device: logcat is readable only over adb or by the system.
+        Log.i(TAG, "check: ${usage.totalMinutes} of ${prefs.limit} min, sent today ${log.sent}, due $due ${usage.byApp}")
         if (due) post(context, Nudge.text(usage, prefs.limit, nextPlanLine(prefs, nowMillis)))
     }
 
@@ -104,8 +117,9 @@ object Nudger {
             .build()
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-        } catch (_: SecurityException) {
+        } catch (e: SecurityException) {
             // The permission was revoked between the check above and now.
+            Log.w(TAG, "notify refused", e)
         }
     }
 }

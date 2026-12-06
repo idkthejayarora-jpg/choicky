@@ -41,4 +41,40 @@ class UsageMathTest {
         )
         assertEquals(20_000L, UsageMath.foregroundDurations(events, 0, 100_000)[a])
     }
+
+    @Test
+    fun screenChangeInsideAnAppKeepsCounting() {
+        // What Android sends when an app opens its next screen: A paused, B resumed, A stopped.
+        val events = listOf(
+            UEvent(a, UsageMath.ACTIVITY_RESUMED, 0, "Home"),
+            UEvent(a, UsageMath.ACTIVITY_PAUSED, 10_000, "Home"),
+            UEvent(a, UsageMath.ACTIVITY_RESUMED, 10_100, "Player"),
+            UEvent(a, UsageMath.ACTIVITY_STOPPED, 10_600, "Home"),
+            UEvent(a, UsageMath.ACTIVITY_PAUSED, 70_000, "Player"),
+            UEvent(a, UsageMath.ACTIVITY_STOPPED, 70_400, "Player"),
+        )
+        assertEquals(69_900L, UsageMath.foregroundDurations(events, 0, 100_000)[a])
+    }
+
+    @Test
+    fun aLostPauseIsClosedByTheNextApp() {
+        val events = listOf(
+            UEvent(a, UsageMath.ACTIVITY_RESUMED, 0, "Home"),
+            UEvent(b, UsageMath.ACTIVITY_RESUMED, 30_000, "Main"),
+            UEvent(b, UsageMath.ACTIVITY_PAUSED, 50_000, "Main"),
+            UEvent(a, UsageMath.ACTIVITY_PAUSED, 60_000, "Home"),
+        )
+        val d = UsageMath.foregroundDurations(events, 0, 100_000)
+        assertEquals(30_000L, d[a])
+        assertEquals(20_000L, d[b])
+    }
+
+    @Test
+    fun stopWithoutPauseStillCloses() {
+        val events = listOf(
+            UEvent(a, UsageMath.ACTIVITY_RESUMED, 0, "Home"),
+            UEvent(a, UsageMath.ACTIVITY_STOPPED, 10_000, "Home"),
+        )
+        assertEquals(10_000L, UsageMath.foregroundDurations(events, 0, 100_000)[a])
+    }
 }

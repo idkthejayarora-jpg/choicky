@@ -83,7 +83,7 @@ class UsageReader(context: Context) {
         val e = UsageEvents.Event()
         while (stream.hasNextEvent()) {
             stream.getNextEvent(e)
-            if (e.eventType in UsageMath.RELEVANT) list.add(UEvent(e.packageName ?: "", e.eventType, e.timeStamp))
+            if (e.eventType in UsageMath.RELEVANT) list.add(UEvent(e.packageName ?: "", e.eventType, e.timeStamp, e.className ?: ""))
         }
         return list
     }

@@ -376,12 +376,18 @@ def nudge_check() -> None:
     except RuntimeError:
         dump_lines = [l for l in sh("dumpsys notification --noredact", check=False).splitlines() if PKG in l]
         print("---- our notification records ----", *dump_lines[:20], sep="\n", flush=True)
+        nudge_log = [l for l in adb("logcat", "-d", check=False).splitlines() if "ChoickyNudge" in l or "NudgeReceiver" in l]
+        print("---- the check's log ----", *(nudge_log[-20:] or ["(nothing logged: the receiver never ran)"]), sep="\n", flush=True)
+        events = sh(f"dumpsys usagestats | grep -E 'type=(ACTIVITY_RESUMED|ACTIVITY_PAUSED|ACTIVITY_STOPPED)' | grep {yt} | tail -n 12", check=False)
+        print("---- YouTube's last activity events ----", events, sep="\n", flush=True)
         raise
     sh("cmd statusbar expand-notifications", check=False)
     time.sleep(2)
     shot("07_nudge")
     sh("cmd statusbar collapse", check=False)
     log("nudge notification posted")
+    for l in [l for l in adb("logcat", "-d", check=False).splitlines() if "ChoickyNudge" in l][-3:]:
+        log(f"  {l.split('ChoickyNudge', 1)[-1].lstrip(': ').strip()}")
 
 
 def run() -> None:
