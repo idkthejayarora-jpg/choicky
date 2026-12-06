@@ -134,24 +134,58 @@ def tap(n: ET.Element, settle: float = 1.2) -> None:
 
 
 ANR_WAITS = 0
+FOREIGN_ANRS = 0
+
+
+def anr_summaries(limit: int = 3) -> None:
+    """Prints the system's "ANR in" summaries from logcat, for any app."""
+    lines = adb("logcat", "-d", check=False).splitlines()
+    shown = 0
+    for i, line in enumerate(lines):
+        if "ANR in" in line:
+            print("---- ANR summary ----", *lines[i:i + 12], sep="\n", flush=True)
+            shown += 1
+            if shown >= limit:
+                return
+    if not shown:
+        print("(no 'ANR in' lines in logcat)", flush=True)
 
 
 def handle_anr_dialog(root: ET.Element) -> bool:
     """
     The CI emulator renders on a software GPU (SwiftShader), where compiling the
     blur shaders for a first frame can miss Android's 5 s input deadline and raise
-    "isn't responding" even though the app then draws normally. Tap "Wait" and go
-    on. A real hang still fails: the app never answers, so the next step times out,
-    and more than 6 dialogs in one run fail outright.
+    "Choicky isn't responding" even though the app then draws normally. Tap "Wait"
+    and go on. A real hang still fails: the app never answers, so the next step
+    times out, and more than 6 dialogs in one run fail outright.
+
+    On a freshly cold-booted emulator other apps (seen: Pixel Launcher) can stop
+    responding too. Their dialogs say nothing about Choicky, so they are logged
+    with the system's reason, closed, and not counted against the app; more than
+    10 means the emulator is too loaded to test on, and that fails as well.
     """
-    global ANR_WAITS
-    if not find(r".*isn.t responding", root):
+    global ANR_WAITS, FOREIGN_ANRS
+    titles = find(r".*isn.t responding", root)
+    if not titles:
         return False
+    title = (titles[0].get("text") or titles[0].get("content-desc") or "").strip()
+    if not title.lower().startswith("choicky"):
+        close = find(r"Close app", root)
+        if not close:
+            return False
+        FOREIGN_ANRS += 1
+        log(f"another app's ANR dialog #{FOREIGN_ANRS}: '{title}'; closing it")
+        if FOREIGN_ANRS == 1:
+            anr_summaries()
+        if FOREIGN_ANRS > 10:
+            raise RuntimeError("other apps raised more than 10 ANR dialogs; the emulator is too loaded to test on")
+        tap(close[-1], settle=2.0)
+        return True
     waits = find(r"Wait", root)
     if not waits:
         return False
     ANR_WAITS += 1
-    log(f"ANR dialog #{ANR_WAITS} on the software-rendered emulator; tapping Wait")
+    log(f"Choicky ANR dialog #{ANR_WAITS} on the software-rendered emulator; tapping Wait")
     if ANR_WAITS > 6:
         raise RuntimeError("the app raised more than 6 ANR dialogs")
     tap(waits[-1], settle=2.0)
@@ -246,25 +280,38 @@ def wait_text(pattern: str, timeout: float = 25) -> ET.Element:
 
 
 def type_into_field(text: str) -> None:
-    """Types into the first text field on screen, then hides the keyboard."""
-    deadline = time.time() + 25
+    """
+    Types into the first text field on screen, checks the text landed (a dialog
+    that pops up mid-typing can swallow it), then hides the keyboard.
+    """
+    deadline = time.time() + 40
     while time.time() < deadline:
         root = dump()
         if handle_anr_dialog(root):
             continue
         fields = [n for n in root.iter("node") if n.get("class", "").endswith("EditText")]
-        if fields:
-            tap(fields[0])
-            sh(f"input text '{text}'")
-            time.sleep(1.5)
-            if ime_shown():
-                sh("input keyevent 4")  # hide the keyboard only
-                time.sleep(1)
-            return
-        time.sleep(1)
+        if not fields:
+            time.sleep(1)
+            continue
+        tap(fields[0])
+        sh("input keyevent KEYCODE_MOVE_END")
+        sh("input keyevent " + " ".join(["KEYCODE_DEL"] * 40))
+        sh(f"input text '{text}'")
+        time.sleep(1.5)
+        root = dump()
+        if handle_anr_dialog(root):
+            continue
+        typed = [n.get("text") or "" for n in root.iter("node") if n.get("class", "").endswith("EditText")]
+        if not any(text in t for t in typed):
+            log(f"the field shows {typed!r}, not '{text}'; typing again")
+            continue
+        if ime_shown():
+            sh("input keyevent 4")  # hide the keyboard only
+            time.sleep(1)
+        return
     shot("missing_field")
     print_texts()
-    raise RuntimeError("text field not found")
+    raise RuntimeError(f"could not type '{text}' into a text field")
 
 
 def launch() -> None:
@@ -375,7 +422,12 @@ def run() -> None:
     trace = crashed()
     if trace:
         raise RuntimeError(f"app crashed:\n{trace}")
-    log(f"PASS ({ANR_WAITS} first-frame ANR dialog(s) waited out)" if ANR_WAITS else "PASS")
+    notes = []
+    if ANR_WAITS:
+        notes.append(f"{ANR_WAITS} first-frame ANR dialog(s) waited out")
+    if FOREIGN_ANRS:
+        notes.append(f"{FOREIGN_ANRS} other-app ANR dialog(s) closed")
+    log(f"PASS ({'; '.join(notes)})" if notes else "PASS")
 
 
 if __name__ == "__main__":
