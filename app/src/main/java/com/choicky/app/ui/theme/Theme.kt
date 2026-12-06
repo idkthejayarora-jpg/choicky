@@ -16,7 +16,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.choicky.core.CompanionStage
 import com.choicky.core.Stat
 
 /**
@@ -72,17 +71,6 @@ fun statColor(stat: Stat): Color = when (stat) {
 fun onColor(color: Color): Color {
     val l = 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
     return if (l > 0.62f) Color(0xFF0A0B0E) else Color.White
-}
-
-/** Body (light, deep), aura and eye colours for each of Yori's evolutions: steel to gold. */
-data class StageColors(val light: Color, val deep: Color, val glow: Color, val iris: Color)
-
-fun stageColors(stage: CompanionStage): StageColors = when (stage) {
-    CompanionStage.SPARK -> StageColors(Color(0xFFF2F5FA), Color(0xFF8A97AD), Color(0xFFB8C7E0), Color(0xFF0A84FF))
-    CompanionStage.EMBER -> StageColors(Color(0xFFE6EEF9), Color(0xFF5F7FB0), Color(0xFF64D2FF), Color(0xFF0A84FF))
-    CompanionStage.LANTERN -> StageColors(Color(0xFFE4EAFF), Color(0xFF3F55C8), Color(0xFF6E86FF), Color(0xFF0A84FF))
-    CompanionStage.AURORA -> StageColors(Color(0xFFE2FBFF), Color(0xFF2F9FC4), Color(0xFF63E6E2), Color(0xFF0A84FF))
-    CompanionStage.KAIROS -> StageColors(Color(0xFFFFF7E3), Color(0xFFB8913F), Color(0xFFFFD60A), Color(0xFFFF9F0A))
 }
 
 /** Two cuts of one family, the way Apple splits Text and Display: Display above ~20 sp. */

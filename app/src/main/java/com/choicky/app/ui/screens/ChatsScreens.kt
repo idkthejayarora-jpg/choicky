@@ -48,12 +48,10 @@ import com.choicky.core.social.SocialLimits
 
 /** One thread per match. No read receipts, typing dots or "online now", on purpose (SOCIAL.md §2). */
 @Composable
-fun ChatsScreen(social: SocialState, actions: SocialActions, nowMillis: Long, onOpenThread: (String) -> Unit, onOpenPeople: () -> Unit, onOpenYou: () -> Unit) {
+fun ChatsScreen(social: SocialState, actions: SocialActions, nowMillis: Long, onOpenThread: (String) -> Unit, onOpenPeople: () -> Unit) {
     LaunchedEffect(Unit) { actions.refreshChats() }
     ScreenColumn {
-        ScreenHeader("Chats") {
-            CircleGlyphButton(Glyph.Person, onClick = onOpenYou)
-        }
+        ScreenHeader("Chats")
         if (social.incoming.isNotEmpty()) {
             GroupedList {
                 ListRow(

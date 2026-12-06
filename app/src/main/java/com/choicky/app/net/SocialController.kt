@@ -59,6 +59,10 @@ class SocialController(
         connect()
     }
 
+    override fun reconnect() {
+        if (_state.value.phase is SocialPhase.Offline) connect()
+    }
+
     /** A clean state for [phase], keeping only the server address. */
     private fun fresh(phase: SocialPhase, notice: Notice? = null) = SocialState(phase = phase, server = serverUrl, notice = notice)
 
@@ -98,6 +102,8 @@ class SocialController(
                 _state.value = fresh(SocialPhase.SignedOut, Notice("You were signed out. Sign in again.", error = true))
             }
             e.code == "profile_required" -> set { it.copy(phase = SocialPhase.NeedsProfile) }
+            // The first load failed: there is nothing to show, so say so and offer a retry.
+            _state.value.phase == SocialPhase.Loading -> set { it.copy(phase = SocialPhase.Offline(e.message ?: "Couldn't reach the server.")) }
             else -> say(e.message ?: "Something went wrong.", error = true)
         }
     }

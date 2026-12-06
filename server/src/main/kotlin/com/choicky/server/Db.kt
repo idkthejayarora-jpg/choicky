@@ -217,4 +217,6 @@ private val MIGRATIONS = listOf(
         created_at timestamptz NOT NULL DEFAULT now()
     )
     """.trimIndent(),
+    // 2: the screen-time game left the app, so profiles no longer carry its rank and Skill Paths.
+    "ALTER TABLE profiles DROP COLUMN rank, DROP COLUMN paths",
 )

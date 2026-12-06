@@ -34,9 +34,6 @@ data class ProfileInput(
     val interestedIn: List<Gender> = emptyList(),
     val hobbies: List<String>,
     val answers: List<Answer> = emptyList(),
-    /** From the Choicky game on the phone; shown as "from Choicky", never as verified. */
-    val rank: String? = null,
-    val paths: List<String> = emptyList(),
 )
 
 @Serializable
@@ -49,8 +46,6 @@ data class PublicProfile(
     val gender: Gender? = null,
     val hobbies: List<String>,
     val answers: List<Answer>,
-    val rank: String? = null,
-    val paths: List<String> = emptyList(),
     /** Filled in relative to the viewer. */
     val sharedHobbies: List<String> = emptyList(),
     val metAt: String? = null,

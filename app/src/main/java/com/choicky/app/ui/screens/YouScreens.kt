@@ -1,15 +1,12 @@
 package com.choicky.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -19,16 +16,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.choicky.app.net.SocialActions
 import com.choicky.app.net.SocialPhase
 import com.choicky.app.net.SocialState
+import com.choicky.app.ui.BackSlot
+import com.choicky.app.ui.ScreenTime
 import com.choicky.app.ui.components.ActionButton
 import com.choicky.app.ui.components.ButtonKind
 import com.choicky.app.ui.components.CircleGlyphButton
 import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.GlassCard
 import com.choicky.app.ui.components.GlassField
-import com.choicky.app.ui.components.GlassSwitch
 import com.choicky.app.ui.components.Glyph
 import com.choicky.app.ui.components.GlyphIcon
 import com.choicky.app.ui.components.GroupFooter
@@ -39,13 +38,13 @@ import com.choicky.app.ui.components.IconTile
 import com.choicky.app.ui.components.ListRow
 import com.choicky.app.ui.components.PrimaryButton
 import com.choicky.app.ui.components.RowGap
+import com.choicky.app.ui.components.ScreenHeader
+import com.choicky.app.ui.components.SectionTitle
 import com.choicky.app.ui.components.Segmented
 import com.choicky.app.ui.components.ValueChevron
-import com.choicky.app.ui.components.pressable
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.statColor
 import com.choicky.core.Clock
-import com.choicky.core.GameState
 import com.choicky.core.Stat
 import com.choicky.core.social.Answer
 import com.choicky.core.social.Cities
@@ -58,96 +57,115 @@ import com.choicky.core.social.SocialLimits
 import com.choicky.core.social.problems
 import java.time.LocalDate
 
-/** Your profile as others see it, your account, and the way to Settings. */
-@Composable
-fun YouScreen(
-    state: GameState,
-    social: SocialState,
-    actions: SocialActions,
-    onBack: () -> Unit,
-    onEditProfile: () -> Unit,
-    onSignIn: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    ScreenColumn(bottomSpace = 40.dp) {
-        PageTop(onBack)
-        Text("You", style = MaterialTheme.typography.displaySmall, color = Palette.Label, modifier = Modifier.padding(top = 10.dp, bottom = 14.dp))
+// ---------------------------------------------------------------- welcome
 
-        val profile = social.me?.profile
-        if (social.ready && profile != null) {
-            Text("How others see you", style = MaterialTheme.typography.bodySmall, color = Palette.Label3, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-            ProfileCard(profile) {
-                ActionButton("Edit profile", Modifier.fillMaxWidth(), kind = ButtonKind.Tinted, onClick = onEditProfile)
+/** Hobbies shown on the welcome screen: a spread of colours and kinds of plan. */
+private val WelcomeHobbies = listOf(
+    "bouldering", "chess", "live_music", "pottery", "running", "books",
+    "cafe_hopping", "photography", "board_games", "trekking", "stand_up", "cooking",
+)
+
+/**
+ * Everything before the tabs: the welcome, then phone, code and profile. It
+ * follows the account's phase, so it hands over to the tabs by itself once
+ * the profile is saved.
+ */
+@Composable
+fun WelcomeFlow(social: SocialState, actions: SocialActions, clock: Clock, back: BackSlot) {
+    var started by remember { mutableStateOf(false) }
+    var changingServer by remember { mutableStateOf(false) }
+    val phase = social.phase
+    val canGoBack = phase is SocialPhase.CodeSent || (phase == SocialPhase.SignedOut && started) || changingServer
+    back(canGoBack) {
+        when {
+            phase is SocialPhase.CodeSent -> actions.cancelSignIn()
+            changingServer -> changingServer = false
+            else -> started = false
+        }
+    }
+
+    ScreenColumn(bottomSpace = 40.dp) {
+        when (phase) {
+            SocialPhase.Unavailable -> {
+                Hero()
+                GlassCard(Modifier.fillMaxWidth(), padding = 20.dp) {
+                    Text("Connect to a server", style = MaterialTheme.typography.titleMedium, color = Palette.Label)
+                    Text(
+                        "This copy of Choicky has no server address built in. Paste your server's address to continue.",
+                        style = MaterialTheme.typography.bodyMedium, color = Palette.Label2, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                    )
+                    ServerField(social, actions, "Connect")
+                }
             }
-        } else {
-            GlassCard(Modifier.fillMaxWidth(), padding = 20.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Palette.Purple, size = 44.dp, glyph = Glyph.People)
-                    RowGap(14.dp)
-                    Column(Modifier.weight(1f)) {
-                        Text("Choicky Social", style = MaterialTheme.typography.titleMedium, color = Palette.Label)
-                        Text("Plans and people around your hobbies.", style = MaterialTheme.typography.bodySmall, color = Palette.Label2)
+            SocialPhase.Loading, SocialPhase.Ready -> {
+                Hero()
+                Text("Connecting…", style = MaterialTheme.typography.bodyLarge, color = Palette.Label2, modifier = Modifier.padding(start = 4.dp))
+            }
+            is SocialPhase.Offline -> {
+                Hero()
+                GlassCard(Modifier.fillMaxWidth(), padding = 20.dp, accent = Palette.Orange) {
+                    Text("Can't connect", style = MaterialTheme.typography.titleMedium, color = Palette.Label)
+                    Text(phase.message, style = MaterialTheme.typography.bodyMedium, color = Palette.Label2, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+                    PrimaryButton("Try again", Modifier.fillMaxWidth(), onClick = actions::reconnect)
+                    Gap(8.dp)
+                    if (changingServer) {
+                        Gap(6.dp)
+                        ServerField(social, actions, "Use this server")
+                    } else {
+                        ActionButton("Change server", Modifier.fillMaxWidth(), kind = ButtonKind.Plain) { changingServer = true }
                     }
                 }
-                Gap(14.dp)
-                when (social.phase) {
-                    SocialPhase.Unavailable -> ActionButton("Add a server in Settings", Modifier.fillMaxWidth(), kind = ButtonKind.Glass, onClick = onOpenSettings)
-                    SocialPhase.Loading -> Text("Connecting…", style = MaterialTheme.typography.bodyMedium, color = Palette.Label2)
-                    SocialPhase.NeedsProfile -> PrimaryButton("Finish your profile", Modifier.fillMaxWidth(), onClick = onSignIn)
-                    else -> PrimaryButton("Get started", Modifier.fillMaxWidth(), onClick = onSignIn)
-                }
             }
-        }
-
-        GroupHeader("Choicky")
-        GroupedList {
-            ListRow(
-                "${state.heroName} · Level ${state.level}",
-                subtitle = "${state.rank.letter}-Rank · ${state.completedPaths.size} Skill Paths finished",
-                leading = { RankBadge(state.rank, 34.dp) },
-                divider = true,
-            )
-            ListRow("Settings", leading = { IconTile(Palette.Graphite, glyph = Glyph.Gear) }, divider = false, onClick = onOpenSettings) { ValueChevron() }
-        }
-
-        if (social.phase != SocialPhase.Unavailable && social.phase != SocialPhase.SignedOut && social.me != null) {
-            GroupHeader("Account")
-            GroupedList {
-                ListRow("Phone", leading = { IconTile(Palette.Green, glyph = Glyph.Phone) }) {
-                    Text(social.me.phone, style = MaterialTheme.typography.bodyLarge, color = Palette.Label2)
-                }
-                ListRow("Sign out", titleColor = Palette.Accent, divider = false, onClick = actions::signOut)
+            SocialPhase.SignedOut -> if (!started) {
+                Hero()
+                PrimaryButton("Get started", Modifier.fillMaxWidth(), sub = "18+ · phone number, no password") { started = true }
+                Gap(18.dp)
+                PrinciplesCard()
+            } else {
+                PageTop({ started = false })
+                PhoneStep(social, actions)
             }
-            Gap(16.dp)
-            HoldButton("Hold to delete your social account", Modifier.fillMaxWidth()) { actions.deleteAccount() }
-            GroupFooter("Deletes your profile, likes, matches, messages and plans from the server. Your game progress on this phone stays.")
+            is SocialPhase.CodeSent -> {
+                PageTop(actions::cancelSignIn)
+                CodeStep(phase, social, actions)
+            }
+            SocialPhase.NeedsProfile -> {
+                Title("Your profile", "Hobbies and a few answers. No photos and no bio: people respond to something specific.")
+                ProfileEditor(null, clock, "Join", social.busy) { actions.saveProfile(it) }
+                Gap(10.dp)
+                ActionButton("Sign out", Modifier.fillMaxWidth(), kind = ButtonKind.Plain, onClick = actions::signOut)
+            }
         }
     }
 }
 
-/**
- * Joining: phone number, then the code, then the profile. One page that
- * follows the account's phase and closes itself when the profile is saved.
- */
 @Composable
-fun SignInScreen(state: GameState, social: SocialState, actions: SocialActions, clock: Clock, onDone: () -> Unit, onOpenSettings: () -> Unit) {
-    LaunchedEffect(social.phase) { if (social.phase == SocialPhase.Ready) onDone() }
-    ScreenColumn(bottomSpace = 40.dp) {
-        PageTop(onDone)
-        when (val phase = social.phase) {
-            SocialPhase.Unavailable -> {
-                Title("Choicky Social", "This copy of the app doesn't have a social server set.")
-                ActionButton("Open Settings", Modifier.fillMaxWidth(), kind = ButtonKind.Glass, onClick = onOpenSettings)
-            }
-            SocialPhase.Loading, SocialPhase.Ready -> Title("Choicky Social", "Connecting…")
-            SocialPhase.SignedOut -> PhoneStep(social, actions)
-            is SocialPhase.CodeSent -> CodeStep(phase, social, actions)
-            SocialPhase.NeedsProfile -> {
-                Title("Your profile", "Hobbies and a few answers. No photos and no bio: people respond to something specific.")
-                ProfileEditor(state, null, clock, "Join", social.busy) { actions.saveProfile(it) }
-            }
-        }
-    }
+private fun Hero() {
+    Gap(44.dp)
+    Text("Choicky", style = MaterialTheme.typography.displayMedium, color = Palette.Label)
+    Text(
+        "Plans and people around the things you like doing.",
+        style = MaterialTheme.typography.titleMedium.copy(lineHeight = 24.sp),
+        color = Palette.Label2,
+        modifier = Modifier.padding(top = 6.dp),
+    )
+    Gap(24.dp)
+    ChipFlow { WelcomeHobbies.forEach { HobbyChip(it, selected = true) } }
+    Gap(28.dp)
+}
+
+/** The server address, with a button to switch to it. Switching signs you out. */
+@Composable
+fun ServerField(social: SocialState, actions: SocialActions, buttonLabel: String = "Use this server") {
+    var server by remember(social.server) { mutableStateOf(social.server.orEmpty()) }
+    GlassField("https://your-app.up.railway.app", server, { server = it.trim() }, glyph = Glyph.Grid, keyboard = KeyboardType.Uri)
+    Gap(10.dp)
+    ActionButton(
+        buttonLabel,
+        Modifier.fillMaxWidth(),
+        kind = ButtonKind.Tinted,
+        enabled = server != social.server.orEmpty() && (server.isEmpty() || server.startsWith("https://") || server.startsWith("http://")),
+    ) { actions.setServer(server.ifEmpty { null }) }
 }
 
 @Composable
@@ -167,14 +185,12 @@ fun toE164(raw: String): String {
 @Composable
 private fun PhoneStep(social: SocialState, actions: SocialActions) {
     var phone by remember { mutableStateOf("") }
-    Title("Join Choicky Social", "Sign in with your phone number. We text you a code; there's no password.")
+    Title("Your number", "We text you a code to sign in. There's no password.")
     GlassField("+91 98765 43210", phone, { phone = it }, glyph = Glyph.Phone, keyboard = KeyboardType.Phone, maxLength = 20)
     Gap(16.dp)
     PrimaryButton("Send code", Modifier.fillMaxWidth(), enabled = phone.count { it.isDigit() } >= 8 && !social.busy) { actions.startSignIn(toE164(phone)) }
     Gap(14.dp)
     GroupFooter("For people 18 and over. Your number is used to sign you in and is never shown to anyone. By continuing you agree to treat people the way you'd want at a plan: no harassment, no spam, no fake profiles.")
-    Gap(18.dp)
-    PrinciplesCard()
 }
 
 @Composable
@@ -193,13 +209,60 @@ private fun CodeStep(phase: SocialPhase.CodeSent, social: SocialState, actions: 
     ActionButton("Use another number", Modifier.fillMaxWidth(), kind = ButtonKind.Plain, onClick = actions::cancelSignIn)
 }
 
+// -------------------------------------------------------------------- you
+
+/** The You tab: your profile as others see it, the screen-time nudge, and your account. */
+@Composable
+fun YouScreen(
+    social: SocialState,
+    actions: SocialActions,
+    screenTime: ScreenTime,
+    onEditProfile: () -> Unit,
+    onOpenScreenTime: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    ScreenColumn {
+        ScreenHeader("You") {
+            CircleGlyphButton(Glyph.Gear, onClick = onOpenSettings)
+        }
+        social.me?.profile?.let { profile ->
+            ProfileCard(profile) {
+                ActionButton("Edit profile", Modifier.fillMaxWidth(), kind = ButtonKind.Tinted, onClick = onEditProfile)
+            }
+            Text(
+                "This is how other people see your profile.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.Label3,
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            )
+        }
+
+        SectionTitle("Screen time")
+        ScreenTimeCard(screenTime, onOpenScreenTime)
+
+        social.me?.let { me ->
+            GroupHeader("Account")
+            GroupedList {
+                ListRow("Phone", leading = { IconTile(Palette.Green, glyph = Glyph.Phone) }) {
+                    Text(me.phone, style = MaterialTheme.typography.bodyLarge, color = Palette.Label2)
+                }
+                ListRow("Settings", leading = { IconTile(Palette.Graphite, glyph = Glyph.Gear) }, onClick = onOpenSettings) { ValueChevron() }
+                ListRow("Sign out", titleColor = Palette.Accent, divider = false, onClick = actions::signOut)
+            }
+            Gap(16.dp)
+            HoldButton("Hold to delete your account", Modifier.fillMaxWidth()) { actions.deleteAccount() }
+            GroupFooter("Deletes your profile, likes, matches, messages and plans from the server. This can't be undone.")
+        }
+    }
+}
+
 /** Edit an existing profile. */
 @Composable
-fun EditProfileScreen(state: GameState, social: SocialState, actions: SocialActions, clock: Clock, onBack: () -> Unit) {
+fun EditProfileScreen(social: SocialState, actions: SocialActions, clock: Clock, onBack: () -> Unit) {
     ScreenColumn(bottomSpace = 40.dp) {
         PageTop(onBack)
         Title("Edit profile", "Changes show in other people's picks from tomorrow.")
-        ProfileEditor(state, social.me?.input, clock, "Save", social.busy) {
+        ProfileEditor(social.me?.input, clock, "Save", social.busy) {
             actions.saveProfile(it)
             onBack()
         }
@@ -208,12 +271,12 @@ fun EditProfileScreen(state: GameState, social: SocialState, actions: SocialActi
 
 /**
  * The profile form: name, date of birth, city, what you're here for, hobbies
- * by stat, and up to three prompts. Validation is the same code the server runs.
+ * by category, and up to three prompts. Validation is the same code the server runs.
  */
 @Composable
-fun ProfileEditor(state: GameState, initial: ProfileInput?, clock: Clock, saveLabel: String, busy: Boolean, onSave: (ProfileInput) -> Unit) {
+fun ProfileEditor(initial: ProfileInput?, clock: Clock, saveLabel: String, busy: Boolean, onSave: (ProfileInput) -> Unit) {
     val born = initial?.birthDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-    var name by remember { mutableStateOf(initial?.name ?: state.heroName.takeIf { it != "Wanderer" }.orEmpty()) }
+    var name by remember { mutableStateOf(initial?.name.orEmpty()) }
     var day by remember { mutableStateOf(born?.dayOfMonth?.toString().orEmpty()) }
     var month by remember { mutableStateOf(born?.monthValue?.toString().orEmpty()) }
     var year by remember { mutableStateOf(born?.year?.toString().orEmpty()) }
@@ -223,7 +286,6 @@ fun ProfileEditor(state: GameState, initial: ProfileInput?, clock: Clock, saveLa
     val interested = remember { mutableStateListOf<Gender>().apply { addAll(initial?.interestedIn.orEmpty()) } }
     val hobbies = remember { mutableStateListOf<String>().apply { addAll(initial?.hobbies.orEmpty()) } }
     val answers = remember { mutableStateListOf<Answer>().apply { addAll(initial?.answers.orEmpty()) } }
-    var showGame by remember { mutableStateOf(initial == null || initial.rank != null) }
     var tried by remember { mutableStateOf(false) }
 
     val birth = runCatching { LocalDate.of(year.toInt(), month.toInt(), day.toInt()).toString() }.getOrDefault("")
@@ -236,8 +298,6 @@ fun ProfileEditor(state: GameState, initial: ProfileInput?, clock: Clock, saveLa
         interestedIn = if (intent.dating) interested.toList() else emptyList(),
         hobbies = hobbies.toList(),
         answers = answers.map { it.copy(text = it.text.trim()) },
-        rank = if (showGame) state.rank.letter else null,
-        paths = if (showGame) state.completedPaths else emptyList(),
     )
     val problems = input.problems(clock.date)
 
@@ -273,7 +333,7 @@ fun ProfileEditor(state: GameState, initial: ProfileInput?, clock: Clock, saveLa
 
     GroupHeader("Hobbies · ${hobbies.size} of ${SocialLimits.HOBBIES_MIN}–${SocialLimits.HOBBIES_MAX}")
     Stat.entries.forEach { s ->
-        Text(s.name.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = statColor(s), modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp))
+        Text(s.label, style = MaterialTheme.typography.labelMedium, color = statColor(s), modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp))
         ChipFlow {
             Hobbies.of(s).forEach { h ->
                 val on = h.id in hobbies
@@ -303,16 +363,7 @@ fun ProfileEditor(state: GameState, initial: ProfileInput?, clock: Clock, saveLa
             }
         }
     }
-
-    GroupHeader("From Choicky")
-    GroupedList {
-        ListRow(
-            "Show my rank and Skill Paths",
-            subtitle = "${state.rank.letter}-Rank · ${state.completedPaths.size} finished. Labelled as from Choicky, not verified.",
-            divider = false,
-        ) { GlassSwitch(showGame, { showGame = it }) }
-    }
-    GroupFooter("Your screen time and app usage never leave this phone. The server only gets what's on this page.")
+    GroupFooter("The server only gets what's on this page. Your screen time and app usage never leave this phone.")
 
     if (tried && problems.isNotEmpty()) {
         Gap(14.dp)

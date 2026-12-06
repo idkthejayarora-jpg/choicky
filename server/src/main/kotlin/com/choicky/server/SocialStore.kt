@@ -62,21 +62,18 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
             // Data minimisation: gender is stored only when dating is on the table.
             gender = if (raw.intent.dating) raw.gender else null,
             interestedIn = if (raw.intent.dating) raw.interestedIn.distinct() else emptyList(),
-            rank = raw.rank?.take(2),
-            paths = raw.paths.take(20).map { it.take(40) },
         )
         input.problems(today()).firstOrNull()?.let { throw badRequest(it, "invalid_profile") }
         db.tx {
             update(
-                """INSERT INTO profiles (user_id, name, birth_date, city, intent, gender, interested_in, hobbies, answers, rank, paths, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)
+                """INSERT INTO profiles (user_id, name, birth_date, city, intent, gender, interested_in, hobbies, answers, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
                    ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, birth_date = excluded.birth_date,
                      city = excluded.city, intent = excluded.intent, gender = excluded.gender,
                      interested_in = excluded.interested_in, hobbies = excluded.hobbies, answers = excluded.answers,
-                     rank = excluded.rank, paths = excluded.paths, updated_at = excluded.updated_at""",
+                     updated_at = excluded.updated_at""",
                 user, input.name, LocalDate.parse(input.birthDate), input.city, input.intent, input.gender,
-                input.interestedIn, input.hobbies, json.encodeToString(answersJson, input.answers), input.rank,
-                input.paths, now(),
+                input.interestedIn, input.hobbies, json.encodeToString(answersJson, input.answers), now(),
             )
         }
         return me(user)
@@ -332,8 +329,6 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
             gender = i.gender,
             hobbies = i.hobbies,
             answers = i.answers,
-            rank = i.rank,
-            paths = i.paths,
             sharedHobbies = shared,
             metAt = viewer?.let { metAt(it.id, r.id) },
         )
@@ -350,8 +345,6 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
             interestedIn = rs.strings("interested_in").map { Gender.valueOf(it) },
             hobbies = rs.strings("hobbies"),
             answers = json.decodeFromString(answersJson, rs.getString("answers")),
-            rank = rs.getString("rank"),
-            paths = rs.strings("paths"),
         ),
         lastActive = rs.instant("last_active"),
     )

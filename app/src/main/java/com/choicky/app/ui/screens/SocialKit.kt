@@ -69,7 +69,6 @@ import com.choicky.app.ui.components.pressable
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.onColor
 import com.choicky.app.ui.theme.statColor
-import com.choicky.core.Content
 import com.choicky.core.social.Cities
 import com.choicky.core.social.Hobbies
 import com.choicky.core.social.Intent
@@ -238,21 +237,6 @@ fun ProfileCard(
             }
         }
 
-        val paths = p.paths.mapNotNull { Content.path(it)?.title }
-        if (p.rank != null || paths.isNotEmpty()) {
-            Gap(14.dp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (p.rank != null) {
-                    Tag("${p.rank}-Rank", Palette.Cyan)
-                    RowGap(8.dp)
-                }
-                Text(
-                    (if (paths.isNotEmpty()) "Finished ${paths.joinToString()}. " else "") + "From Choicky, not verified.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Palette.Label3,
-                )
-            }
-        }
         if (footer != null) {
             Gap(16.dp)
             footer()
@@ -369,47 +353,7 @@ fun SafetySheet(
     }
 }
 
-// ----------------------------------------------------------------- gates
-
-/** Shown on a social tab until the person has signed in and made a profile. */
-@Composable
-fun SocialIntro(
-    social: SocialState,
-    title: String,
-    glyph: Glyph,
-    pitch: String,
-    onStart: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenYou: () -> Unit,
-) {
-    ScreenColumn {
-        ScreenHeader(title, overline = "Choicky Social") {
-            CircleGlyphButton(Glyph.Person, onClick = onOpenYou)
-        }
-        GlassCard(Modifier.fillMaxWidth(), padding = 22.dp) {
-            IconTile(Palette.Purple, size = 52.dp, glyph = glyph)
-            Gap(16.dp)
-            Text(pitch, style = MaterialTheme.typography.titleMedium.copy(lineHeight = 24.sp), color = Palette.Label)
-            Gap(18.dp)
-            when (social.phase) {
-                SocialPhase.Unavailable -> {
-                    Text(
-                        "This copy of the app has no social server yet. Add your server's address in Settings → Social.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Palette.Label2,
-                    )
-                    Gap(14.dp)
-                    ActionButton("Open Settings", Modifier.fillMaxWidth(), kind = ButtonKind.Glass, glyph = Glyph.Gear, onClick = onOpenSettings)
-                }
-                SocialPhase.Loading -> Text("Connecting…", style = MaterialTheme.typography.bodyMedium, color = Palette.Label2)
-                SocialPhase.NeedsProfile -> PrimaryButton("Finish your profile", Modifier.fillMaxWidth(), onClick = onStart)
-                else -> PrimaryButton("Get started", Modifier.fillMaxWidth(), sub = "18+ · phone number, no password", onClick = onStart)
-            }
-        }
-        Gap(14.dp)
-        PrinciplesCard()
-    }
-}
+// ----------------------------------------------------------------- welcome
 
 @Composable
 fun PrinciplesCard() {
@@ -418,7 +362,7 @@ fun PrinciplesCard() {
         Gap(12.dp)
         Principle(Glyph.Hourglass, "Finite by design", "Six picks a day, eight likes, no feed. When it's done, it's done.")
         Gap(12.dp)
-        Principle(Glyph.Lock, "Your screen time stays yours", "Usage data never leaves your phone. The social side only knows your profile.")
+        Principle(Glyph.Bell, "A nudge, not a feed", "Optional: one notification when social apps pass your daily limit. Usage data never leaves your phone.")
     }
 }
 

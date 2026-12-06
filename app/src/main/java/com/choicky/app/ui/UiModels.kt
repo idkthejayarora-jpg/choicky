@@ -2,60 +2,47 @@ package com.choicky.app.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
-import com.choicky.core.Settings
-import com.choicky.core.Stat
-import com.choicky.core.UsageSnapshot
+import com.choicky.core.Nudge
 
-/** A launchable app on the device. Icon is optional so previews work without a PackageManager. */
-data class AppInfo(val pkg: String, val label: String, val icon: ImageBitmap?)
+/** A social app from the nudge's catalogue that is installed on this phone. */
+data class TrackedApp(
+    val pkg: String,
+    val name: String,
+    val icon: ImageBitmap?,
+    /** Whether its time counts toward the daily limit. */
+    val counted: Boolean,
+    val minutesToday: Int,
+)
 
-data class PermissionState(
-    val usageAccess: Boolean,
-    val overlay: Boolean,
-    val notifications: Boolean,
+/** The screen-time nudge as the screens see it: settings, permissions and today's numbers. */
+data class ScreenTime(
+    val usageAccess: Boolean = false,
+    val notifications: Boolean = false,
+    val enabled: Boolean = false,
+    val limitMinutes: Int = Nudge.DEFAULT_LIMIT,
+    val apps: List<TrackedApp> = emptyList(),
 ) {
-    val guardianReady: Boolean get() = usageAccess && overlay
+    val countedMinutes: Int get() = apps.filter { it.counted }.sumOf { it.minutesToday }
+
+    /** On, and able to work: it can read usage and post a notification. */
+    val active: Boolean get() = enabled && usageAccess && notifications
 }
 
-/** Everything the UI needs from the platform, as plain data. */
-data class UiEnv(
-    val apps: List<AppInfo>,
-    val usage: UsageSnapshot?,
-    val permissions: PermissionState,
-    val baselineScreenMinutes: Int?,
-    /** Average minutes per day for each app over the days Android still has history for. */
-    val baselinePerAppMinutes: Map<String, Int>,
-    val suggestedHollow: Set<String>,
-) {
-    fun baselineHollow(hollow: Set<String>): Int? =
-        if (baselineScreenMinutes == null) null else baselinePerAppMinutes.filterKeys { it in hollow }.values.sum()
-}
-
-/** All user intents. The Android layer implements this against GameStore and system settings. */
-interface ChoickyActions {
-    fun startFocus(minutes: Int)
-    fun abandonFocus()
-    fun finishFocusIfDue()
-    fun claimQuest(id: String)
-    fun claimChest()
-    fun logAction(id: String)
-    fun completeMicro(id: String)
-    fun startPath(id: String)
-    fun abandonPath()
-    fun checkInPath()
-    fun equipTitle(title: String)
-    fun markChapterSeen(id: String)
-    fun updateSettings(transform: (Settings) -> Settings)
-    fun setHollowApps(pkgs: Set<String>)
-    fun rename(hero: String, companion: String)
-    fun completeOnboarding(heroName: String, focusStats: Set<Stat>, hollowApps: Set<String>, hollowBudget: Int, screenGoal: Int)
+/** Everything the screen-time screens can ask the platform for. */
+interface ScreenTimeActions {
+    fun setEnabled(enabled: Boolean)
+    fun setLimit(minutes: Int)
+    fun setCounted(pkg: String, counted: Boolean)
     fun openUsageAccess()
-    fun openOverlaySettings()
     fun requestNotifications()
-    fun openBatterySettings()
-    fun refreshUsage()
-    fun consumeEvent()
-    fun resetAll()
+}
+
+object NoScreenTime : ScreenTimeActions {
+    override fun setEnabled(enabled: Boolean) = Unit
+    override fun setLimit(minutes: Int) = Unit
+    override fun setCounted(pkg: String, counted: Boolean) = Unit
+    override fun openUsageAccess() = Unit
+    override fun requestNotifications() = Unit
 }
 
 /** Platform back-button hook: Android supplies BackHandler, previews supply a no-op. */

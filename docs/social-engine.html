@@ -12,7 +12,7 @@
 /* VOICE work: a technical reference, calm and exact, every rule stated once
    IDEA the app's own spec sheet, set in its night-glass look (base #030406, iOS blue, glass panels)
    PICTURE the social loop as one route of eight stations, with the two off-the-phone stops as green fields
-   COLOUR near-black ground, white ink, blue for in-app, green for off the phone, red for never; stat colours only on hobbies
+   COLOUR near-black ground, white ink, blue for in-app, green for off the phone, red for never; category colours only on hobbies
    TYPE Inter Tight 700 for headings, Inter for text
    LAYOUT title and conclusion across the top, the route full width beneath; one column of sections, tables at full width */
 :root{color-scheme:dark;--bg:#05070c;--panel:#10141c;--panel2:#161b25;--ink:#f5f6f8;--mute:rgba(235,235,245,.7);--dim:rgba(235,235,245,.48);--line:rgba(255,255,255,.11);--blue:#0a84ff;--green:#30d158;--red:#ff453a;--orange:#ff9f0a;--indigo:#5e5ce6;--mint:#63e6e2;--purple:#bf5af2}
@@ -103,8 +103,7 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 /* hobbies */
 .stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:20px}
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 14px;border-top:4px solid var(--c)}
-.stat .k{font-size:26px;line-height:1;color:var(--c)}
-.stat h4{margin:8px 0 2px;font:700 17px "Inter Tight","Inter",system-ui,sans-serif}
+.stat h4{margin:0 0 2px;font:700 17px "Inter Tight","Inter",system-ui,sans-serif}
 .stat p{font-size:13px;color:var(--dim);margin:0 0 10px}
 .stat ul{list-style:none;padding:0;margin:0;font-size:14.5px;line-height:1.75;color:var(--mute)}
 /* steps */
@@ -173,7 +172,7 @@ footer{color:var(--dim);font-size:14px}
 <div class="wrap">
   <div class="hero">
   <h1>A hobby social app that counts plans attended, not minutes spent</h1>
-  <p class="lead">Choicky Social adds people to a screen-time game without adding a feed. It takes two mechanics: <b>from Hinge</b>, liking one specific part of a profile under a daily cap, and <b>from District</b>, what's on in your city this week. Every list is finite, a plan's venue stays private until you join, and the loop is designed to leave the app twice: to go to the plan, and to meet the person you matched. The phone and the server compile the same rules from one Kotlin core, so they can't disagree about a hobby, a limit or who may see whom.</p>
+  <p class="lead">Choicky is a hobby social app without a feed. It takes two mechanics: <b>from Hinge</b>, liking one specific part of a profile under a daily cap, and <b>from District</b>, what's on in your city this week. Every list is finite, a plan's venue stays private until you join, and the loop is designed to leave the app twice: to go to the plan, and to meet the person you matched. The phone and the server compile the same rules from one Kotlin core, so they can't disagree about a hobby, a limit or who may see whom. Beside it sits one optional on-device feature: a notification when your social-media apps pass a daily limit you set.</p>
   </div>
 
   <figure class="loop" aria-label="The social loop">
@@ -194,13 +193,13 @@ footer{color:var(--dim);font-size:14px}
 </header>
 
 <nav class="nav scroll" aria-label="Sections"><div class="row">
-  <a href="#principles">Principles</a><a href="#profiles">Profiles</a><a href="#plans">Plans</a><a href="#people">Picks and likes</a><a href="#matching">Matching</a><a href="#chats">Chats</a><a href="#safety">Safety</a><a href="#engine">Engine</a><a href="#api">API</a><a href="#data">Data</a><a href="#game">Game link</a><a href="#roadmap">Roadmap</a>
+  <a href="#principles">Principles</a><a href="#profiles">Profiles</a><a href="#plans">Plans</a><a href="#people">Picks and likes</a><a href="#matching">Matching</a><a href="#chats">Chats</a><a href="#safety">Safety</a><a href="#engine">Engine</a><a href="#api">API</a><a href="#data">Data</a><a href="#nudge">Nudge</a><a href="#roadmap">Roadmap</a>
 </div></nav>
 
 <main>
 <section class="band" id="principles"><div class="wrap">
   <h2>It is a social app, not social media</h2>
-  <p class="sub">Choicky's Gate stands between people and Instagram. If Choicky then rebuilt Instagram, the product would argue with itself. So the social layer is held to the same rule as the game.</p>
+  <p class="sub">Choicky exists to get people off their phones and into rooms with other people. If it rebuilt Instagram on the way, it would argue with itself, and its own nudge would end up warning about it. So every screen is held to one rule.</p>
   <blockquote>Success is measured in plans attended, not minutes in the app.</blockquote>
   <div class="grid2" style="margin-top:26px">
     <div class="panel">
@@ -216,15 +215,15 @@ footer{color:var(--dim);font-size:14px}
     <div class="panel">
       <h3 style="margin-top:0">What it leaves out, on purpose</h3>
       <ul class="clean">
-        <li><b>Feed, posts, followers:</b> the variable-reward machinery the Gate exists to resist.</li>
+        <li><b>Feed, posts, followers:</b> the variable-reward machinery the nudge warns you about.</li>
         <li><b>Public like counts:</b> nothing to compare, nothing to chase.</li>
         <li><b>Read receipts, typing dots, "online now":</b> each one turns a conversation into something to check.</li>
         <li><b>Paid visibility:</b> nobody pays to be seen or to send likes.</li>
-        <li><b>XP for likes or matches:</b> paying XP for social activity would reward time in the app.</li>
+        <li><b>Streaks, points or badges for activity:</b> anything that rewards opening the app rewards time in the app.</li>
       </ul>
     </div>
   </div>
-  <p class="small" style="margin-top:18px">The kill switch: if median time on the social screens passes 20 minutes a day, or people's Hollow-app minutes climb back toward their baseline after joining, cut People to weekly picks before adding anything else.</p>
+  <p class="small" style="margin-top:18px">The kill switch: if median time in Choicky passes 20 minutes a day, cut People to weekly picks before adding anything else.</p>
 </div></section>
 
 <section class="band" id="profiles"><div class="wrap">
@@ -241,13 +240,12 @@ footer{color:var(--dim);font-size:14px}
       <tr><td>Interested in</td><td>Asked only for Dating or Both</td><td>Nobody; used only for matching</td></tr>
       <tr><td>Hobbies</td><td>3 to 8 from the catalogue of 48</td><td>Everyone; shared ones are marked for the viewer</td></tr>
       <tr><td>Answers</td><td>Up to 3 of 10 prompts, 200 characters each</td><td>Everyone shown your profile</td></tr>
-      <tr><td>Rank and Skill Paths</td><td>Sent from the game on the phone</td><td>Everyone, labelled "From Choicky, not verified"</td></tr>
       <tr><td>Phone number</td><td>One account per number</td><td>Nobody</td></tr>
     </tbody>
   </table></div>
 
-  <h3>48 hobbies, grouped under the game's six stats</h3>
-  <p>The catalogue lives in shared code, so the app's picker, the server's validation and the plan filters use the same ids. The stat a hobby belongs to also tints the person's avatar and filters Plans.</p>
+  <h3>48 hobbies in six categories</h3>
+  <p>The catalogue lives in shared code, so the app's picker, the server's validation and the plan filters use the same ids. A hobby's category also tints the person's avatar and filters Plans.</p>
   <div class="stats" id="stats"></div>
 
   <div class="grid2" style="margin-top:22px">
@@ -276,7 +274,7 @@ footer{color:var(--dim);font-size:14px}
   <h3>A plan's life</h3>
   <div class="steps">
     <div class="step"><b>Host</b><span>The host posts it and is the first member.</span></div>
-    <div class="step"><b>Listed</b><span>Shown in the host's city, soonest first, filterable by stat.</span></div>
+    <div class="step"><b>Listed</b><span>Shown in the host's city, soonest first, filterable by category.</span></div>
     <div class="step hi"><b>Join</b><span>Checked under a row lock: not full, not cancelled, not started.</span></div>
     <div class="step"><b>Venue opens</b><span>Joiners see the venue and who else is going.</span></div>
     <div class="step"><b>Starts</b><span>Joining closes at the start time.</span></div>
@@ -337,7 +335,7 @@ footer{color:var(--dim);font-size:14px}
       <li><b>Who you can like:</b> someone who has been one of your picks, someone who liked you first, or someone from one of your plans. That stops scraping and cold spam.</li>
       <li><b>Likes you:</b> incoming likes show what they liked and their line. Like back to match, or pass.</li>
       <li><b>Match:</b> created the moment both people have liked each other.</li>
-      <li><b>No XP, ever,</b> for likes or matches.</li>
+      <li><b>No counts, ever:</b> nobody sees how many likes anyone has.</li>
     </ul>
   </div>
 </div></section>
@@ -409,12 +407,12 @@ footer{color:var(--dim);font-size:14px}
     <div class="box"><h4>Server on Railway</h4><p class="small">Ktor, Kotlin</p><ol><li><code>Auth</code>: codes and sessions</li><li><code>SocialStore</code>: profiles, picks, likes, matches, chats, safety</li><li><code>PlanStore</code>: plans and members</li></ol></div>
     <div class="wire"><span>JDBC</span><i></i></div>
     <div class="box"><h4>Postgres</h4><p class="small">13 tables, cascading deletes</p></div>
-    <div class="core"><h4>Shared core</h4><p><code>Catalog.kt</code> (hobbies, prompts, cities, limits, matching, validation) and <code>Api.kt</code> (every wire type). The same module holds the screen-time game, which never leaves the phone.</p></div>
+    <div class="core"><h4>Shared core</h4><p><code>Catalog.kt</code> (hobbies, prompts, cities, limits, matching, validation) and <code>Api.kt</code> (every wire type). The same module holds the nudge rules and the usage maths, which run only on the phone.</p></div>
   </div>
 
   <h3>The app's social states</h3>
   <div class="phases"><span>Unavailable</span><em>server address set</em><span>Signed out</span><em>code sent</em><span>Code sent</span><em>code right</em><span>Needs profile</span><em>profile saved</em><span class="last">Ready</span></div>
-  <p class="small" style="margin-top:10px">Unavailable means the APK was built without a server address and none was entered in Settings. Any 401 drops back to Signed out and clears the stored token. The token is kept out of phone backups and device transfers.</p>
+  <p class="small" style="margin-top:10px">Unavailable means the APK was built without a server address and none has been entered; the welcome screen asks for one. Offline means the first call at launch couldn't reach the server: the app shows "Can't connect" with Try again and Change server, instead of a blank tab bar. Any 401 drops back to Signed out and clears the stored token. The token is kept out of phone backups and device transfers.</p>
 
   <div class="grid2" style="margin-top:8px">
     <div>
@@ -454,27 +452,26 @@ footer{color:var(--dim);font-size:14px}
   </table></div>
 </div></section>
 
-<section class="band" id="game"><div class="wrap">
-  <h2>The social layer feeds the game, never the other way round</h2>
-  <p class="sub">The core engine is a screen-time game that runs entirely on the phone. The social layer borrows its six stats as hobby categories and shows its rank on profiles, but social activity earns no XP.</p>
+<section class="band" id="nudge"><div class="wrap">
+  <h2>The only screen-time feature is one notification</h2>
+  <p class="sub">Choicky doesn't block apps, run a timer or keep score. If you turn the nudge on, it tells you when the social-media apps on your phone pass a daily limit you set, and points at your next plan. Everything it reads stays on the phone.</p>
   <div class="scroll tbl"><table class="stack">
-    <thead><tr><th>Social action</th><th>Effect in the game</th><th>Status</th></tr></thead>
+    <thead><tr><th>Part</th><th>Rule</th></tr></thead>
     <tbody>
-      <tr><td>Rank and finished Skill Paths</td><td>Shown on your profile, labelled "From Choicky, not verified"</td><td><span class="tag t-built">Built</span></td></tr>
-      <tr><td>Hobby categories</td><td>The six stats group the catalogue and filter Plans</td><td><span class="tag t-built">Built</span></td></tr>
-      <tr><td>Likes and matches</td><td>No XP, ever</td><td><span class="tag t-rule">Rule</span></td></tr>
-      <tr><td>Attend a plan, confirmed by the host</td><td>Bond XP and progress on the Train ring; no GPS needed</td><td><span class="tag t-road">Roadmap</span></td></tr>
-      <tr><td>Host a plan that happens</td><td>Bond XP and a hosting title track</td><td><span class="tag t-road">Roadmap</span></td></tr>
-      <tr><td>Extra picks</td><td>Bought with Ki, which is earned only off the screen; never with money</td><td><span class="tag t-road">Roadmap</span></td></tr>
-      <tr><td>Social browsing</td><td>Its own 20-minute daily ring, so Choicky gates itself the way it gates Instagram</td><td><span class="tag t-road">Roadmap</span></td></tr>
+      <tr><td>Off by default</td><td>Turned on under You → Screen time. It needs Usage Access and, on Android 13+, permission to post notifications.</td></tr>
+      <tr><td>Which apps count</td><td>20 catalogue packages: Instagram, YouTube, Facebook and Facebook Lite, Snapchat, X, Threads, TikTok (two packages), Reddit, Pinterest, LinkedIn, ShareChat, Moj, Josh, Twitch, Discord, Tumblr, BeReal and 9GAG. Only installed ones are listed, and each can be unticked.</td></tr>
+      <tr><td>Daily limit</td><td>30 m, 45 m, 1 h (default), 1 h 30 m, 2 h or 3 h of foreground time, counted from local midnight.</td></tr>
+      <tr><td>When it fires</td><td>Once at the limit, then again after each further 30 minutes, at most 3 times a day.</td></tr>
+      <tr><td>What it says</td><td>"1h 12m on social media today", then the top three apps and your next plan, e.g. "Your next plan: Thursday bouldering, Thu 10 Dec · 7:00 pm." Tapping it opens Plans.</td></tr>
+      <tr><td>How it checks</td><td>An inexact alarm about every 15 minutes reads today's usage events. No foreground service, no network, no persistent notification. A nudge can arrive up to about 15 minutes after the limit, and later if the phone is dozing.</td></tr>
+      <tr><td>Privacy</td><td>Usage numbers never leave the phone. The server never learns whether the nudge is on.</td></tr>
     </tbody>
   </table></div>
-
-  <h3>The core engine at a glance</h3>
-  <div class="scroll tbl"><table class="stack">
-    <thead><tr><th>Part</th><th>What it does</th><th>Key numbers</th></tr></thead>
-    <tbody id="core"></tbody>
-  </table></div>
+  <h3>Why so little</h3>
+  <div class="grid2">
+    <div class="panel"><b>The case for</b><p class="small" style="margin:4px 0 0">People come to Choicky because they want more time off the phone. A plain, rare reminder that names something real to do next is the least intrusive way to act on that, and it doesn't make Choicky itself something to check.</p></div>
+    <div class="panel"><b>The case against</b><p class="small" style="margin:4px 0 0">A notification is the weakest intervention there is, and Android's Digital Wellbeing already has app timers. The nudge earns its place only if naming the next plan beats a bare timer. If nudges per user don't fall over a month, remove it rather than escalate it.</p></div>
+  </div>
 </div></section>
 
 <section class="band" id="roadmap"><div class="wrap">
@@ -488,8 +485,8 @@ footer{color:var(--dim);font-size:14px}
     <thead><tr><th>Metric</th><th class="n">Target</th><th>Why</th></tr></thead>
     <tbody>
       <tr><td>Plans attended per active user per month</td><td class="n">2 or more</td><td>The north star: real meetings</td></tr>
-      <tr><td>Median social-screen minutes per day</td><td class="n">under 15</td><td>Guardrail: the social layer must not become the habit</td></tr>
-      <tr><td>Hollow-app minutes vs baseline, social users</td><td class="n">still 25% down</td><td>Guardrail: the social layer must not erode the core</td></tr>
+      <tr><td>Median minutes in Choicky per day</td><td class="n">under 15</td><td>Guardrail: the app must not become the habit</td></tr>
+      <tr><td>Nudges per nudge user per week</td><td class="n">falling</td><td>If it stays flat, remove the nudge rather than escalate it</td></tr>
       <tr><td>Matches that lead to meeting, self-reported</td><td class="n">30% or more</td><td>Matching quality</td></tr>
       <tr><td>Women's share of new profiles, per city</td><td class="n">40% or more</td><td>Pool health; below this, pause dating promotion</td></tr>
       <tr><td>Reports per 1,000 plans</td><td class="n">falling</td><td>Safety</td></tr>
@@ -500,20 +497,20 @@ footer{color:var(--dim);font-size:14px}
 </main>
 
 <footer class="band"><div class="wrap">
-  <p>Choicky Social as built in version 0.2.0, December 2026. Sources in the repository: <code>core/src/main/kotlin/com/choicky/core/social/Catalog.kt</code>, <code>core/…/social/Api.kt</code>, <code>server/…/SocialStore.kt</code>, <code>server/…/PlanStore.kt</code>, <code>server/…/Auth.kt</code>, <code>server/…/Db.kt</code>, <code>app/…/net/SocialController.kt</code>, <code>core/…/Balance.kt</code>. The reasoning behind each choice is in <code>SOCIAL.md</code> and <code>PLAN.md</code>.</p>
+  <p>Choicky as built in version 0.3.0, December 2026. Sources in the repository: <code>core/src/main/kotlin/com/choicky/core/social/Catalog.kt</code>, <code>core/…/social/Api.kt</code>, <code>server/…/SocialStore.kt</code>, <code>server/…/PlanStore.kt</code>, <code>server/…/Auth.kt</code>, <code>server/…/Db.kt</code>, <code>app/…/net/SocialController.kt</code>, <code>core/…/Nudge.kt</code>, <code>app/…/service/Nudger.kt</code>. The reasoning behind each choice is in <code>SOCIAL.md</code>.</p>
 </div></footer>
 
 <script>
 {
 const C={FOCUS:'var(--blue)',INTELLECT:'var(--indigo)',VITALITY:'var(--green)',SPIRIT:'var(--mint)',CRAFT:'var(--orange)',BOND:'var(--purple)'};
 const STATS=[
- ['FOCUS','集','Focus','Deep work and attention',['Chess','Coding','Writing','Board games','Puzzles','Speedcubing','Calligraphy','Co-working sessions']],
- ['INTELLECT','知','Intellect','Reading and learning',['Books','Languages','History','Science','Philosophy','Quizzing','Debate','Museums']],
- ['VITALITY','体','Vitality','Body, movement, sleep',['Running','Bouldering','Gym','Cycling','Football','Badminton','Yoga','Trekking']],
- ['SPIRIT','心','Spirit','Calm, reflection, willpower',['Meditation','Journaling','Volunteering','Nature walks','Birdwatching','Stargazing','Gardening','Breathwork']],
- ['CRAFT','創','Craft','Skills built by practice',['Photography','Pottery','Cooking','Baking','Sketching','Guitar','Dance','Film-making']],
- ['BOND','絆','Bond','Real-world connection',['Live music','Stand-up comedy','Theatre','Food walks','Café hopping','Karaoke','Road trips','Dinner parties']]];
-document.getElementById('stats').innerHTML=STATS.map(([id,k,t,b,h])=>`<div class="stat" style="--c:${C[id]}"><div class="k">${k}</div><h4>${t}</h4><p>${b}</p><ul>${h.map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('');
+ ['FOCUS','Mind','Games and deep work',['Chess','Coding','Writing','Board games','Puzzles','Speedcubing','Calligraphy','Co-working sessions']],
+ ['INTELLECT','Learning','Books, talks and ideas',['Books','Languages','History','Science','Philosophy','Quizzing','Debate','Museums']],
+ ['VITALITY','Active','Sport and movement',['Running','Bouldering','Gym','Cycling','Football','Badminton','Yoga','Trekking']],
+ ['SPIRIT','Calm','Slow, quiet and outdoors',['Meditation','Journaling','Volunteering','Nature walks','Birdwatching','Stargazing','Gardening','Breathwork']],
+ ['CRAFT','Making','Skills you build by hand',['Photography','Pottery','Cooking','Baking','Sketching','Guitar','Dance','Film-making']],
+ ['BOND','Going out','Shows, food and nights out',['Live music','Stand-up comedy','Theatre','Food walks','Café hopping','Karaoke','Road trips','Dinner parties']]];
+document.getElementById('stats').innerHTML=STATS.map(([id,t,b,h])=>`<div class="stat" style="--c:${C[id]}"><h4>${t}</h4><p>${b}</p><ul>${h.map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('');
 
 const PROMPTS=["A plan I'd host this weekend","I'll teach you this if you teach me that","My best phone-free hour looks like","The hobby I'm worst at and still love","The last thing I made with my hands","The best spot in this city for","I'm hoping to meet people who","A small win from this week","Currently learning","A hobby opinion I'll defend"];
 document.getElementById('prompts').innerHTML=PROMPTS.map(p=>`<li>${p}</li>`).join('');
@@ -537,18 +534,7 @@ document.getElementById('routes').innerHTML=ROUTES.map(([m,p,w])=>`<tr><td class
 const TABLES=[['users','Phone number, last active time','Deleted'],['sessions','Hashed session tokens','Deleted'],['otps','Hashed sign-in codes, by phone','Deleted explicitly, first'],['profiles','Everything on the profile','Deleted'],['picks','Each day\'s picks, in order','Deleted, both as viewer and as pick'],['passes','Who passed on whom','Deleted'],['likes','Target, comment, time','Deleted, sent and received'],['matches','Pairs of people','Deleted'],['messages','Chat messages','Deleted with the match'],['plans','Plans and their private venues','Plans they host are deleted for everyone'],['plan_members','Who joined which plan','Deleted'],['blocks','Who blocked whom','Deleted'],['reports','Reason and time','Kept, with the deleted person\'s id removed']];
 document.getElementById('tables').innerHTML=TABLES.map(([t,h,d])=>`<tr><td><code>${t}</code></td><td>${h}</td><td>${d}</td></tr>`).join('');
 
-const CORE=[
- ['The Gate','Stands between you and the apps you chose as Hollow: a breathing pause, then resist, a micro-quest, buy minutes with Ki, or an emergency override','Pause grows 4 s per open, up to 30 s; override waits 45 s for 5 minutes'],
- ['The Dojo','Focus sessions that earn XP and Ki and hit the weekly boss','2 XP a minute, +25% if finished; 1 Ki per 5 minutes; 50-minute raid +60 XP'],
- ['Training','Real-world actions logged against the six stats','Stat levels need 60, then +30 XP each'],
- ['Skill Paths','21-day upskilling tracks with one check-in a day','40 XP and 8 Ki a check-in; 300 XP and 60 Ki to finish'],
- ['Quests and Trials','3 daily quests, a chest for all three, a weekly boss','50 XP and 10 Ki a quest; chest 60 XP and 15 Ki; boss 300 focus-minute HP'],
- ['Today and Yori','The companion, who evolves with focus time','Spark, Ember (120 min), Lantern (600), Aurora (1,800), Kairos (4,800)'],
- ['Clean days','Hollow minutes at or under budget, measured at midnight','100 XP and 20 Ki; a shield every 7 clean days, up to 3'],
- ['Economy','XP sets level and rank; Ki is spent only on Gate minutes','Level step 100 + 60 per level; S rank at level 30 (27,260 XP, about 8 weeks); 10 minutes costs 16 Ki, then 24, then 32']];
-document.getElementById('core').innerHTML=CORE.map(([a,b,c])=>`<tr><td><b>${a}</b></td><td>${b}</td><td>${c}</td></tr>`).join('');
-
-const ROAD=[['Profiles','Hobbies, answers, intent, 18+','Photos and selfie verification','Age-range preference, distance'],['Plans','Host, browse, join, leave, cancel, remove','Host-confirmed check-in and XP','Recurring plans; club and venue pages'],['People','6 picks, part-likes, likes you, 8 likes a day','Extra picks for Ki','"Met at" plan recaps'],['Chats','Polling threads, unmatch','A daily digest notification','Group chats for plans'],['Safety','Block, report, deletion, private venues','Moderation queue; auto-hide on reports','Share a plan with a trusted contact'],['Self-limits','Daily caps','A 20-minute social ring','A weekly-picks mode'],['Sign-in','Dev codes, review login, Twilio','A DLT-registered SMS provider for India','']];
+const ROAD=[['Profiles','Hobbies, answers, intent, 18+','Photos and selfie verification','Age-range preference, distance'],['Plans','Host, browse, join, leave, cancel, remove','Host-confirmed attendance','Recurring plans; club and venue pages'],['People','6 picks, part-likes, likes you, 8 likes a day','Age-range filter','"Met at" plan recaps'],['Chats','Polling threads, unmatch','A daily digest notification','Group chats for plans'],['Safety','Block, report, deletion, private venues','Moderation queue; auto-hide on reports','Share a plan with a trusted contact'],['Self-limits','Daily caps; the social-media nudge','Count time in Choicky itself toward the nudge','A weekly-picks mode'],['Sign-in','Dev codes, review login, Twilio','A DLT-registered SMS provider for India','']];
 document.getElementById('road').innerHTML=ROAD.map(r=>`<tr>${r.map((c,i)=>`<td>${i?c:'<b>'+c+'</b>'}</td>`).join('')}</tr>`).join('');
 
 /* ranker: the server's Matching.compatible and Matching.score, on sample people */

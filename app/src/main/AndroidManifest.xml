@@ -2,29 +2,41 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Read which app is in front and measure screen time. Granted by the user in system settings. -->
+    <!-- Profiles, plans, likes and chats. Screen-time data never uses the network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Optional screen-time nudge: read today's app usage on the phone. Granted by the user in system settings. -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
-    <!-- Show the Gate over a Hollow app. Granted by the user in system settings. -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Puts the nudge's 15-minute check back after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Choicky Social only: profiles, plans, likes and chats. Screen-time data never uses the network. -->
-    <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Package visibility without QUERY_ALL_PACKAGES: only apps with a launcher icon, plus home screens. -->
+    <!--
+        Package visibility without QUERY_ALL_PACKAGES: only the social apps the
+        nudge counts. Keep in step with SocialApps in core (NudgeTest checks it).
+    -->
     <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.HOME" />
-        </intent>
+        <package android:name="com.instagram.android" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.facebook.lite" />
+        <package android:name="com.snapchat.android" />
+        <package android:name="com.twitter.android" />
+        <package android:name="com.instagram.barcelona" />
+        <package android:name="com.zhiliaoapp.musically" />
+        <package android:name="com.ss.android.ugc.trill" />
+        <package android:name="com.reddit.frontpage" />
+        <package android:name="com.pinterest" />
+        <package android:name="com.linkedin.android" />
+        <package android:name="in.mohalla.sharechat" />
+        <package android:name="in.mohalla.video" />
+        <package android:name="com.eterno.shortvideos" />
+        <package android:name="tv.twitch.android.app" />
+        <package android:name="com.discord" />
+        <package android:name="com.tumblr" />
+        <package android:name="com.bereal.ft" />
+        <package android:name="com.ninegag.android.app" />
     </queries>
 
     <application
@@ -50,44 +62,14 @@
             </intent-filter>
         </activity>
 
-        <!-- Own task + no history: finishing the Gate drops the user back where they were. -->
-        <activity
-            android:name=".gate.GateActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleTask"
-            android:noHistory="true"
-            android:taskAffinity="${applicationId}.gate"
-            android:windowSoftInputMode="adjustResize" />
-
-        <service
-            android:name=".service.GuardianService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Self-control: detects when the user opens an app they chose to limit, so their own limits and focus sessions can be enforced, and shows the focus timer." />
-        </service>
-
+        <!-- The screen-time nudge: its alarm, and rescheduling after a reboot or an update. -->
         <receiver
-            android:name=".service.BootReceiver"
+            android:name=".service.NudgeReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
-        </receiver>
-
-        <!-- Home-screen widget: today's rings at a glance. -->
-        <receiver
-            android:name=".widget.RingsWidget"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_rings_info" />
         </receiver>
     </application>
 </manifest>

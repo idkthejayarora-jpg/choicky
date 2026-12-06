@@ -111,9 +111,10 @@ jobs:
         if: failure()
         run: docker logs landing; docker logs api
 
-  # Installs both APKs on an Android 14 emulator, walks through onboarding,
-  # and checks that the Gate really appears over a Hollow app. Screenshots
-  # are uploaded as the `smoke-screens` artifact.
+  # Installs both APKs on an Android 14 emulator, walks the welcome and
+  # sign-in screens against an unreachable server, and (debug) checks that
+  # the screen-time nudge posts its notification. Screenshots are uploaded
+  # as the `smoke-screens` artifact.
   smoke:
     name: Emulator smoke test
     needs: build

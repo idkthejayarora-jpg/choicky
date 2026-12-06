@@ -49,7 +49,7 @@ import com.choicky.core.social.PublicProfile
  * a time: pass, or like one hobby or one answer. Six a day, then it's done.
  */
 @Composable
-fun PeopleScreen(social: SocialState, actions: SocialActions, onOpenPlans: () -> Unit, onOpenYou: () -> Unit) {
+fun PeopleScreen(social: SocialState, actions: SocialActions, onOpenPlans: () -> Unit) {
     LaunchedEffect(Unit) { actions.refreshPeople() }
     var liking by remember { mutableStateOf<Pair<PublicProfile, String>?>(null) }
     var safety by remember { mutableStateOf<PublicProfile?>(null) }
@@ -58,7 +58,6 @@ fun PeopleScreen(social: SocialState, actions: SocialActions, onOpenPlans: () ->
         ScreenColumn {
             ScreenHeader("People", overline = "Today's picks") {
                 LikesLeft(social.likesLeft)
-                CircleGlyphButton(Glyph.Person, onClick = onOpenYou)
             }
 
             if (social.incoming.isNotEmpty()) {

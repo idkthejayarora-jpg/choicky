@@ -21,6 +21,8 @@ sealed interface SocialPhase {
     /** No server address is configured in this build. */
     data object Unavailable : SocialPhase
     data object Loading : SocialPhase
+    /** Signed in, but the server couldn't be reached at start-up. */
+    data class Offline(val message: String) : SocialPhase
     data object SignedOut : SocialPhase
     data class CodeSent(val phone: String, val devCode: String?) : SocialPhase
     data object NeedsProfile : SocialPhase
@@ -48,7 +50,7 @@ data class SocialState(
 ) {
     val ready: Boolean get() = phase == SocialPhase.Ready
 
-    /** The next plan you host or joined, for the Today screen. */
+    /** The next plan you host or joined. */
     val nextPlan: PlanSummary? get() = myPlans.filter { !it.cancelled }.minByOrNull { it.startsAt }
 }
 
@@ -58,6 +60,8 @@ data class Notice(val text: String, val error: Boolean = false, val id: Long = S
 interface SocialActions {
     /** Points the app at another server, or back at the built-in one with null. Signs out. */
     fun setServer(url: String?)
+    /** Tries the server again after [SocialPhase.Offline]. */
+    fun reconnect()
     fun startSignIn(phone: String)
     fun verifyCode(code: String)
     fun cancelSignIn()
@@ -88,6 +92,7 @@ interface SocialActions {
 /** Does nothing; for previews and for builds without a server. */
 object NoSocial : SocialActions {
     override fun setServer(url: String?) = Unit
+    override fun reconnect() = Unit
     override fun startSignIn(phone: String) = Unit
     override fun verifyCode(code: String) = Unit
     override fun cancelSignIn() = Unit

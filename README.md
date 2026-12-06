@@ -1,45 +1,37 @@
 # Choicky
 
-*Every urge is a choice.*
+*Plans and people around the things you like doing.*
 
-Choicky is an Android app that turns cutting screen time into an RPG, with
-an anime companion and a clean, dark, Apple-style glass interface. You don't level up by tapping around inside Choicky. You level up by
-**not** opening the apps that drain you, by doing focused work, and by
-building real-life skills. Everything runs on the device; nothing is
-collected.
+Choicky is an Android app for meeting people through hobbies: a mix of a
+hobby-first dating and friends app and a local plans app. It has a clean,
+dark, Apple-style glass interface. Success means plans attended, not
+minutes in the app, so there is no feed.
 
-- **The Gate 門.** Open a "Hollow" app (one you picked) and a breathing screen
-  covers it. Turn back for XP, do a 30-second micro-quest, spend Ki to buy a
-  few minutes (each unlock costs more), or wait out a 45-second emergency
-  override. The breathing delay grows with every repeat visit that day.
-- **Focus 道.** Focus rounds against named foes, 50+ minute Raids, and a
-  weekly boss with 300 focus-minutes of HP that resets every Monday.
-- **Training and Skill Paths 技.** Twelve real-world actions feed six stats:
-  集 Focus, 知 Intellect, 体 Vitality, 心 Spirit, 創 Craft and 絆 Bond. Seven
-  21-check-in programmes cover reading, movement, meditation, language,
-  craft, mornings and relationships.
-- **Quests 任.** Three a day (build, live, hold back), plus a fixed-reward
-  Trial Chest.
-- **Yori.** An original spirit-fox companion, drawn entirely in code. It
-  evolves only through focus minutes and reacts to how your day is going.
-- **Today and Insights 録.** Activity rings (Focus, Train, Quests), a Screen
-  Time-style card for your Hollow apps, your real 7-day baseline from
-  Android's usage data, week-over-week change, and an original story that
-  unlocks as you rank up from E to S. A home-screen widget shows the rings
-  without opening anything.
+- **Plans.** The home tab. Small plans in your city this week (a Thursday
+  climb, a Sunday chess table), filtered by kind of hobby. Join one, or host
+  your own for 2 to 20 people. The venue is only shown to people who join.
+- **People.** Six picks a day, chosen by shared hobbies. A profile is
+  hobbies plus up to three prompt answers, no photos. You like one hobby or
+  one answer, with an optional line of comment, and you have eight likes a
+  day.
+- **Chats.** When a like goes both ways, you can talk. There are no read
+  receipts and no typing dots, so there's nothing to keep checking.
+- **You.** Your profile as others see it, your account, and the screen-time
+  nudge.
+- **Screen-time nudge.** Optional. Choose a daily limit (30 minutes to 3
+  hours) and Choicky sends one notification when the social apps on your
+  phone (Instagram, YouTube, Reddit and 17 others) pass it, then a reminder
+  every 30 minutes, at most 3 a day. The notification names your next plan
+  if you have one. Nothing is blocked, and usage data never leaves the
+  phone.
 
-The full design, including the psychology, the counter-arguments, the
-roadmap, the Play-policy risks and the publishing checklist, is in
-**[PLAN.md](PLAN.md)**.
+The social design, with the counter-arguments, safety and policy, is in
+**[SOCIAL.md](SOCIAL.md)**, and the engine behind it is written up in
+**[docs/social-engine.html](docs/social-engine.html)**. The app needs the
+server below; without one, the welcome screen asks for a server address.
 
-**Choicky Social** is a hobby-first social layer, in the tabs **Plans**,
-**People** and **Chats**: hobby profiles, small plans to do things together
-in your city this week, six daily picks, and likes that point at one hobby
-or one answer. It is designed so that success means plans attended, not
-minutes in the app. There is no feed. The design, the counter-arguments,
-safety and policy are in **[SOCIAL.md](SOCIAL.md)**. It needs the server
-below; without one, the social tabs explain how to connect and the rest of
-the app works as before. Screen-time data never leaves the phone.
+The app started as a gamified screen-time reducer. [PLAN.md](PLAN.md)
+records that design and why it was replaced.
 
 ## Get the APK
 
@@ -60,16 +52,11 @@ installable, once you add a signing key. See *Signing* below. The
 **`smoke-screens`** artifact has screenshots from an emulator run of the
 real app.
 
-On first launch, grant:
+The app asks for nothing at first launch. Only if you turn on the
+screen-time nudge (*You → Screen time*) does it ask for:
 
-- **Usage access**: required. It is how Choicky sees which app is open and
-  measures screen time.
-- **Display over other apps**: lets the Gate appear over a Hollow app.
-- **Notifications**: the focus timer and victory alerts.
-
-On Xiaomi, Huawei, Oppo and some Samsung phones, also exempt Choicky from
-battery optimisation (Settings → *Battery*), or the system may stop the
-Guardian.
+- **Usage access**: to read how long each social app was open today.
+- **Notifications**: to send the nudge.
 
 ## Railway: the download page and the social API
 
@@ -98,7 +85,8 @@ To deploy it:
 5. Point the app at it. Either add a repository variable
    `CHOICKY_API_URL` = `https://<your-domain>` (*Settings → Secrets and
    variables → Actions → Variables*) so every APK built from then on has it,
-   or type the address into the app under *You → Settings → Social*.
+   or type the address into the app: on the welcome screen when the build
+   has none, or under *You → Settings → Server*.
 6. To try sign-in before SMS is set up, set `OTP_DEV_MODE=true`: the app
    then shows the code on screen. Turn it off before anyone else joins.
 
@@ -121,7 +109,7 @@ by pushes to `main`, never by branch builds.
 You need JDK 17 and the Android SDK (API 36). Android Studio provides both.
 
 ```bash
-./gradlew :core:test           # game-engine unit tests (pure JVM, fast)
+./gradlew :core:test           # shared-code unit tests (pure JVM, fast)
 ./gradlew :app:assembleDebug   # → app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -150,46 +138,47 @@ publish updates without it. Never commit it (it is in `.gitignore`).
 ## Architecture
 
 ```
-core/   Pure Kotlin, no Android. The whole game: XP curve, ranks, Ki economy,
-        Gate rules, focus sessions, quests, skill paths, streaks, story, and
-        the usage-event maths. Unit-tested on the JVM.
+core/   Pure Kotlin, no Android, shared by the app and the server: the social
+        API types and limits, the hobby catalogue, the screen-time nudge rules
+        and the usage-event maths. Unit-tested on the JVM.
 app/    Android + Jetpack Compose.
   ui/         Android-free Compose UI (also renders on desktop for previews):
-              theme, glass components, icons, rings and charts, Yori, screens,
-              and the social tabs (Plans, People, Chats, You).
+              theme, glass components, icons, the welcome and sign-in flow,
+              the tabs (Plans, People, Chats, You) and the nudge settings.
   net/        Social client: state, actions, and a java.net HTTP client. No
               Android imports, so the server's tests drive it end to end.
-  data/       GameStore: one StateFlow, mutex-guarded, atomic JSON on disk.
-  platform/   Permissions, launchable-app catalogue, UsageStats reader, and
-              HazeGlass (real backdrop blur on Android 12+).
-  service/    Guardian foreground service (polls usage events, raises the Gate,
-              finishes focus rounds) + boot receiver.
-  gate/       GateActivity, the full-screen interception.
-  widget/     Home-screen rings widget (RemoteViews, redrawn on change).
+  platform/   Permissions, the installed social apps, the usage-events reader,
+              nudge settings, session storage, and HazeGlass (real backdrop
+              blur on Android 12+).
+  service/    The nudge: an inexact 15-minute alarm and its receiver.
 server/       Social API (Ktor + Postgres): profiles, plans, daily picks, likes,
               matches, chat, blocking, reports. It compiles core's sources, so
               the app and the server share one set of types and limits.
-scripts/ci/   Emulator smoke test (installs, onboards, checks the Gate).
+scripts/ci/   Emulator smoke test (welcome, sign-in against an unreachable
+              server, and the nudge notification).
 web/site/     Download page, served by the server on Railway.
 ```
 
 Design choices worth knowing:
 
-- **No AccessibilityService.** Google Play restricts those to accessibility
-  tools. Foreground-app detection uses `UsageStatsManager` events instead,
-  which costs about 1 second of latency.
-- **No `QUERY_ALL_PACKAGES`.** App lists come from launcher `<queries>`.
+- **A nudge, not a block.** The app used to cover "Hollow" apps with a
+  full-screen Gate. That needed overlay permission and a foreground service
+  polling every second. The nudge needs neither: an inexact alarm checks
+  about every 15 minutes, which also means a nudge can arrive up to about
+  15 minutes after you pass the limit.
+- **No `QUERY_ALL_PACKAGES`.** The app can only see the 20 social apps the
+  nudge counts, listed in the manifest's `<queries>`. A test keeps that list
+  in step with the catalogue in `core`.
 - **Glass without the battery bill.** Panels blur a still backdrop at half
   resolution; older phones get a solid tint instead.
-- **The network is for Choicky Social only.** The game, screen time, Hollow
-  apps and Gate history live in one JSON file in app storage and are never
-  sent anywhere. The server only receives what you put on your social
-  profile, your plans, likes and messages. The session token is excluded
-  from cloud backup, and release builds allow HTTPS only.
-- **Day totals are re-measured from raw events** at midnight rollover, rather
-  than taken from Android's daily usage buckets, which mis-split sessions.
+- **Screen time stays on the phone.** Usage is read on the device and never
+  sent anywhere. The server only receives what you put on your profile,
+  your plans, likes and messages. The session token is excluded from cloud
+  backup, and release builds allow HTTPS only.
+- **Usage is measured from raw events**, rather than from Android's daily
+  usage buckets, which mis-split sessions across midnight.
 
 ## Licences
 
 No licence file is included yet. Choose one before making the source public. The typeface is Inter by Rasmus Andersson (SIL Open
-Font License), subset for size; see `licenses/`. All characters, places and story are original to this project.
+Font License), subset for size; see `licenses/`.

@@ -3,18 +3,21 @@
 
     smoke.py <apk> <package> <out-dir>
 
-Acts like a first-time user: installs the APK, grants the permissions a
-person would grant in Settings, walks through onboarding by tapping on-screen
-text, and marks the system Settings app as a Hollow app. It then checks that:
+Acts like a first-time user, without needing a real server:
 
-  1. the Guardian foreground service is running,
-  2. opening Settings brings up the Gate on top of it, and again on a
-     second visit,
-  3. turning back at the Gate returns to the home screen,
-  4. after a force-stop, the saved state loads (no onboarding again),
-  5. nothing crashed along the way.
+  1. the welcome screen appears;
+  2. with no server built in, the app accepts a server address (one where
+     nothing listens) and moves on to "Get started";
+  3. the phone step appears, and sending a code reports the unreachable
+     server instead of hanging or crashing;
+  4. after a force-stop, the saved server address loads;
+  5. debug build only: with the nudge on and a 1-minute limit, a minute of
+     YouTube makes the background check post the screen-time notification;
+  6. nothing crashed along the way.
 
-Screenshots and logcat go to <out-dir>. Exits non-zero on any failure.
+If the build has a server address baked in, step 3 stops before sending a
+code, so the test never texts anyone. Screenshots and logcat go to
+<out-dir>. Exits non-zero on any failure.
 """
 from __future__ import annotations
 
@@ -195,18 +198,6 @@ def ime_shown() -> bool:
     return "mInputShown=true" in sh("dumpsys input_method", check=False)
 
 
-def dismiss_overlays(limit: int = 25) -> None:
-    """Taps through story scenes / celebrations that sit on top after onboarding."""
-    for _ in range(limit):
-        root = dump()
-        if handle_anr_dialog(root):
-            continue
-        hits = find(r"Tap to continue", root)  # story scenes and big celebrations
-        if not hits:
-            return
-        tap(hits[-1], settle=1.0)
-
-
 def crashed() -> str:
     crash = adb("logcat", "-d", "-b", "crash", check=False)
     return crash if PKG in crash else ""
@@ -236,106 +227,150 @@ def anr_report() -> None:
             print(f"---- {thread} stack ----", trace[start:end if end > 0 else start + 4000][:6000], sep="\n", flush=True)
 
 
+def wait_text(pattern: str, timeout: float = 25) -> ET.Element:
+    """Waits for text on screen and returns its node."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        root = dump()
+        if handle_anr_dialog(root):
+            deadline += 5
+            continue
+        hits = find(pattern, root)
+        if hits:
+            return hits[-1]
+        time.sleep(0.5)
+    safe = re.sub(r"\W+", "_", pattern)
+    shot(f"missing_{safe}")
+    print_texts()
+    raise RuntimeError(f"on-screen text not found: {pattern}")
+
+
+def type_into_field(text: str) -> None:
+    """Types into the first text field on screen, then hides the keyboard."""
+    deadline = time.time() + 25
+    while time.time() < deadline:
+        root = dump()
+        if handle_anr_dialog(root):
+            continue
+        fields = [n for n in root.iter("node") if n.get("class", "").endswith("EditText")]
+        if fields:
+            tap(fields[0])
+            sh(f"input text '{text}'")
+            time.sleep(1.5)
+            if ime_shown():
+                sh("input keyevent 4")  # hide the keyboard only
+                time.sleep(1)
+            return
+        time.sleep(1)
+    shot("missing_field")
+    print_texts()
+    raise RuntimeError("text field not found")
+
+
+def launch() -> None:
+    sh(f"am start -W -n {MAIN}")
+    time.sleep(3)
+
+
+def nudge_check() -> None:
+    """
+    Debug build only (run-as needs a debuggable app). Turns the nudge on with a
+    1-minute limit, uses YouTube for a little over a minute, runs the background
+    check and looks for the notification.
+    """
+    yt = "com.google.android.youtube"
+    if f"package:{yt}" not in sh("pm list packages", check=False).split():
+        log("nudge check skipped: YouTube isn't installed on this image")
+        return
+    log("nudge: turning it on with a 1-minute limit")
+    sh(f"am force-stop {PKG}")
+    prefs = (
+        "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n"
+        '    <boolean name="enabled" value="true" />\n    <int name="limit" value="1" />\n</map>\n'
+    )
+    subprocess.run(
+        ["adb", "shell", f"run-as {PKG} sh -c 'mkdir -p shared_prefs && cat > shared_prefs/nudge.xml'"],
+        input=prefs, text=True, check=True, timeout=60,
+    )
+    log("nudge: a minute of YouTube")
+    sh(f"monkey -p {yt} -c android.intent.category.LAUNCHER 1", check=False)
+    time.sleep(10)
+    if yt not in top_activity():
+        log(f"nudge check skipped: YouTube didn't come to the front (top: {top_activity()})")
+        sh("input keyevent 3")
+        return
+    time.sleep(72)
+    shot("06_youtube")
+    sh("input keyevent 3")  # home
+    time.sleep(2)
+    # The receiver isn't exported, so only root may send it the alarm's broadcast.
+    if "cannot run as root" in adb("root", check=False):
+        log("nudge check skipped: adb cannot become root on this image")
+        return
+    time.sleep(3)
+    adb("wait-for-device", check=False)
+    out = sh(f"am broadcast -f 0x20 -a com.choicky.app.action.NUDGE_CHECK -n {PKG}/com.choicky.app.service.NudgeReceiver", check=False)
+    log(f"check broadcast: {out.strip().splitlines()[-1] if out.strip() else 'no output'}")
+
+    def posted() -> bool:
+        return "on social media today" in sh("dumpsys notification --noredact", check=False)
+
+    try:
+        wait_for(posted, "the screen-time notification", timeout=25)
+    except RuntimeError:
+        dump_lines = [l for l in sh("dumpsys notification --noredact", check=False).splitlines() if PKG in l]
+        print("---- our notification records ----", *dump_lines[:20], sep="\n", flush=True)
+        raise
+    sh("cmd statusbar expand-notifications", check=False)
+    time.sleep(2)
+    shot("07_nudge")
+    sh("cmd statusbar collapse", check=False)
+    log("nudge notification posted")
+
+
 def run() -> None:
     log(f"installing {APK}")
     adb("uninstall", PKG, check=False)
     adb("install", "-r", "-g", APK)
     sh(f"appops set {PKG} GET_USAGE_STATS allow")
-    sh(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow")
     sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS", check=False)
     adb("logcat", "-c", check=False)
     adb("logcat", "-b", "crash", "-c", check=False)
 
     log("launching")
-    sh(f"am start -W -n {MAIN}")
-    time.sleep(3)
-    shot("01_onboarding")
+    launch()
+    first = wait_text(r"Get started|Connect to a server")
+    shot("01_welcome")
+    baked = (first.get("text") or first.get("content-desc") or "").lower().startswith("get started")
 
-    # Onboarding: intro -> name/stats -> permissions -> Hollow apps -> budget -> begin
-    tap_text(r"Get Started")
-    shot("02_name")
-    tap_text(r"Continue")
-    shot("03_permissions")
-    tap_text(r"Continue")  # label is "Continue" only when both key permissions are granted
+    if not baked:
+        log("no server built in: pointing the app at an address where nothing listens")
+        type_into_field("https://10.0.2.2:9")
+        tap_text(r"Connect")
+        wait_text(r"Get started")
+        shot("02_server_set")
 
-    log("choosing Settings as the Hollow app")
-    fields = []
-    deadline = time.time() + 25
-    while not fields and time.time() < deadline:
-        root = dump()
-        if handle_anr_dialog(root):
-            continue
-        fields = [n for n in root.iter("node") if n.get("class", "").endswith("EditText")]
-        if not fields:
-            time.sleep(1)
-    if not fields:
-        shot("missing_search")
-        print_texts()
-        raise RuntimeError("app picker search field not found")
-    tap(fields[0])
-    sh("input text Sett")
-    time.sleep(1.5)
-    if ime_shown():
-        sh("input keyevent 4")  # hide the keyboard only
-        time.sleep(1)
-    tap_text(r"Settings")
-    shot("04_app_picker")
-    # Suggested time-sink apps that are installed (YouTube on this image) start ticked, so the count varies.
-    tap_text(r"Guard \d+ apps?")
-    shot("05_budget")
-    tap_text(r"Continue")
-    tap_text(r"Begin")
-    time.sleep(2)
-    shot("06_after_onboarding")
-    dismiss_overlays()
-    shot("07_home")
-
-    log("checking the Guardian service")
-    wait_for(lambda: "GuardianService" in sh(f"dumpsys activity services {PKG}", check=False), "GuardianService")
-
-    for visit in (1, 2):
-        log(f"opening Settings (visit {visit})")
-        sh("am start -a android.settings.SETTINGS")
-        wait_for(lambda: "GateActivity" in top_activity(), f"the Gate on visit {visit}", timeout=15)
-        time.sleep(2)
-        shot(f"08_gate_visit{visit}")
-        log("turning back at the Gate")
-        sh("input keyevent 4")
-        wait_for(lambda: "GateActivity" not in top_activity() and "settings" not in top_activity().lower(),
-                 "leaving the Gate")
-        time.sleep(3)  # the Guardian re-gates the same app only after a short debounce
-
-    log("restarting to check the saved state loads")
-    sh(f"am force-stop {PKG}")
-    sh(f"am start -W -n {MAIN}")
-    time.sleep(4)
-    dismiss_overlays()
-    if find(r"Get Started"):
-        shot("fail_relaunch")
-        raise RuntimeError("onboarding shown again after restart: state did not persist")
-    shot("09_relaunch_home")
-
-    for i, tab in enumerate(["Focus", "Plans", "People", "Chats"], start=10):
-        try:
-            tap_text(tab, timeout=6)
-            time.sleep(1)
-            shot(f"{i}_{tab.lower()}")
-        except RuntimeError as e:  # screenshots of tabs are nice-to-have
-            log(f"tab screenshot skipped: {e}")
-
-    log("checking the home-screen widget is registered and renders")
-    wait_for(lambda: "widget.RingsWidget" in sh("dumpsys appwidget", check=False), "RingsWidget provider")
-    # Run the widget's draw path once. The receiver isn't exported, so only root may
-    # poke it; an unbound id is skipped by the system after our code has built the views.
-    if "cannot run as root" in adb("root", check=False):
-        log("widget draw skipped: adb cannot become root on this image")
+    tap_text(r"Get started")
+    wait_text(r"Your number")
+    shot("03_phone")
+    if baked:
+        log("server built in: stopping before sending a code, so nobody gets a text")
     else:
-        time.sleep(3)
-        adb("wait-for-device", check=False)
-        out = sh(f"am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -n {PKG}/com.choicky.app.widget.RingsWidget "
-                 "--eia appWidgetIds 4242", check=False)
-        log(f"widget update broadcast: {out.strip().splitlines()[-1] if out.strip() else 'no output'}")
-        time.sleep(2)
+        type_into_field("9876543210")
+        tap_text(r"Send code")
+        wait_text(r"Can.t reach Choicky.*", timeout=40)
+        shot("04_unreachable")
+    sh("input keyevent 4")  # back to the welcome
+    wait_text(r"Get started")
+
+    log("restarting to check the saved server address loads")
+    sh(f"am force-stop {PKG}")
+    launch()
+    wait_text(r"Get started")  # without the saved address this would ask for a server again
+    shot("05_relaunch")
+
+    if PKG.endswith(".debug"):
+        nudge_check()
 
     trace = crashed()
     if trace:

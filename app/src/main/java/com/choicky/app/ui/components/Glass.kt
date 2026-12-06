@@ -376,20 +376,6 @@ fun Tag(text: String, color: Color, modifier: Modifier = Modifier, filled: Boole
     }
 }
 
-/** Ki, the in-game currency, as a small glass capsule. */
-@Composable
-fun KiChip(ki: Int, modifier: Modifier = Modifier) {
-    Glass(modifier, shape = Shapes.Capsule, material = Material.Thin) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            GlyphIcon(Glyph.Diamond, Palette.Cyan, size = 14.dp)
-            Spacer(Modifier.width(6.dp))
-            Text("$ki", style = numberStyle(15.sp, FontWeight.SemiBold), color = Palette.Label)
-            Spacer(Modifier.width(3.dp))
-            Text("Ki", style = MaterialTheme.typography.labelMedium, color = Palette.Label2)
-        }
-    }
-}
-
 /** Round glass icon button (settings, close, back). */
 @Composable
 fun CircleGlyphButton(glyph: Glyph, modifier: Modifier = Modifier, size: Dp = 38.dp, tint: Color = Palette.Label, onClick: () -> Unit) {
@@ -711,35 +697,10 @@ fun CheckCircle(checked: Boolean, color: Color = Palette.Accent, modifier: Modif
     }
 }
 
-// ------------------------------------------------------------------ numbers
-
-@Composable
-fun Metric(value: String, label: String, modifier: Modifier = Modifier, color: Color = Palette.Label, align: Alignment.Horizontal = Alignment.Start, size: Int = 24) {
-    Column(modifier, horizontalAlignment = align) {
-        Text(value, style = numberStyle(size.sp), color = color, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = Palette.Label2, maxLines = 1)
-    }
-}
+// ------------------------------------------------------------------ spacing
 
 @Composable
 fun Gap(h: Dp) = Spacer(Modifier.height(h))
 
 @Composable
 fun RowGap(w: Dp) = Spacer(Modifier.width(w))
-
-fun formatMinutes(minutes: Int): String = when {
-    minutes < 60 -> "${minutes}m"
-    minutes % 60 == 0 -> "${minutes / 60}h"
-    else -> "${minutes / 60}h ${minutes % 60}m"
-}
-
-fun formatClock(totalSeconds: Long): String {
-    val s = totalSeconds.coerceAtLeast(0)
-    val m = s / 60
-    val sec = s % 60
-    return if (m >= 60) {
-        "${m / 60}:${(m % 60).toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}"
-    } else {
-        "${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}"
-    }
-}

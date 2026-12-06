@@ -1,4 +1,12 @@
-# Choicky: product and game-design plan
+# Choicky: product and game-design plan (superseded)
+
+> **This design is no longer in the app.** Version 0.3.0 removed the game:
+> the Gate, focus rounds, quests, Skill Paths, ranks, Ki and the companion.
+> Choicky is now a hobby social app, described in [SOCIAL.md](SOCIAL.md).
+> The only screen-time feature left is an optional notification when social
+> apps pass a daily limit (SOCIAL.md §3). The code this file refers to, such
+> as `Balance.kt`, has been deleted. The file is kept as the record of the
+> original design.
 
 This is the design brief for Choicky: what each "sector" of the app does, why
 it is built that way, where the design can fail, and how to tell whether it

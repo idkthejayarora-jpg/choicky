@@ -11,8 +11,8 @@ adb shell wm density 280
 adb shell wm size; adb shell wm density
 python3 scripts/ci/smoke.py out/debug-smoke.apk com.choicky.app.debug smoke/debug
 debug=$?
-# Each run starts from a clean device: the debug app's Guardian service would
-# otherwise keep polling in the background and compete for the emulator's CPU.
+# Each run starts from a clean device, so the debug app's nudge alarm can't
+# wake up during the release run.
 adb uninstall com.choicky.app.debug >/dev/null 2>&1 || true
 adb shell top -b -n 1 | head -12
 python3 scripts/ci/smoke.py out/release-smoke.apk com.choicky.app smoke/release

@@ -1,7 +1,7 @@
-# Choicky Social: hobbies that get you off the phone
+# Choicky: hobbies that get you off the phone
 
-This is the plan for turning Choicky into a social app where people meet
-through hobbies. The brief was "a mix of Hinge and District". I read that as
+This is the plan for Choicky, a social app where people meet through
+hobbies. The brief was "a mix of Hinge and District". I read that as
 two mechanics:
 
 - **From Hinge:** profiles built from answers rather than a feed, liking a
@@ -13,16 +13,17 @@ two mechanics:
 Choicky's version: **hobby profiles plus hobby plans.** You meet people by
 doing the thing together, and the profile is how you find them.
 
-PLAN.md still governs the screen-time game. This document covers the social
-layer and how it fits inside that game without breaking it.
+Choicky started as a gamified screen-time reducer ([PLAN.md](PLAN.md)). That
+game has been removed. What is left of it is one optional notification when
+social media runs long (§3).
 
 ---
 
 ## 0. Pressure-testing the pivot
 
-**The core contradiction.** Choicky's Gate stands between you and Instagram.
-If Choicky then builds Instagram, the product argues with itself, and every
-user notices. So the social layer gets the same rule the game has:
+**The core contradiction.** Choicky can nudge you off Instagram. If Choicky
+then builds Instagram, the product argues with itself, and every user
+notices. So the app gets one rule:
 
 > **Success is measured in plans attended, not minutes in the app.**
 
@@ -34,19 +35,17 @@ counts. Every list is finite: today's picks, this week's plans, your chats.
 
 | Objection | Holds? | Response in the design |
 |---|---|---|
-| *A social app inside a screen-time app is self-defeating* | **For social media, yes. For a meet-up app, no.** Feeds and follower counts are the variable-reward machinery the Gate exists to resist. | No feed, no follower counts, no infinite scroll. People shows **6 picks a day**; Plans shows **this week, in your city**. The only open-ended screen is a chat with someone you matched. Hinge's own positioning is that success means leaving the app, and Choicky can actually measure it. |
+| *A social app that warns you about social media is self-defeating* | **For social media, yes. For a meet-up app, no.** Feeds and follower counts are the variable-reward machinery the nudge warns about. | No feed, no follower counts, no infinite scroll. People shows **6 picks a day**; Plans shows **this week, in your city**. The only open-ended screen is a chat with someone you matched. Hinge's own positioning is that success means leaving the app, and Choicky can actually measure it. |
 | *Hinge-style 1:1 matching dies without density* | **Yes, and it is the biggest risk.** Matching splits a city by intent, gender, preference and age. With 300 users in a city the pool for any one person is near zero, and an empty People tab kills retention. | **Plans first.** A plan works with one host and three joiners, so a city with 40 active people can run a dozen plans a week. People you met at a plan rank first in your picks ("Met at Saturday bouldering"). 1:1 discovery is the second layer, not the front door. |
-| *A male-skewed audience breaks any dating mechanic* | **Yes.** In dating apps that skew male, women's inboxes flood, they leave, and the pool collapses. The earlier "male-targeted" brief works for a solo screen-time game; it works against a two-sided social app. | Keep the restrained visual design (it is already gender-neutral: no pink, no pastel, no hyper-masculine tropes). **Don't market Choicky as male-targeted.** Plans in groups are lower-stakes than 1:1 dates. Likes are capped at 8 a day, so nobody can spray likes, and nobody gets a flooded inbox. |
+| *A male-skewed audience breaks any dating mechanic* | **Yes.** In dating apps that skew male, women's inboxes flood, they leave, and the pool collapses. The earlier "male-targeted" brief suited the solo screen-time game the app started as; it works against a two-sided social app. | Keep the restrained visual design (it is already gender-neutral: no pink, no pastel, no hyper-masculine tropes). **Don't market Choicky as male-targeted.** Plans in groups are lower-stakes than 1:1 dates. Likes are capped at 8 a day, so nobody can spray likes, and nobody gets a flooded inbox. |
 | *Meeting strangers is a safety problem* | **Yes. It is not optional.** | 18+ only, enforced on the server from date of birth. Phone-verified accounts. A plan shows its *area* publicly and its exact *venue* only to people who joined. Blocking hides both people from each other everywhere. A report also blocks. In-app account deletion removes everything. Photo verification and a moderation queue come before any public launch (§5). |
 | *Dating and friendship are different products* | **Partly.** They need different safety and different matching, but people's real intent is often "both" or "not sure". | One field, **Here for: Friends · Dating · Both**, set on the profile. Matching respects it on both sides: a Friends profile never appears to someone browsing for Dating. Gender and "interested in" are asked only if Dating or Both is chosen. |
-| *Uploading data breaks the privacy promise* | **Yes. Choicky used to have no internet permission at all.** | Usage data never leaves the phone: screen time, Hollow apps, Gate visits and focus history stay in the local file. The server holds only what you type into your social profile, plus plans, likes and messages. The Data Safety form and README must say this honestly (§6). |
-| *Social reach will become the thing people pay for* | **Yes. Most dating apps sell visibility and likes.** | Choicky never sells visibility. Extra picks can be bought with **Ki**, which is earned only by staying off the screen. So the currency of social reach is time away from the phone. Revenue comes from hosts instead (§7). |
+| *Uploading data breaks the privacy promise* | **Yes. Choicky used to have no internet permission at all.** | Usage data never leaves the phone: the nudge reads today's usage on the device and stores only its settings and how many nudges it sent today. The server holds only what you type into your social profile, plus plans, likes and messages. The Data Safety form and README must say this honestly (§6). |
+| *Social reach will become the thing people pay for* | **Yes. Most dating apps sell visibility and likes.** | Choicky never sells visibility, picks or likes. Revenue comes from hosts instead (§7). |
 
 **What would change the plan:** if the median time on the social screens
-goes above 20 minutes a day, *or* Hollow minutes climb back toward baseline
-after people join the social layer, then the social layer is feeding the
-habit Choicky exists to break. Cut People to weekly picks before adding
-anything else.
+goes above 20 minutes a day, Choicky has become the habit it was meant to
+replace. Cut People to weekly picks before adding anything else.
 
 ---
 
@@ -57,7 +56,7 @@ anything else.
                                                        │
          ┌──────────────── go, do the hobby, phone away ┘
          ▼
- check in at the plan ─→ +Bond XP, Train ring          (roadmap)
+ check in at the plan                                  (roadmap)
          │
          ▼
  PEOPLE: today's 6 picks, people you met ranked first
@@ -79,16 +78,13 @@ plan, and meeting the person you matched.
 
 - **Fields.** First name, age (from date of birth), city, *Here for*, 3–8
   hobbies, and up to 3 answers to original prompts. Gender and "interested
-  in" only for Dating or Both. Shown from Choicky itself: rank and completed
-  Skill Paths.
+  in" only for Dating or Both.
 - **Why answers, not a bio.** A prompt gives the other person something to
   respond to. A bio gives them something to judge.
-- **Hobby taxonomy.** 48 hobbies grouped under Choicky's six stats (Focus,
-  Intellect, Vitality, Spirit, Craft, Bond), shared in code between app and
-  server (`core/…/social/Catalog.kt`).
-- **Honest labels.** Rank and paths come from the app on your phone and the
-  server cannot verify them, so they are shown as "from Choicky", not as
-  verified.
+- **Hobby taxonomy.** 48 hobbies in six categories (Mind, Learning, Active,
+  Calm, Making, Going out), shared in code between app and server
+  (`core/…/social/Catalog.kt`). The categories' wire names are the old game
+  stats (`focus`, `vitality`, …), kept so older clients keep working.
 - **Photos: not in this build.** Photos need storage and moderation, so they
   wait until a photo pipeline exists (§5). Until then a profile is hobbies
   and answers, which suits a hobby-first pitch, but expect lower trust and
@@ -101,12 +97,12 @@ plan, and meeting the person you matched.
   a venue shown only to people who joined ("Boulder Box, 2nd floor"), a
   capacity of 2–20 and a note. The host joins automatically.
 - **Browse.** Upcoming plans in your city, soonest first, filterable by the
-  six stat categories. Each card shows the date, hobby, area, host and spots
+  six categories. Plans is the home tab. Each card shows the date, hobby, area, host and spots
   left.
 - **Join and leave.** Joins are capacity-checked under a row lock, so the
   last spot can't be taken twice. Hosts can cancel a plan or remove someone.
-- **Check-in** (roadmap) gives +Bond XP and fills the Train ring. It is
-  confirmed by the host, not by GPS, so it needs no location permission.
+- **Check-in** (roadmap) is confirmed by the host, not by GPS, so it needs
+  no location permission. It will feed the "met at a plan" ranking in People.
 - **Status:** ✅ built; check-in on the roadmap.
 
 ### Sector 12: People 人 (the Hinge side)
@@ -154,25 +150,42 @@ plan, and meeting the person you matched.
 | Moderation queue and auto-hide after repeated reports | Roadmap, required before public launch |
 | Plan safety copy: public places, tell a friend | ✅ shown when hosting |
 
-### Sector 15: Self-limits 節 (the app gates itself)
+### Sector 15: Self-limits 節
 
 - Server-enforced caps: 6 picks and 8 likes a day.
-- Roadmap: social browsing (People and Plans, not chats) counts against its
-  own 20-minute daily budget, shown as a ring. Choicky gates itself the same
-  way it gates Instagram. That is the credibility move no competitor can
-  copy without hurting its own metrics.
+- Roadmap: an option to count Choicky's own browsing (People and Plans, not
+  chats) toward the nudge's limit. Choicky would then hold itself to the
+  rule it applies to Instagram, which no competitor can copy without hurting
+  its own metrics.
 
 ---
 
-## 3. How the social layer feeds the game
+## 3. The screen-time nudge
 
-| Social action | Game effect | Status |
+The game is gone; this is what replaced it.
+
+- **What it does.** You pick a daily limit (30 minutes to 3 hours, default
+  1 hour). When the social apps on your phone pass it, Choicky sends one
+  notification: "1h 8m on social media today. You've reached your 1h limit:
+  Instagram 42m, YouTube 21m. Your next plan: Thursday bouldering, Thu 10
+  Dec · 7:00 pm." Then a reminder every 30 minutes, at most 3 a day. Tapping it opens
+  Plans.
+- **What counts.** A fixed catalogue of 20 social and short-video apps
+  (`core/…/Nudge.kt`). The person can untick any of them, such as YouTube
+  used for lectures. Messaging apps are not on the list.
+- **How it runs.** An inexact alarm about every 15 minutes reads today's
+  usage events on the phone. There is no foreground service and no network
+  call. The cost of that is latency: a nudge can come up to about 15 minutes
+  after the limit.
+- **Off by default.** It asks for Usage Access and notifications only when
+  turned on, from *You → Screen time*.
+
+**Counter-arguments considered:**
+
+| Objection | Holds? | Response |
 |---|---|---|
-| Attend a plan (host confirms) | +Bond XP, counts toward the Train ring | Roadmap |
-| Host a plan that happens | +Bond XP and a hosting title track | Roadmap |
-| Extra picks | Bought with Ki (earned off-screen), never with money | Roadmap |
-| Rank and completed paths | Shown on your profile as "from Choicky" | ✅ |
-| Matches and likes | **No XP, ever.** Paying XP for likes would reward time in the app | Rule |
+| *A notification is the weakest intervention there is* | **Yes.** People dismiss notifications on reflex, and Android's Digital Wellbeing already has app timers that block outright. | The nudge doesn't compete with blocking. Its one job is to point at something better to do: it names your next plan, or invites you to find one. If it doesn't reduce use, the metric in §8 says so. |
+| *Removing the Gate removes the differentiator* | **Yes.** The full-screen Gate was the original product's distinctive feature. | The differentiator is now the social design: plans first, finite lists, no feed. The Gate also needed overlay permission and a constant foreground service, both of which Play reviews closely. |
 
 ---
 
@@ -181,8 +194,8 @@ plan, and meeting the person you matched.
 ```
 Android app ── HTTPS/JSON ──► Ktor server (Railway) ──► Postgres (Railway)
    │                              │
-   │ screen-time data stays here  └─ also serves the download page
-   └─ local JSON file
+   │ usage data stays here        └─ also serves the download page
+   └─ read on the phone, never sent
 ```
 
 - **Server:** Kotlin + Ktor in `server/`, Postgres via JDBC. It compiles the
@@ -219,11 +232,11 @@ Picking the production provider is a business decision and is still open.
 | Area | In this build | Before public launch | Later |
 |---|---|---|---|
 | Profiles | Hobbies, answers, intent, 18+ | Photos + selfie verification | Age-range preference, distance |
-| Plans | Host, browse, join/leave, cancel, remove | Host-confirmed check-in → XP | Recurring plans; venue/club pages |
-| People | 6 picks/day, part-likes, likes-you, 8 likes/day | Ki-bought extra picks | "Met at" plan recaps |
+| Plans | Host, browse, join/leave, cancel, remove | Host-confirmed check-in | Recurring plans; venue/club pages |
+| People | 6 picks/day, part-likes, likes-you, 8 likes/day | — | "Met at" plan recaps |
 | Chats | Polling threads, unmatch | Daily digest notifications | Plan group chats |
 | Safety | Block, report, deletion, venue privacy | Moderation queue, auto-hide on reports | Trusted-contact share for plans |
-| Self-limits | Daily caps | 20-min social ring | Weekly-picks mode |
+| Self-limits | Daily caps; social-media nudge | Count Choicky's own browsing in the nudge | Weekly-picks mode |
 | Auth | Dev codes, review login, Twilio | DLT-registered provider | — |
 
 ---
@@ -238,20 +251,21 @@ Picking the production provider is a business decision and is still open.
 
   The first two exist. The third must exist before launch.
 - **Dating features** must be 18+ and rated for mature audiences. Expect
-  more review scrutiny than the screen-time app alone got.
+  more review scrutiny.
 - **Account deletion.** Play requires both in-app deletion and a web link to
   request deletion. Both are built: *You → Hold to delete* in the app, and
   `/delete.html` on the server, which signs in with an SMS code and deletes
   immediately. Use `https://<your-domain>/delete.html` as the Play Console's
   deletion URL.
-- **Data Safety form** changes from "collects nothing" to:
+- **Data Safety form** declares:
   - phone number, name, date of birth, city
   - gender (optional)
   - messages
   - plans
 
   All of it is used for app functionality only and never sold. Usage data
-  still never leaves the device. The privacy policy must say this.
+  is processed on the device only, so it is not "collected" in Play's
+  sense. The privacy policy must say this.
 - **India's DPDP Act 2023.** It requires:
   - a consent notice
   - use of data only for its stated purpose
@@ -282,7 +296,7 @@ Picking the production provider is a business decision and is still open.
 |---|---|---|
 | Plans attended per active user per month | ≥ 2 | The north star: real-world meetings |
 | Median social-screen minutes per day | < 15 | Guardrail: the social layer must not become the habit |
-| Hollow minutes vs baseline, social users | Still ≥ 25% down | Guardrail: the social layer must not erode the core |
+| Nudges per nudge user per week | Falling over the first month | Whether the nudge changes anything. If it stays flat, remove it rather than escalate it |
 | Matches that lead to meeting (self-reported) | ≥ 30% | Matching quality |
 | Women's share of new profiles, per city | ≥ 40% | Pool health; below this, pause dating promotion |
 | Reports per 1,000 plans | Falling | Safety |

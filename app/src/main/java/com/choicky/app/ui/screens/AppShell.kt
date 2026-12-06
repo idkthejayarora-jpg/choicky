@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,102 +46,89 @@ import com.choicky.app.net.NoSocial
 import com.choicky.app.net.SocialActions
 import com.choicky.app.net.SocialState
 import com.choicky.app.ui.BackSlot
-import com.choicky.app.ui.ChoickyActions
-import com.choicky.app.ui.UiEnv
+import com.choicky.app.ui.NoScreenTime
+import com.choicky.app.ui.ScreenTime
+import com.choicky.app.ui.ScreenTimeActions
 import com.choicky.app.ui.components.Atmosphere
 import com.choicky.app.ui.components.Backdrop
-import com.choicky.app.ui.components.CelebrationOverlay
 import com.choicky.app.ui.components.Glass
 import com.choicky.app.ui.components.Glyph
 import com.choicky.app.ui.components.GlyphIcon
 import com.choicky.app.ui.components.Hairline
-import com.choicky.app.ui.components.LocalGlassBackdrop
 import com.choicky.app.ui.components.Material
-import com.choicky.app.ui.components.NoBlur
-import com.choicky.app.ui.components.RewardToast
 import com.choicky.app.ui.components.Shapes
-import com.choicky.app.ui.components.StoryScene
 import com.choicky.app.ui.components.glassLayer
-import com.choicky.app.ui.components.isBig
 import com.choicky.app.ui.theme.LocalFonts
 import com.choicky.app.ui.theme.Palette
-import com.choicky.core.Chapter
 import com.choicky.core.Clock
-import com.choicky.core.GameEngine
-import com.choicky.core.GameEvent
-import com.choicky.core.GameState
 
+/** Plans is home: the app is for getting out and doing things with people. */
 enum class Tab(val glyph: Glyph, val label: String) {
-    TODAY(Glyph.Home, "Today"),
-    FOCUS(Glyph.Timer, "Focus"),
     PLANS(Glyph.Calendar, "Plans"),
     PEOPLE(Glyph.People, "People"),
     CHATS(Glyph.Chat, "Chats"),
+    YOU(Glyph.Person, "You"),
 }
 
 /** Screens pushed over the tabs, iOS-style: they slide in from the right and hide the tab bar. */
 sealed interface Page {
     data object Settings : Page
-    data object Quests : Page
-    data object Paths : Page
-    data object Insights : Page
-    data object You : Page
-    data object SignIn : Page
+    data object ScreenTime : Page
     data object EditProfile : Page
     data object HostPlan : Page
     data class Plan(val id: String) : Page
     data class Thread(val matchId: String) : Page
 }
 
-/** Root of the main app: onboarding or the tabbed shell, with the event layer on top. */
+/**
+ * Root of the app. Until the person is signed in with a profile, the whole
+ * screen is the welcome flow; after that, the tabbed shell.
+ *
+ * [homeRequest] goes up by one each time something outside the UI (the
+ * screen-time notification) asks to show Plans.
+ */
 @Composable
 fun ChoickyRoot(
-    state: GameState,
+    social: SocialState,
+    socialActions: SocialActions,
     clock: Clock,
-    env: UiEnv,
-    events: List<GameEvent>,
-    actions: ChoickyActions,
     contentModifier: Modifier,
     back: BackSlot,
-    initialTab: Tab = Tab.TODAY,
-    social: SocialState = SocialState(),
-    socialActions: SocialActions = NoSocial,
+    screenTime: ScreenTime = ScreenTime(),
+    screenTimeActions: ScreenTimeActions = NoScreenTime,
+    initialTab: Tab = Tab.PLANS,
     initialPages: List<Page> = emptyList(),
+    homeRequest: Int = 0,
 ) {
+    val night = clock.hour >= 22 || clock.hour < 6
     Box(Modifier.fillMaxSize().background(Palette.Base)) {
-        if (!state.onboarded) {
-            Backdrop(Modifier.glassLayer(0f), atmosphere = Atmosphere.Calm, litFraction = 0.25f)
-            Box(contentModifier.fillMaxSize()) { OnboardingFlow(env, actions) }
+        Backdrop(Modifier.glassLayer(0f), atmosphere = if (night) Atmosphere.Night else Atmosphere.Calm, litFraction = if (night) 0.55f else 0.3f)
+        if (social.ready) {
+            AppShell(social, socialActions, screenTime, screenTimeActions, clock, contentModifier, back, initialTab, initialPages, homeRequest)
         } else {
-            AppShell(state, clock, env, actions, contentModifier, back, initialTab, social, socialActions, initialPages)
-        }
-        val head = events.firstOrNull()
-        if (head != null && head.isBig()) {
-            CompositionLocalProvider(LocalGlassBackdrop provides NoBlur) {
-                CelebrationOverlay(head, state.stage, actions::consumeEvent)
+            Box(Modifier.fillMaxSize().glassLayer(1f)) {
+                Box(contentModifier.fillMaxSize()) { WelcomeFlow(social, socialActions, clock, back) }
             }
-        } else {
-            RewardToast(head, onDone = actions::consumeEvent, modifier = contentModifier.align(Alignment.TopCenter).padding(top = 6.dp))
+            NoticeBanner(social.notice, socialActions::dismissNotice, contentModifier)
         }
     }
 }
 
 @Composable
 fun AppShell(
-    state: GameState,
+    social: SocialState,
+    socialActions: SocialActions = NoSocial,
+    screenTime: ScreenTime,
+    screenTimeActions: ScreenTimeActions,
     clock: Clock,
-    env: UiEnv,
-    actions: ChoickyActions,
     contentModifier: Modifier = Modifier,
     back: BackSlot,
-    initialTab: Tab = Tab.TODAY,
-    social: SocialState = SocialState(),
-    socialActions: SocialActions = NoSocial,
+    initialTab: Tab = Tab.PLANS,
     initialPages: List<Page> = emptyList(),
+    homeRequest: Int = 0,
 ) {
     var tab by remember { mutableStateOf(initialTab) }
     var pages by remember { mutableStateOf(initialPages) }
-    var story by remember { mutableStateOf<Chapter?>(null) }
     val push: (Page) -> Unit = { p -> if (pages.lastOrNull() != p) pages = pages + p }
     val pop: () -> Unit = { pages = pages.dropLast(1) }
     /** Leaves every pushed page and shows [t]: used when a page links to a tab. */
@@ -149,31 +136,16 @@ fun AppShell(
         pages = emptyList()
         tab = t
     }
+    LaunchedEffect(homeRequest) { if (homeRequest > 0) goTab(Tab.PLANS) }
 
-    back(story != null || pages.isNotEmpty() || tab != Tab.TODAY) {
-        when {
-            story != null -> story = null
-            pages.isNotEmpty() -> pop()
-            else -> tab = Tab.TODAY
-        }
+    back(pages.isNotEmpty() || tab != Tab.PLANS) {
+        if (pages.isNotEmpty()) pop() else tab = Tab.PLANS
     }
 
     val top = pages.lastOrNull()
-    val atmosphere = when {
-        state.focus != null || (tab == Tab.FOCUS && top == null) -> Atmosphere.Focus
-        GameEngine.isBedtime(state.settings, clock.hour) -> Atmosphere.Night
-        else -> Atmosphere.Calm
-    }
-
     Box(Modifier.fillMaxSize()) {
-        // Layer 0: the sky. Layer 1: the scrolling screens. Glass inside the screens
-        // blurs the sky; the tab bar, outside both, blurs everything under it.
-        Backdrop(
-            Modifier.glassLayer(0f),
-            atmosphere = atmosphere,
-            fog = state.today.hollowMinutes > state.settings.hollowBudgetMinutes,
-            litFraction = 0.2f + 0.18f * state.stage.ordinal,
-        )
+        // Layer 0 (the sky) is drawn by ChoickyRoot. Layer 1: the scrolling screens. Glass
+        // inside the screens blurs the sky; the tab bar, outside both, blurs everything under it.
         Box(Modifier.fillMaxSize().glassLayer(1f)) {
             AnimatedContent(
                 targetState = pages,
@@ -191,44 +163,20 @@ fun AppShell(
                     when (val page = stack.lastOrNull()) {
                         null -> Crossfade(targetState = tab, animationSpec = tween(220), label = "tabs") { t ->
                             when (t) {
-                                Tab.TODAY -> SanctuaryScreen(state, clock, env, actions, social, goTab, push) { story = it }
-                                Tab.FOCUS -> DojoScreen(state, clock, actions)
-                                Tab.PLANS -> if (social.ready) {
-                                    PlansScreen(social, socialActions, { push(Page.Plan(it)) }, { push(Page.HostPlan) }, { push(Page.You) })
-                                } else {
-                                    SocialIntro(
-                                        social, "Plans", Glyph.Calendar,
-                                        "Small plans around the things you like doing: a Thursday climb, a Sunday chess table. Join one, or host your own.",
-                                        { push(Page.SignIn) }, { push(Page.Settings) }, { push(Page.You) },
-                                    )
-                                }
-                                Tab.PEOPLE -> if (social.ready) {
-                                    PeopleScreen(social, socialActions, { goTab(Tab.PLANS) }, { push(Page.You) })
-                                } else {
-                                    SocialIntro(
-                                        social, "People", Glyph.People,
-                                        "Six people a day who share your hobbies. Like one hobby or one answer, with a line of comment.",
-                                        { push(Page.SignIn) }, { push(Page.Settings) }, { push(Page.You) },
-                                    )
-                                }
-                                Tab.CHATS -> if (social.ready) {
-                                    ChatsScreen(social, socialActions, clock.nowMillis, { push(Page.Thread(it)) }, { goTab(Tab.PEOPLE) }, { push(Page.You) })
-                                } else {
-                                    SocialIntro(
-                                        social, "Chats", Glyph.Chat,
-                                        "When a like goes both ways, you can talk. No read receipts and no typing dots, so there's nothing to keep checking.",
-                                        { push(Page.SignIn) }, { push(Page.Settings) }, { push(Page.You) },
-                                    )
-                                }
+                                Tab.PLANS -> PlansScreen(social, socialActions, { push(Page.Plan(it)) }, { push(Page.HostPlan) })
+                                Tab.PEOPLE -> PeopleScreen(social, socialActions) { goTab(Tab.PLANS) }
+                                Tab.CHATS -> ChatsScreen(social, socialActions, clock.nowMillis, { push(Page.Thread(it)) }) { goTab(Tab.PEOPLE) }
+                                Tab.YOU -> YouScreen(
+                                    social, socialActions, screenTime,
+                                    onEditProfile = { push(Page.EditProfile) },
+                                    onOpenScreenTime = { push(Page.ScreenTime) },
+                                    onOpenSettings = { push(Page.Settings) },
+                                )
                             }
                         }
-                        Page.Settings -> SettingsScreen(state, env, actions, social, socialActions, onClose = pop)
-                        Page.Quests -> QuestsScreen(state, clock, actions, onBack = pop)
-                        Page.Paths -> PathsScreen(state, clock, actions, onBack = pop)
-                        Page.Insights -> ChronicleScreen(state, clock, env, onBack = pop) { story = it }
-                        Page.You -> YouScreen(state, social, socialActions, pop, { push(Page.EditProfile) }, { push(Page.SignIn) }, { push(Page.Settings) })
-                        Page.SignIn -> SignInScreen(state, social, socialActions, clock, onDone = pop, onOpenSettings = { push(Page.Settings) })
-                        Page.EditProfile -> EditProfileScreen(state, social, socialActions, clock, pop)
+                        Page.Settings -> SettingsScreen(social, socialActions, screenTime, onOpenScreenTime = { push(Page.ScreenTime) }, onClose = pop)
+                        Page.ScreenTime -> ScreenTimeScreen(screenTime, screenTimeActions, onBack = pop)
+                        Page.EditProfile -> EditProfileScreen(social, socialActions, clock, pop)
                         Page.HostPlan -> HostPlanScreen(social, socialActions, clock, pop) { id -> pages = pages.dropLast(1) + Page.Plan(id) }
                         is Page.Plan -> PlanDetailScreen(page.id, social, socialActions) {
                             socialActions.closePlan()
@@ -242,28 +190,17 @@ fun AppShell(
         if (top == null) {
             TabBar(
                 tab,
-                focusActive = state.focus != null,
                 badges = mapOf(Tab.PEOPLE to social.incoming.isNotEmpty()),
                 modifier = contentModifier.align(Alignment.BottomCenter),
             ) { tab = it }
         }
         NoticeBanner(social.notice, socialActions::dismissNotice, contentModifier)
-
-        story?.let { ch ->
-            StoryScene(ch, state.stage, state.companionName) {
-                actions.markChapterSeen(ch.id)
-                story = null
-            }
-        }
     }
 }
 
-/**
- * Floating glass tab bar. The selected tab sits on a lighter lozenge, the way
- * newer iOS tab bars do; a dot on Focus shows a session is running.
- */
+/** Floating glass tab bar. The selected tab sits on a lighter lozenge, the way newer iOS tab bars do. */
 @Composable
-private fun TabBar(current: Tab, focusActive: Boolean, badges: Map<Tab, Boolean>, modifier: Modifier = Modifier, onSelect: (Tab) -> Unit) {
+private fun TabBar(current: Tab, badges: Map<Tab, Boolean>, modifier: Modifier = Modifier, onSelect: (Tab) -> Unit) {
     val haptics = LocalHapticFeedback.current
     // Scroll-edge fade: content dims as it slides under the bar instead of peeking out
     // below it. No pointer input here, so scrolling in the faded strip still works.
@@ -305,9 +242,6 @@ private fun TabBar(current: Tab, focusActive: Boolean, badges: Map<Tab, Boolean>
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Box {
                                 GlyphIcon(t.glyph, color, size = 23.dp)
-                                if (t == Tab.FOCUS && focusActive) {
-                                    Box(Modifier.size(8.dp).align(Alignment.TopEnd).offset(x = 3.dp, y = (-1).dp).clip(CircleShape).background(Palette.Green))
-                                }
                                 if (badges[t] == true) {
                                     Box(Modifier.size(8.dp).align(Alignment.TopEnd).offset(x = 3.dp, y = (-1).dp).clip(CircleShape).background(Palette.Red))
                                 }

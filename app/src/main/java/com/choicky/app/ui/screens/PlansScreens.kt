@@ -66,11 +66,9 @@ import java.util.Locale
 
 private fun hobbyColor(id: String): Color = Hobbies[id]?.let { statColor(it.stat) } ?: Palette.Graphite
 
-private fun statLabel(s: Stat): String = s.name.lowercase().replaceFirstChar { it.uppercase() }
-
 /** Plans this week in your city: the District side. Your own plans first, then everything open. */
 @Composable
-fun PlansScreen(social: SocialState, actions: SocialActions, onOpenPlan: (String) -> Unit, onHost: () -> Unit, onOpenYou: () -> Unit) {
+fun PlansScreen(social: SocialState, actions: SocialActions, onOpenPlan: (String) -> Unit, onHost: () -> Unit) {
     LaunchedEffect(Unit) { actions.refreshPlans(social.planFilter) }
     val city = social.me?.profile?.city?.let(::cityName) ?: "your city"
     val mine = social.myPlans.sortedBy { it.startsAt }
@@ -80,12 +78,11 @@ fun PlansScreen(social: SocialState, actions: SocialActions, onOpenPlan: (String
     ScreenColumn {
         ScreenHeader("Plans", overline = city) {
             CircleGlyphButton(Glyph.Plus, tint = Palette.Accent, onClick = onHost)
-            CircleGlyphButton(Glyph.Person, onClick = onOpenYou)
         }
         ChipScroller {
             ChoiceChip("All", social.planFilter == null) { actions.refreshPlans(null) }
             Stat.entries.forEach { s ->
-                ChoiceChip(statLabel(s), social.planFilter == s, color = statColor(s)) { actions.refreshPlans(s) }
+                ChoiceChip(s.label, social.planFilter == s, color = statColor(s)) { actions.refreshPlans(s) }
             }
         }
 
@@ -96,7 +93,7 @@ fun PlansScreen(social: SocialState, actions: SocialActions, onOpenPlan: (String
             }
         }
 
-        SectionTitle(if (social.planFilter == null) "Open in $city" else "${statLabel(social.planFilter)} in $city")
+        SectionTitle(if (social.planFilter == null) "Open in $city" else "${social.planFilter.label} in $city")
         if (open.isEmpty()) {
             EmptyCard(
                 Glyph.Calendar,
