@@ -340,8 +340,17 @@ def nudge_check() -> None:
         input=prefs, text=True, check=True, timeout=60,
     )
     log("nudge: a minute of YouTube")
+    # YouTube asks for notifications on first launch, and its foreground time
+    # only counts while its own activity is on top, not the system prompt.
+    sh(f"pm grant {yt} android.permission.POST_NOTIFICATIONS", check=False)
     sh(f"monkey -p {yt} -c android.intent.category.LAUNCHER 1", check=False)
     time.sleep(10)
+    for _ in range(3):
+        if "permissioncontroller" not in top_activity():
+            break
+        log("nudge: declining a permission prompt over YouTube")
+        sh("input keyevent 4")
+        time.sleep(3)
     if yt not in top_activity():
         log(f"nudge check skipped: YouTube didn't come to the front (top: {top_activity()})")
         sh("input keyevent 3")
