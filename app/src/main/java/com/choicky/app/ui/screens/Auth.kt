@@ -144,7 +144,7 @@ fun AccountScreen(creating: Boolean, social: SocialState, actions: SocialActions
                 email,
                 { email = it },
                 "Email",
-                keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrect = false),
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                 maxLength = SocialLimits.EMAIL_MAX,
             )
             Gap(10.dp)

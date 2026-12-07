@@ -350,7 +350,7 @@ fun Field(
                 singleLine = lines == 1,
                 minLines = lines,
                 maxLines = if (lines == 1) 1 else lines + 4,
-                keyboardOptions = if (password) keyboard.copy(keyboardType = KeyboardType.Password, autoCorrect = false) else keyboard,
+                keyboardOptions = if (password) keyboard.copy(keyboardType = KeyboardType.Password) else keyboard,
                 visualTransformation = if (password && !reveal) PasswordVisualTransformation() else VisualTransformation.None,
                 modifier = Modifier.fillMaxWidth(),
             )
