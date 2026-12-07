@@ -357,7 +357,10 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
     }
 
     private fun Tx.publicOf(r: Row, viewer: Row?, photos: List<String>, km: Double? = null): PublicProfile {
-        val distance = km ?: viewer?.let { Discovery.distance(personOf(it), personOf(r)) }
+        // Only when both shared a location. Otherwise one end is a city centre,
+        // and "Under 1 km away" between two people who just live in Pune would be
+        // made up. Filtering by distance still uses the centre as a fallback.
+        val distance = if (viewer?.lat == null || r.lat == null) null else km ?: Discovery.distance(personOf(viewer), personOf(r))
         return PublicProfile(
             id = r.id.toString(),
             name = r.name,

@@ -310,7 +310,7 @@ class ServerTest {
         assertEquals(listOf(meera, sana), deck.cards.map { it.id }, "Meera shares rarer hobbies, so she comes first")
         assertEquals(listOf("pottery", "bouldering"), deck.cards.first().sharedHobbies)
         assertEquals(SocialLimits.PHOTOS_MIN, deck.cards.first().photos.size)
-        assertEquals(0, deck.cards.first().distanceKm, "both at the city centre until they share a location")
+        assertNull(deck.cards.first().distanceKm, "no distance is shown until both share a location")
 
         // Religion filter: Sana didn't say, so she drops out; Meera says Hindu.
         c.put("/api/me/filters") { bearerAuth(aarav); json(c.get("/api/me") { bearerAuth(aarav) }.body<Me>().filters.copy(religions = listOf(Religion.HINDU))) }
@@ -326,6 +326,8 @@ class ServerTest {
         val (a, _) = c.user("a@example.com", profile("Aarav", gender = Gender.MAN))
         val (b, bId) = c.user("b@example.com", profile("Bela"))
         c.put("/api/me/location") { bearerAuth(a); json(LocationInput(18.53041, 73.84771)) }
+        // Measured from Bela's city centre the number would be made up, so none is shown.
+        assertNull(c.deck(a).cards.single().distanceKm, "only one of them shared a location")
         c.put("/api/me/location") { bearerAuth(b); json(LocationInput(18.5916, 73.7389)) }
         val card = c.deck(a).cards.single()
         assertEquals(bId, card.id)
