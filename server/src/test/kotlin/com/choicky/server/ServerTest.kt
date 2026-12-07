@@ -511,6 +511,17 @@ class ServerTest {
                 .associateWith { t -> one("SELECT count(*) FROM $t WHERE true") { it.getInt(1) }!! }
         }
         assertEquals(mapOf("users" to 1, "profiles" to 1, "photos" to 4, "swipes" to 0, "matches" to 0, "plans" to 0, "sessions" to 1), left)
+
+        // Only the registration record stays, for 180 days (IT Rules 2021, rule 3(1)(h)).
+        fun kept() = services.db!!.tx { query("SELECT user_id, email FROM deleted_accounts") { it.uuid("user_id").toString() to it.getString("email") } }
+        assertEquals(listOf(aId to "a@example.com"), kept())
+        clock.now = clock.now.plus(Duration.ofDays(179))
+        assertEquals(0, services.social!!.purgeDeletedAccounts())
+        clock.now = clock.now.plus(Duration.ofDays(2))
+        assertEquals(1, services.social!!.purgeDeletedAccounts())
+        assertEquals(emptyList(), kept())
+        // The address is free again straight away: deleting isn't a ban.
+        c.signUp("a@example.com")
     }
 
     private suspend fun HttpClient.checkIn(token: String, plan: String, present: List<String>): HttpResponse =

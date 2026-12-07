@@ -86,7 +86,9 @@ from `server/Dockerfile`: the download page plus the social API
 ```
 railway.json        build server/Dockerfile, health check /healthz
 server/             Ktor + Postgres API; also serves the download page
-web/site/           the page; its buttons resolve to the latest release APK
+web/site/           the page; its buttons resolve to the latest release APK. Also the
+                    privacy policy, terms, community guidelines, safety, grievances and
+                    licences pages, which the app links to from Profile and sign-up
 web/film/           the 35-second film on the page; node web/film/render.js re-renders it
                     (render.js audio re-makes only the sound)
 ```

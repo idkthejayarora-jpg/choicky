@@ -132,6 +132,12 @@ data class Insets(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val ime: Dp = 0.dp)
 
 val LocalInsets = staticCompositionLocalOf { Insets() }
 
+/**
+ * The Choicky website, which the server also serves: policies live at "$site/privacy.html" and so on.
+ * Empty in a build without a server, and then the app shows no policy links.
+ */
+val LocalSite = staticCompositionLocalOf { "" }
+
 // ------------------------------------------------------------------ shapes
 
 /** iOS continuous ("squircle") corners: the curve eases into the straight edge. */

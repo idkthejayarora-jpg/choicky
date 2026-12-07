@@ -77,6 +77,8 @@
     .hidden { display: none; }
     .foot { margin-top: 30px; }
     .foot b { color: var(--ink2); font-weight: 500; }
+    .small a { color: var(--ink2); text-decoration: underline; text-decoration-color: rgba(255,255,255,.3); text-underline-offset: 3px; }
+    .small a:hover { color: var(--ink); }
   </style>
 </head>
 <body>
@@ -90,12 +92,12 @@
     <h2>What gets deleted</h2>
     <ul>
       <li>Your profile: name, date of birth, gender, city, religion if you gave one, hobbies, prompts and filters</li>
-      <li>Your photos, your email address, your password and every signed-in session</li>
+      <li>Your photos, your password and every signed-in session</li>
       <li>Likes and passes you made and received, your matches and every message in them</li>
       <li>Plans you host (they disappear for everyone who joined), your place in plans you joined, and who you said came to them</li>
       <li>The record behind your hidden matching score</li>
     </ul>
-    <p class="small">It happens immediately and can't be undone. Reports you made stay, without your name, so we can still act on them.
+    <p class="small">It happens immediately and can't be undone. Indian law asks us to keep your email address and the dates you joined and left for 180 days; then they're deleted too. Reports you made stay, without your name, so we can still act on them.
       Screen-time data was never on our server; it stays on your phone until you uninstall the app.</p>
   </section>
 
@@ -115,7 +117,8 @@
     <p>Your Choicky account and everything in it has been deleted.</p>
   </section>
 
-  <p class="small foot">Forgot your password? There's no reset yet. If you're still signed in on your phone, delete from <b>Profile</b> → <b>Delete account</b> in the app.</p>
+  <p class="small foot">Forgot your password? There's no reset yet. If you're still signed in on your phone, delete from <b>Profile</b> → <b>Delete account</b> in the app. Otherwise, email <a href="mailto:idkthejayarora@gmail.com">idkthejayarora@gmail.com</a> from the address on your account and we'll delete it within 15 days.</p>
+  <p class="small">The registration record we keep for 180 days, and why, is in the <a href="/privacy.html#keep">Privacy Policy</a>.</p>
 </main>
 <script>
   const $ = (id) => document.getElementById(id);

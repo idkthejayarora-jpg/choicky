@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -46,6 +47,7 @@ import com.choicky.app.ui.components.Group
 import com.choicky.app.ui.components.Header
 import com.choicky.app.ui.components.LargeTitle
 import com.choicky.app.ui.components.LocalInsets
+import com.choicky.app.ui.components.LocalSite
 import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.Page
 import com.choicky.app.ui.components.Shapes
@@ -135,6 +137,21 @@ fun ProfileScreen(
                 }
                 Footer("A notification when Instagram, YouTube and the like pass a daily limit. Usage stays on this phone.")
 
+                val site = LocalSite.current
+                if (site.isNotEmpty()) {
+                    val uri = LocalUriHandler.current
+                    val pages = listOf(
+                        "Safety tips" to "safety", "Community guidelines" to "guidelines", "Terms of use" to "terms",
+                        "Privacy policy" to "privacy", "Contact and grievances" to "grievances", "Open-source licences" to "licenses",
+                    )
+                    Header("Legal and safety")
+                    Group {
+                        pages.forEachIndexed { i, (title, page) ->
+                            Cell(title, chevron = true, divider = i < pages.lastIndex, onClick = { uri.openUri("$site/$page.html") })
+                        }
+                    }
+                }
+
                 Header("Account")
                 Group {
                     Cell("Email", value = me?.email)
@@ -146,7 +163,7 @@ fun ProfileScreen(
         Alert(
             deleting,
             "Delete your account?",
-            "Your profile, photos, matches, messages and plans are deleted for good.",
+            "Your profile, photos, matches, messages and plans are deleted for good. Only your email and sign-up dates are kept for 180 days, as Indian law requires.",
             "Delete",
             destructive = true,
             onConfirm = actions::deleteAccount,

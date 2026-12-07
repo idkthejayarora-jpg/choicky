@@ -122,19 +122,29 @@ fun services(cfg: Config, clock: Clock = Clock.systemUTC()): Services {
 fun main() {
     val cfg = Config.fromEnv()
     val s = services(cfg)
-    s.plans?.let(::settleEvery10Minutes)
+    val plans = s.plans
+    val social = s.social
+    if (plans != null && social != null) housekeepingEvery10Minutes(plans, social)
     embeddedServer(CIO, port = cfg.port, host = "0.0.0.0") { choicky(s) }.start(wait = true)
 }
 
-/** Closes check-in on finished plans and writes their credit. Safe with several servers running. */
-private fun settleEvery10Minutes(plans: PlanStore) {
-    val log = LoggerFactory.getLogger("settle")
-    Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "settle").apply { isDaemon = true } }
+/**
+ * Closes check-in on finished plans and writes their credit, and forgets deleted accounts'
+ * registration records after 180 days. Safe with several servers running.
+ */
+private fun housekeepingEvery10Minutes(plans: PlanStore, social: SocialStore) {
+    val log = LoggerFactory.getLogger("housekeeping")
+    Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "housekeeping").apply { isDaemon = true } }
         .scheduleWithFixedDelay({
             try {
                 plans.settle().takeIf { it > 0 }?.let { log.info("settled {} plans", it) }
             } catch (e: Exception) {
                 log.error("settling plans failed", e)
+            }
+            try {
+                social.purgeDeletedAccounts().takeIf { it > 0 }?.let { log.info("forgot {} deleted accounts", it) }
+            } catch (e: Exception) {
+                log.error("purging deleted accounts failed", e)
             }
         }, 1, 10, TimeUnit.MINUTES)
 }

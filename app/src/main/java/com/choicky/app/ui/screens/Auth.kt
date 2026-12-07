@@ -25,6 +25,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +43,7 @@ import com.choicky.app.ui.components.ButtonStyle
 import com.choicky.app.ui.components.Field
 import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.LocalInsets
+import com.choicky.app.ui.components.LocalSite
 import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.Spinner
 import com.choicky.app.ui.components.tap
@@ -160,6 +166,10 @@ fun AccountScreen(creating: Boolean, social: SocialState, actions: SocialActions
                 Text(problem, style = Ty.footnote, color = Palette.Red, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
             }
             Gap(24.dp)
+            if (creating) {
+                Consent()
+                Gap(16.dp)
+            }
             Button(if (creating) "Create account" else "Sign in", Modifier.fillMaxWidth(), loading = social.busy, onClick = ::submit)
             Gap(8.dp)
             Text(
@@ -170,4 +180,19 @@ fun AccountScreen(creating: Boolean, social: SocialState, actions: SocialActions
             )
         }
     }
+}
+
+/** What creating an account means, said before the button: age, and the terms and privacy policy, linked. */
+@Composable
+private fun Consent() {
+    val site = LocalSite.current
+    val link = TextLinkStyles(SpanStyle(color = Palette.Accent))
+    val text = buildAnnotatedString {
+        append("By creating an account, you confirm you're 18 or older and agree to our ")
+        if (site.isEmpty()) append("Terms of Use") else withLink(LinkAnnotation.Url("$site/terms.html", link)) { append("Terms of Use") }
+        append(" and ")
+        if (site.isEmpty()) append("Privacy Policy") else withLink(LinkAnnotation.Url("$site/privacy.html", link)) { append("Privacy Policy") }
+        append(".")
+    }
+    Text(text, style = Ty.footnote, color = Palette.Label2, modifier = Modifier.padding(horizontal = 4.dp))
 }

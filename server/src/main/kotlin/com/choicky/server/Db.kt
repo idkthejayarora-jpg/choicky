@@ -291,4 +291,16 @@ private val MIGRATIONS = listOf(
     );
     CREATE INDEX credit_events_user ON credit_events(user_id, at)
     """.trimIndent(),
+    // 5: the IT Rules 2021, rule 3(1)(h), ask an intermediary to keep a user's registration details for
+    // 180 days after they leave. A deleted account keeps only this row (no profile, photos or messages),
+    // and SocialStore.purgeDeletedAccounts removes it after 180 days.
+    """
+    CREATE TABLE deleted_accounts (
+        user_id uuid PRIMARY KEY,
+        email text,
+        signed_up_at timestamptz NOT NULL,
+        deleted_at timestamptz NOT NULL
+    );
+    CREATE INDEX deleted_accounts_at ON deleted_accounts(deleted_at)
+    """.trimIndent(),
 )

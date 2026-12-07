@@ -51,6 +51,7 @@ import com.choicky.app.ui.TrackedApp
 import com.choicky.app.ui.components.Insets
 import com.choicky.app.ui.components.LocalGlassBackdrop
 import com.choicky.app.ui.components.LocalInsets
+import com.choicky.app.ui.components.LocalSite
 import com.choicky.app.ui.components.LocalPhotos
 import com.choicky.app.ui.screens.ChoickyRoot
 import com.choicky.app.ui.theme.ChoickyTheme
@@ -174,6 +175,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalGlassBackdrop provides haze,
                     LocalInsets provides insets,
+                    LocalSite provides BuildConfig.SOCIAL_API_URL.trimEnd('/'),
                     LocalPhotos provides photos,
                 ) {
                     val state by social.state.collectAsState()

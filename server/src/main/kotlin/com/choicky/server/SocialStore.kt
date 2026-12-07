@@ -321,14 +321,32 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         }
     }
 
-    /** Deletes the user and, by cascade, their sessions, profile, photos, swipes, matches, messages and hosted plans. */
+    /**
+     * Deletes the user and, by cascade, their sessions, profile, photos, swipes, matches, messages and
+     * hosted plans. Only the registration record (email and dates) is kept, for [REGISTRATION_KEPT].
+     */
     fun deleteAccount(viewer: UUID) = db.tx {
+        update(
+            """INSERT INTO deleted_accounts (user_id, email, signed_up_at, deleted_at)
+               SELECT id, email, created_at, ? FROM users WHERE id = ? ON CONFLICT (user_id) DO NOTHING""",
+            now(), viewer,
+        )
         update("DELETE FROM users WHERE id = ?", viewer)
+    }
+
+    /** Forgets deleted accounts' registration records once the law no longer asks for them. */
+    fun purgeDeletedAccounts(): Int = db.tx {
+        update("DELETE FROM deleted_accounts WHERE deleted_at < ?", now().minus(REGISTRATION_KEPT))
     }
 
     // ---- helpers ----
 
     private fun profileRequired() = conflict("Finish your profile first.", "profile_required")
+
+    companion object {
+        /** IT Rules 2021, rule 3(1)(h): registration details stay 180 days after an account is deleted. */
+        val REGISTRATION_KEPT: java.time.Duration = java.time.Duration.ofDays(180)
+    }
 
     private fun parseId(s: String): UUID = runCatching { UUID.fromString(s) }.getOrElse { throw notFound() }
 
