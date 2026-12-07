@@ -7,8 +7,8 @@ Debug build, with SMOKE_SERVER set (the CI job runs the real server and
 Postgres on the host; the emulator reaches it as 10.0.2.2), acts out the
 whole first day of a new user:
 
-  1. pointed at an address where nothing listens, the welcome screen says
-     it can't reach Choicky instead of hanging or crashing;
+  1. pointed at an address where nothing listens, signing up says it can't
+     reach Choicky instead of hanging or crashing;
   2. pointed at the real server, creates an account with email and password;
   3. builds a profile: name, birthday, gender, who to meet, looking for,
      religion, city (and location, best effort), four photos through the
@@ -209,7 +209,7 @@ def handle_anr_dialog(root: ET.Element) -> bool:
     return True
 
 
-def tap_text(pattern: str, timeout: float = 25) -> None:
+def tap_text(pattern: str, timeout: float = 25, settle: float = 1.2) -> None:
     deadline = time.time() + timeout
     while time.time() < deadline:
         root = dump()
@@ -219,7 +219,7 @@ def tap_text(pattern: str, timeout: float = 25) -> None:
         hits = find(pattern, root)
         if hits:
             log(f"tap '{pattern}'")
-            tap(hits[-1])
+            tap(hits[-1], settle=settle)
             return
         time.sleep(1)
     safe = re.sub(r"\W+", "_", pattern)
@@ -660,10 +660,19 @@ def nudge_check() -> None:
 
 def full_run() -> None:
     """Debug build against the real server."""
+    # Signed out, the app makes no call until you act, so the welcome looks the
+    # same either way; signing up is what has to fail cleanly.
     log("an address where nothing listens")
     launch(server="http://10.0.2.2:9")
-    wait_text(r"Can.t reach Choicky.*", timeout=40)
+    tap_text(r"Create account", timeout=40)
+    wait_text(r"Create your account")
+    type_into(ME["email"], 0)
+    type_into(ME["password"], 1, secret=True)
+    tap_text(r"Create account", settle=0.2)
+    wait_text(r"Can.t reach Choicky.*", timeout=20)
     shot("01_unreachable")
+    sh("input keyevent 4")  # back to the welcome
+    wait_text(r"I have an account")
 
     partner = make_partner()
     log(f"the real server at {APP_SERVER}")
