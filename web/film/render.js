@@ -1,6 +1,9 @@
-// Renders web/film/film.html to MP4, frame by frame, so every run gives the same film.
+// Renders web/film/film.html to MP4, frame by frame, so every run gives the same film,
+// with the soundtrack from sound.py on the same timeline.
 //   node web/film/render.js [h|v|both] [--fps 30] [--from 0 --to 35] [--stills 4,12.5,...]
-// Needs Playwright (Chromium) and ffmpeg. Writes web/site/video/choicky-film[-vertical].mp4 and a poster.
+//   node web/film/render.js audio      re-make the soundtrack and swap it into the existing MP4s
+// Needs Playwright (Chromium), ffmpeg, and Python with numpy and scipy.
+// Writes web/site/video/choicky-film[-vertical].mp4 and a poster.
 const { chromium } = require("playwright");
 const http = require("http");
 const fs = require("fs");
@@ -11,7 +14,7 @@ const ROOT = path.resolve(__dirname, "../..");
 const OUT = path.join(ROOT, "web/site/video");
 const args = process.argv.slice(2);
 const opt = (name, d) => { const i = args.indexOf("--" + name); return i >= 0 ? args[i + 1] : d; };
-const which = ["h", "v", "both"].includes(args[0]) ? args[0] : "both";
+const which = ["h", "v", "both", "audio"].includes(args[0]) ? args[0] : "both";
 const FPS = Number(opt("fps", 30));
 const stills = opt("stills", null);
 const TYPES = { ".html": "text/html", ".webp": "image/webp", ".otf": "font/otf", ".js": "text/javascript" };
@@ -23,8 +26,31 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(p).pipe(res);
 });
 
+const NAMES = { h: "choicky-film", v: "choicky-film-vertical" };
+const AAC = ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"];
+
+function soundtrack() {
+  const wav = path.join(require("os").tmpdir(), `choicky-film-${process.pid}.wav`);
+  execFileSync("python3", [path.join(__dirname, "sound.py"), wav], { stdio: "inherit" });
+  return wav;
+}
+
+if (which === "audio") {
+  const wav = soundtrack();
+  for (const name of Object.values(NAMES)) {
+    const mp4 = path.join(OUT, name + ".mp4"), tmp = mp4 + ".tmp.mp4";
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", mp4, "-i", wav, "-map", "0:v:0", "-map", "1:a:0",
+      "-c:v", "copy", ...AAC, "-shortest", "-movflags", "+faststart", tmp], { stdio: "inherit" });
+    fs.renameSync(tmp, mp4);
+    console.log("sound in:", name + ".mp4");
+  }
+  fs.rmSync(wav);
+  process.exit(0);
+}
+
 (async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const wav = stills ? null : soundtrack();
   const base = `http://127.0.0.1:${server.address().port}/web/film/film.html`;
   const browser = await chromium.launch();
   fs.mkdirSync(OUT, { recursive: true });
@@ -53,9 +79,11 @@ const server = http.createServer((req, res) => {
       await page.screenshot({ path: path.join(dir, `f${String(i).padStart(5, "0")}.jpg`), type: "jpeg", quality: 94 });
       if (i % 150 === 0) console.log(fmt, `frame ${i}/${n}`, `${((Date.now() - t0) / 1000).toFixed(0)}s`);
     }
-    const name = fmt === "v" ? "choicky-film-vertical" : "choicky-film";
+    const name = NAMES[fmt];
     execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", path.join(dir, "f%05d.jpg"),
-      "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-tune", "animation", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+      "-ss", String(from), "-t", String(to - from), "-i", wav,
+      "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-tune", "animation",
+      "-pix_fmt", "yuv420p", ...AAC, "-shortest", "-movflags", "+faststart",
       path.join(OUT, name + ".mp4")], { stdio: "inherit" });
     // Poster: the moment the film says what Choicky is.
     await page.evaluate((t) => window.seek(t), 9.35);
@@ -66,4 +94,5 @@ const server = http.createServer((req, res) => {
   }
   await browser.close();
   server.close();
+  if (wav) fs.rmSync(wav);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -88,6 +88,7 @@ railway.json        build server/Dockerfile, health check /healthz
 server/             Ktor + Postgres API; also serves the download page
 web/site/           the page; its buttons resolve to the latest release APK
 web/film/           the 35-second film on the page; node web/film/render.js re-renders it
+                    (render.js audio re-makes only the sound)
 ```
 
 To deploy it:
@@ -183,7 +184,9 @@ scripts/ci/   Emulator smoke test: against the real server, signs up, builds
               a profile, matches by swiping and chats; then the nudge.
 web/site/     Download page, served by the server on Railway.
 web/film/     The film: one HTML timeline over real app screens, rendered
-              frame by frame with Playwright and encoded with ffmpeg.
+              frame by frame with Playwright and encoded with ffmpeg. Its
+              sound (sound.py) is synthesised on the same timeline with
+              numpy and scipy: no samples, nothing to license.
 ```
 
 Design choices worth knowing:

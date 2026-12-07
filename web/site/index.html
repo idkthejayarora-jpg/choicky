@@ -113,6 +113,7 @@
     .lede { font-size: clamp(17px, 1.6vw, 20px); color: var(--ink2); max-width: 30em; }
     .ctas { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 34px; }
     .meta { margin-top: 16px; font-size: 13px; color: var(--ink3); }
+    .platform { margin-top: 8px; font-size: 13px; color: var(--ink2); }
     @media (max-width: 960px) {
       header.hero { grid-template-columns: 1fr; text-align: center; padding-top: 52px; gap: 24px; }
       .lede { margin-inline: auto; } .ctas { justify-content: center; }
@@ -209,12 +210,21 @@
     .film .play .i-play { display: none; } .film.paused .play .i-play { display: block; } .film.paused .play .i-pause { display: none; }
     .film.paused .play { width: 76px; height: 76px; right: 50%; bottom: 50%; translate: 50% 50%; background: rgba(255,255,255,.14); }
     .film.paused .play svg { width: 28px; height: 28px; }
+    .film .sound { position: absolute; z-index: 4; left: 26px; bottom: 26px; height: 52px; padding: 0 20px 0 16px; border-radius: 999px; border: 0; cursor: pointer;
+      display: inline-flex; gap: 9px; align-items: center; color: #fff; font: inherit; font-weight: 600; font-size: 15px; line-height: 1; letter-spacing: -.01em;
+      background: rgba(20,20,22,.5); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); transition: transform .2s var(--ease), background .2s, padding .3s var(--ease); }
+    .film .sound:hover { background: rgba(40,40,44,.7); transform: scale(1.03); }
+    .film .sound svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .film .sound .i-on, .film.loud .sound .i-off { display: none; } .film.loud .sound .i-on { display: block; }
+    .film.loud .sound { padding: 0; width: 52px; justify-content: center; } .film.loud .sound .t { display: none; }
     .film-notes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
     .pill { padding: 10px 16px; border-radius: 999px; font-size: 14px; color: var(--ink2); box-shadow: inset 0 0 0 1px var(--hair); background: rgba(255,255,255,.03); }
     @media (max-width: 700px) {
       .film { max-width: 420px; margin-inline: auto; }
       .film video { aspect-ratio: 9 / 16; }
       .film .play { right: 18px; bottom: 18px; }
+      .film .sound { left: 18px; bottom: 18px; font-size: 14px; }
     }
 
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 44px; }
@@ -292,7 +302,7 @@
           <a href="#install">Install</a>
           <a href="#faq">FAQ</a>
         </div>
-        <a class="btn white small js-download" href="https://github.com/idkthejayarora-jpg/choicky/releases/latest">Download</a>
+        <a class="btn white small js-download" href="https://github.com/idkthejayarora-jpg/choicky/releases/latest/download/choicky.apk">Download</a>
       </div>
     </nav>
 
@@ -302,7 +312,7 @@
         <h1><span class="silver">Find your people.</span><span class="dim">Put the feed down.</span></h1>
         <p class="lede">For anyone who finds it hard to meet new people. Pick your hobbies, join a small plan this week, and the people you meet there become your circle.</p>
         <div class="ctas">
-          <a class="btn white js-download" href="https://github.com/idkthejayarora-jpg/choicky/releases/latest">
+          <a class="btn white js-download" href="https://github.com/idkthejayarora-jpg/choicky/releases/latest/download/choicky.apk">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
             Download APK
           </a>
@@ -312,6 +322,7 @@
           </a>
         </div>
         <p class="meta js-meta">Free · Android 8.0 and up</p>
+        <p class="platform js-platform" hidden>Choicky is an Android app. Open this page on your Android phone to install it.</p>
       </div>
 
       <div class="stage" aria-hidden="true">
@@ -351,17 +362,22 @@
       </div>
       <div class="film glass reveal js-film">
         <video class="js-video" muted loop playsinline preload="none" poster="/video/choicky-film.jpg"
-          data-h="/video/choicky-film.mp4?v=1" data-v="/video/choicky-film-vertical.mp4?v=1"
+          data-h="/video/choicky-film.mp4?v=2" data-v="/video/choicky-film-vertical.mp4?v=2"
           data-poster-v="/video/choicky-film-vertical.jpg"
           aria-label="How Choicky works: a screen-time nudge, a small bouldering plan, saying who came, and the people you met coming first.">
-          <source src="/video/choicky-film.mp4?v=1" type="video/mp4">
+          <source src="/video/choicky-film.mp4?v=2" type="video/mp4">
         </video>
+        <button class="sound js-sound" type="button" aria-pressed="false" aria-label="Turn the sound on">
+          <svg class="i-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5m0-5-5 5"/></svg>
+          <svg class="i-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.3a8 8 0 0 1 0 11.4"/></svg>
+          <span class="t">Tap for sound</span>
+        </button>
         <button class="play js-play" type="button" aria-label="Pause the film">
           <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
           <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>
         </button>
       </div>
-      <div class="film-notes reveal"><span class="pill">Real app screens</span><span class="pill">No sound needed</span><span class="pill">Free on Android</span></div>
+      <div class="film-notes reveal"><span class="pill">Real app screens</span><span class="pill">Best with sound on</span><span class="pill">Free on Android</span></div>
     </section>
 
     <section id="nudge">
@@ -483,8 +499,9 @@
         <svg class="rings" viewBox="0 0 120 80" aria-hidden="true"><use href="#rings"/></svg>
         <h2><span class="silver">Go find your people.</span></h2>
         <p class="sub">Success looks like opening Choicky less and seeing people more.</p>
-        <div class="ctas"><a class="btn white js-download" href="https://github.com/idkthejayarora-jpg/choicky/releases/latest">Download APK</a></div>
+        <div class="ctas"><a class="btn white js-download" href="https://github.com/idkthejayarora-jpg/choicky/releases/latest/download/choicky.apk">Download APK</a></div>
         <p class="meta js-meta-2"></p>
+        <p class="platform js-platform" hidden>Choicky is an Android app. Open this page on your Android phone to install it.</p>
       </div>
     </section>
 
@@ -503,6 +520,7 @@
         <details><summary>Which cities?</summary><p>Bengaluru, Mumbai, Delhi NCR, Hyderabad, Pune, Chennai, Kolkata, Ahmedabad, Jaipur, Chandigarh, Kochi, Goa, Indore and Lucknow. Plans and Discover only show people in your city.</p></details>
         <details><summary>Why would it ask for Usage Access?</summary><p>Only if you turn on the screen-time nudge. It lets Choicky see how long each social app was open today. That's read on the phone and never uploaded.</p></details>
         <details><summary>Android says the app is from an unknown source.</summary><p>That's standard for any app installed outside Google Play. The source code is public on GitHub, and every APK is built there by GitHub Actions.</p></details>
+        <details><summary>Android says "App not installed".</summary><p>If you have an earlier test build of Choicky, uninstall it first, then install the new APK. Early test builds were signed with a different key, and Android won't update an app across keys.</p></details>
         <details><summary>iPhone?</summary><p>Not yet. Android comes first.</p></details>
       </div>
     </section>
@@ -526,7 +544,7 @@
     }, { rootMargin: "0px 0px -8% 0px" });
     document.querySelectorAll(".reveal").forEach((el) => io ? io.observe(el) : el.classList.add("in"));
 
-    // The film plays muted while it's on screen. Phones get the vertical cut.
+    // The film plays muted while it's on screen, with a button for sound. Phones get the vertical cut.
     const film = document.querySelector(".js-film"), video = document.querySelector(".js-video"), play = document.querySelector(".js-play");
     if (film && video) {
       if (matchMedia("(max-width: 700px)").matches) {
@@ -543,6 +561,20 @@
       video.addEventListener("play", sync); video.addEventListener("pause", sync); sync();
       play.addEventListener("click", () => {
         if (video.paused) { userPaused = false; video.play().catch(() => {}); } else { userPaused = true; video.pause(); }
+      });
+      // Browsers only autoplay muted. Turning the sound on starts the film from the top,
+      // because the sound is cut to the picture.
+      const sound = document.querySelector(".js-sound");
+      sound.addEventListener("click", () => {
+        video.muted = !video.muted;
+        film.classList.toggle("loud", !video.muted);
+        sound.setAttribute("aria-pressed", String(!video.muted));
+        sound.setAttribute("aria-label", video.muted ? "Turn the sound on" : "Mute the film");
+        if (!video.muted) {
+          if (video.currentTime > 1) video.currentTime = 0;
+          userPaused = false;
+          video.play().catch(() => {});
+        }
       });
       if ("IntersectionObserver" in window) {
         new IntersectionObserver(([e]) => {
@@ -563,8 +595,11 @@
       }, { passive: true });
     }
 
-    // Point the buttons straight at the newest APK when a release exists;
-    // otherwise they fall back to the Releases page.
+    // Not on Android: say so next to the buttons. The download still works, for sending the file on.
+    if (!/Android/i.test(navigator.userAgent)) document.querySelectorAll(".js-platform").forEach((p) => { p.hidden = false; });
+
+    // The buttons link to releases/latest/download/choicky.apk, which GitHub redirects to the
+    // newest APK, so they work without this. This only fills in the version line.
     (async () => {
       try {
         const r = await fetch("https://api.github.com/repos/idkthejayarora-jpg/choicky/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
@@ -572,12 +607,11 @@
         const rel = await r.json();
         const apk = (rel.assets || []).find((a) => a.name.endsWith(".apk"));
         if (!apk) return;
-        document.querySelectorAll(".js-download").forEach((a) => { a.href = apk.browser_download_url; a.setAttribute("download", ""); });
         const version = rel.tag_name.replace(/^v/, "").replace(/-build\.\d+$/, "");
         const line = `Version ${version} · ${(apk.size / 1048576).toFixed(1)} MB · Android 8.0 and up`;
         document.querySelector(".js-meta").textContent = line;
         document.querySelector(".js-meta-2").textContent = line;
-      } catch (_) { /* offline or rate-limited: keep the Releases link */ }
+      } catch (_) { /* offline or rate-limited: the line keeps its default */ }
     })();
   </script>
 </body>
