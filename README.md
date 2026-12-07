@@ -144,24 +144,26 @@ You need JDK 17 and the Android SDK (API 36). Android Studio provides both.
 ## Signing (for sharing or Google Play)
 
 ```bash
-keytool -genkeypair -v -keystore choicky.jks -alias choicky \
-  -keyalg RSA -keysize 4096 -validity 10000
-base64 -w0 choicky.jks > choicky.jks.b64     # macOS: base64 -i choicky.jks
+keytool -genkeypair -v -keystore choicky.p12 -storetype PKCS12 -alias choicky \
+  -keyalg RSA -keysize 4096 -validity 10950
+base64 -w0 choicky.p12 > choicky.p12.b64     # macOS: base64 -i choicky.p12
 ```
 
-Add these repository secrets under *Settings → Secrets and variables →
+Add two repository secrets under *Settings → Secrets and variables →
 Actions*:
 
 | Secret | Value |
 |---|---|
-| `CHOICKY_KEYSTORE_B64` | contents of `choicky.jks.b64` |
-| `CHOICKY_KEYSTORE_PASSWORD` | keystore password |
-| `CHOICKY_KEY_ALIAS` | `choicky` |
-| `CHOICKY_KEY_PASSWORD` | key password |
+| `CHOICKY_KEYSTORE_B64` | contents of `choicky.p12.b64` |
+| `CHOICKY_KEYSTORE_PASSWORD` | the keystore password |
+
+The key alias defaults to `choicky`, and the key password to the keystore
+password (a PKCS12 keystore has one password). `CHOICKY_KEY_ALIAS` and
+`CHOICKY_KEY_PASSWORD` override them for a keystore made differently.
 
 The next run then produces a signed `app-release.apk` and the
 `app-release.aab` that Google Play needs. Back up the keystore: you can't
-publish updates without it. Never commit it (it is in `.gitignore`).
+publish updates without it. Never commit it (`*.jks`, `*.p12` and `*.keystore` are in `.gitignore`).
 
 ## Architecture
 

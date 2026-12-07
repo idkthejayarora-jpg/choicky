@@ -200,13 +200,31 @@ jobs:
           path: smoke/
           if-no-files-found: warn
 
+  # The live server the APKs talk to: does it answer, and is its database connected?
+  # The answer is in each run's summary, and as a notice or warning on the run.
+  live-server:
+    name: Live server check
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ask the live server for its health
+        run: |
+          HEALTH=$(curl -sS -m 20 "$CHOICKY_API_URL/api/health" 2>&1 || true)
+          echo "\`$CHOICKY_API_URL/api/health\` answered: \`$HEALTH\`" >> "$GITHUB_STEP_SUMMARY"
+          case "$HEALTH" in
+            *'"database":"ok"'*) echo "::notice title=Live server::ready: $HEALTH" ;;
+            *'"database":"missing"'*) echo "::warning title=Live server::no database: set DATABASE_URL on Railway. $HEALTH" ;;
+            *) echo "::warning title=Live server::not answering: $HEALTH" ;;
+          esac
+
   # When main changes and the smoke test passes, publish the APK as a GitHub
   # Release. The download page in web/ (deployed on Railway) links to
   # releases/latest, so it always serves the newest tested build.
   release:
     name: Publish release
     needs: [build, smoke]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # A push to main, or "Run workflow" on main in the Actions tab (say, after adding the signing secrets).
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -232,7 +250,7 @@ jobs:
           REL=$(ls out/apk/release/*.apk | head -1)
           if [[ "$REL" != *unsigned* ]]; then
             cp "$REL" choicky.apk
-            NOTE="Signed release build from ${GITHUB_SHA::7}."
+            NOTE="Signed release build from ${GITHUB_SHA::7}, with Choicky's permanent key: later releases install over it. If you have an older test build of Choicky (signed with a temporary key), uninstall it first."
           else
             cp out/apk/debug/*.apk choicky.apk
             NOTE="Debug build from ${GITHUB_SHA::7}. The signing secrets aren't set, so this APK is signed with a temporary CI key: uninstall the previous version before installing this one. Add the CHOICKY_KEYSTORE secrets (see README) for releases that update in place."

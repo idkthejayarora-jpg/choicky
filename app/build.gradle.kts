@@ -31,17 +31,23 @@ android {
         if (keystorePath != null) {
             create("release") {
                 storeFile = file(keystorePath)
-                storePassword = System.getenv("CHOICKY_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("CHOICKY_KEY_ALIAS")
-                keyPassword = System.getenv("CHOICKY_KEY_PASSWORD")
+                // Two secrets are enough: a PKCS12 keystore uses one password for the store and its key,
+                // and the alias defaults to "choicky". CHOICKY_KEY_ALIAS / CHOICKY_KEY_PASSWORD still override.
+                val storePass = System.getenv("CHOICKY_KEYSTORE_PASSWORD")
+                storePassword = storePass
+                keyAlias = System.getenv("CHOICKY_KEY_ALIAS")?.ifBlank { null } ?: "choicky"
+                keyPassword = System.getenv("CHOICKY_KEY_PASSWORD")?.ifBlank { null } ?: storePass
             }
         }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Not minified yet: CI runs the full sign-up, match and chat test on the debug build only,
+            // so the published release keeps the same code. Turn R8 back on once the release build
+            // gets that test too.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
         }
