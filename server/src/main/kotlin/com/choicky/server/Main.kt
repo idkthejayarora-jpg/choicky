@@ -31,6 +31,7 @@ import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.forwardedheaders.XForwardedHeaders
 import io.ktor.server.plugins.origin
+import io.ktor.server.plugins.partialcontent.PartialContent
 import io.ktor.server.plugins.ratelimit.RateLimit
 import io.ktor.server.plugins.ratelimit.RateLimitName
 import io.ktor.server.plugins.ratelimit.rateLimit
@@ -158,6 +159,8 @@ fun Application.choicky(s: Services) {
             call.respond(HttpStatusCode.TooManyRequests, ApiError("rate_limited", "Slow down a little and try again."))
         }
     }
+    // Byte ranges, so the site's film plays in Safari, which won't play a video without them.
+    install(PartialContent)
     install(RateLimit) {
         register(RateLimitName("auth")) {
             rateLimiter(limit = 20, refillPeriod = 1.minutes)
@@ -204,7 +207,7 @@ fun Application.choicky(s: Services) {
             staticFiles("/", dir) {
                 contentType { f -> if (f.extension == "otf") ContentType("font", "otf") else null }
                 cacheControl { f ->
-                    if (f.extension in setOf("webp", "svg", "png", "otf")) listOf(CacheControl.MaxAge(2_592_000)) else listOf(CacheControl.NoCache(null))
+                    if (f.extension in setOf("webp", "svg", "png", "jpg", "otf", "mp4")) listOf(CacheControl.MaxAge(2_592_000)) else listOf(CacheControl.NoCache(null))
                 }
             }
         }

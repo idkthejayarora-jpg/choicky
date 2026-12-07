@@ -37,6 +37,7 @@ dependencies {
     implementation("io.ktor:ktor-server-rate-limit:$ktor")
     implementation("io.ktor:ktor-server-forwarded-header:$ktor")
     implementation("io.ktor:ktor-server-call-logging:$ktor")
+    implementation("io.ktor:ktor-server-partial-content:$ktor")
     implementation("org.postgresql:postgresql:42.7.15")
     implementation("com.zaxxer:HikariCP:7.1.0")
     implementation("ch.qos.logback:logback-classic:1.6.8")

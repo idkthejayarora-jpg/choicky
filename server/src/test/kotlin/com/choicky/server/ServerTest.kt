@@ -38,13 +38,16 @@ import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
@@ -203,6 +206,11 @@ class ServerTest {
             val font = c.get("/fonts/inter_regular.otf")
             assertEquals(HttpStatusCode.OK, font.status)
             assertEquals("font/otf", font.headers["Content-Type"])
+            // Safari only plays a video it can fetch in byte ranges.
+            val part = c.get("/img/people.webp") { header(HttpHeaders.Range, "bytes=0-1") }
+            assertEquals(HttpStatusCode.PartialContent, part.status)
+            assertEquals(2, part.bodyAsBytes().size)
+            assertTrue(part.headers[HttpHeaders.ContentRange].orEmpty().startsWith("bytes 0-1/"), part.headers.toString())
             val api = c.get("/api/me") { bearerAuth("x") }
             assertEquals(HttpStatusCode.ServiceUnavailable, api.status)
             assertEquals("no_database", api.error().error)

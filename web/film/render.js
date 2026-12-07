@@ -1,0 +1,69 @@
+// Renders web/film/film.html to MP4, frame by frame, so every run gives the same film.
+//   node web/film/render.js [h|v|both] [--fps 30] [--from 0 --to 35] [--stills 4,12.5,...]
+// Needs Playwright (Chromium) and ffmpeg. Writes web/site/video/choicky-film[-vertical].mp4 and a poster.
+const { chromium } = require("playwright");
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const { execFileSync } = require("child_process");
+
+const ROOT = path.resolve(__dirname, "../..");
+const OUT = path.join(ROOT, "web/site/video");
+const args = process.argv.slice(2);
+const opt = (name, d) => { const i = args.indexOf("--" + name); return i >= 0 ? args[i + 1] : d; };
+const which = ["h", "v", "both"].includes(args[0]) ? args[0] : "both";
+const FPS = Number(opt("fps", 30));
+const stills = opt("stills", null);
+const TYPES = { ".html": "text/html", ".webp": "image/webp", ".otf": "font/otf", ".js": "text/javascript" };
+
+const server = http.createServer((req, res) => {
+  const p = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
+  if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { "Content-Type": TYPES[path.extname(p)] || "application/octet-stream" });
+  fs.createReadStream(p).pipe(res);
+});
+
+(async () => {
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}/web/film/film.html`;
+  const browser = await chromium.launch();
+  fs.mkdirSync(OUT, { recursive: true });
+  for (const fmt of which === "both" ? ["h", "v"] : [which]) {
+    const [w, h] = fmt === "v" ? [1080, 1920] : [1920, 1080];
+    const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    page.on("pageerror", (e) => console.error("page error:", e.message));
+    await page.goto(`${base}?fmt=${fmt}`);
+    await page.evaluate(() => window.ready);
+    const dur = await page.evaluate(() => window.DUR);
+    if (stills) {
+      for (const t of stills.split(",").map(Number)) {
+        await page.evaluate((t) => window.seek(t), t);
+        await page.screenshot({ path: path.join(OUT, `../../film/still-${fmt}-${t}.png`) });
+      }
+      console.log(fmt, "stills written");
+      await page.close();
+      continue;
+    }
+    const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "film-"));
+    const from = Number(opt("from", 0)), to = Number(opt("to", dur));
+    const n = Math.round((to - from) * FPS);
+    const t0 = Date.now();
+    for (let i = 0; i < n; i++) {
+      await page.evaluate((t) => window.seek(t), from + i / FPS);
+      await page.screenshot({ path: path.join(dir, `f${String(i).padStart(5, "0")}.jpg`), type: "jpeg", quality: 94 });
+      if (i % 150 === 0) console.log(fmt, `frame ${i}/${n}`, `${((Date.now() - t0) / 1000).toFixed(0)}s`);
+    }
+    const name = fmt === "v" ? "choicky-film-vertical" : "choicky-film";
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", path.join(dir, "f%05d.jpg"),
+      "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-tune", "animation", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+      path.join(OUT, name + ".mp4")], { stdio: "inherit" });
+    // Poster: the moment the film says what Choicky is.
+    await page.evaluate((t) => window.seek(t), 9.35);
+    await page.screenshot({ path: path.join(OUT, name + ".jpg"), type: "jpeg", quality: 86 });
+    fs.rmSync(dir, { recursive: true, force: true });
+    console.log(fmt, "done:", name + ".mp4", (fs.statSync(path.join(OUT, name + ".mp4")).size / 1048576).toFixed(1), "MB");
+    await page.close();
+  }
+  await browser.close();
+  server.close();
+})().catch((e) => { console.error(e); process.exit(1); });

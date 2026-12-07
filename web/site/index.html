@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Choicky: meet people by doing things</title>
-  <meta name="description" content="A hobby-first social app for Android. Small plans in your city this week, and people who share your hobbies. The people you meet at plans come first.">
+  <title>Choicky: find your people</title>
+  <meta name="description" content="A social app for making friends, for anyone who finds it hard to meet new people. Small hobby plans in your city this week, and the people you meet there come first. Free on Android, open to everyone.">
   <meta name="theme-color" content="#000000">
-  <meta property="og:title" content="Choicky: meet people by doing things">
-  <meta property="og:description" content="Small plans in your city, and the people who share your hobbies. Not by scrolling.">
-  <meta property="og:image" content="/img/people.webp">
+  <meta property="og:title" content="Choicky: find your people">
+  <meta property="og:description" content="Put the feed down. Small hobby plans in your city, and the people you meet there become your circle.">
+  <meta property="og:image" content="/video/choicky-film.jpg">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/inter_display_bold.otf" as="font" type="font/otf" crossorigin>
   <style>
@@ -125,9 +125,14 @@
     .device { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 290px; padding: 9px; border-radius: 52px; z-index: 2; }
     .device img { width: 100%; aspect-ratio: 560 / 1213; object-fit: cover; object-position: top; border-radius: 44px; }
     .float { position: absolute; z-index: 3; padding: 16px 18px; border-radius: 24px; animation: bob 7s ease-in-out infinite alternate; }
-    .float.match { left: 0; top: 108px; width: 250px; }
+    .float.match { left: 0; top: 150px; width: 252px; }
     .float.who { right: 0; bottom: 92px; width: 228px; animation-delay: -3.5s; }
-    .float.tag { right: 34px; top: 64px; padding: 10px 16px; border-radius: 999px; font: 600 13px/1 var(--text); animation-delay: -1.5s; }
+    .float.nudge { right: 0; top: 40px; width: 262px; padding: 13px 15px; border-radius: 22px; animation-delay: -1.5s; }
+    .nt { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink3); margin-bottom: 7px; }
+    .nt b { font: 600 12px/1 var(--text); color: var(--ink2); letter-spacing: 0; flex: 1; }
+    .nt .ic { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; background: linear-gradient(180deg, #1b3a6b, #060a14); box-shadow: inset 0 0 0 .5px rgba(255,255,255,.3); }
+    .float.nudge strong { display: block; font-size: 14.5px; font-weight: 600; letter-spacing: -0.01em; }
+    .float.nudge small { margin-top: 2px; font-size: 13px; }
     @keyframes bob { to { translate: 0 -12px; } }
     .faces { display: flex; margin-bottom: 12px; }
     .faces i { width: 40px; height: 40px; border-radius: 50%; border: 2px solid rgba(255,255,255,.85); background: linear-gradient(160deg, #b9867a, #4a2f2a); }
@@ -145,7 +150,7 @@
       .stage { height: 560px; } .device { width: 240px; border-radius: 44px; } .device img { border-radius: 36px; }
       .float.match { width: 200px; top: 40px; padding: 13px 14px; } .float.match b { font-size: 16px; }
       .float.who { width: 180px; bottom: 30px; padding: 13px 14px; } .tick { font-size: 14px; padding: 5px 0; }
-      .float.tag { display: none; }
+      .float.nudge { display: none; }
     }
     @media (prefers-reduced-motion: reduce) { .float, .beam, .strip .track { animation: none !important; } }
 
@@ -171,6 +176,7 @@
     .step .shot { margin: 26px auto 0; width: 78%; height: 300px; overflow: hidden; border-radius: 30px 30px 0 0;
       box-shadow: 0 0 0 1px rgba(255,255,255,.14), 0 0 0 7px rgba(255,255,255,.04); -webkit-mask: linear-gradient(#000 60%, transparent); mask: linear-gradient(#000 60%, transparent); }
     .step .shot img { width: 100%; }
+    .step .shot img.low { margin-top: -42%; }
     @media (max-width: 900px) { .steps { grid-template-columns: 1fr; max-width: 520px; margin-inline: auto; } }
 
     .split { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: center; }
@@ -192,12 +198,24 @@
     .more { display: inline-flex; gap: 8px; align-items: center; margin-top: 22px; color: var(--ink); font-weight: 600; border-bottom: 1px solid var(--ink4); padding-bottom: 3px; transition: border-color .2s; }
     .more:hover { border-color: var(--ink); }
 
-    .statement { padding: 64px; border-radius: 40px; display: grid; grid-template-columns: 1.15fr .85fr; gap: 40px; overflow: hidden; }
-    .statement .device { position: relative; left: auto; top: auto; translate: none; width: 270px; margin: 0 auto -150px; align-self: end; }
-    .statement .notes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 28px; }
+    /* The film */
+    .film { margin-top: 44px; padding: 10px; border-radius: 36px; }
+    .film video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 27px; background: #000; position: relative; z-index: 3; }
+    .film .play { position: absolute; z-index: 4; right: 26px; bottom: 26px; width: 52px; height: 52px; border-radius: 50%; border: 0; cursor: pointer;
+      display: grid; place-items: center; color: #fff; background: rgba(20,20,22,.5); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); transition: transform .2s var(--ease), background .2s; }
+    .film .play:hover { background: rgba(40,40,44,.7); transform: scale(1.05); }
+    .film .play svg { width: 20px; height: 20px; fill: currentColor; }
+    .film .play .i-play { display: none; } .film.paused .play .i-play { display: block; } .film.paused .play .i-pause { display: none; }
+    .film.paused .play { width: 76px; height: 76px; right: 50%; bottom: 50%; translate: 50% 50%; background: rgba(255,255,255,.14); }
+    .film.paused .play svg { width: 28px; height: 28px; }
+    .film-notes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
     .pill { padding: 10px 16px; border-radius: 999px; font-size: 14px; color: var(--ink2); box-shadow: inset 0 0 0 1px var(--hair); background: rgba(255,255,255,.03); }
-    .fine { margin-top: 26px; font-size: 14px; color: var(--ink3); max-width: 34em; }
-    @media (max-width: 900px) { .statement { grid-template-columns: 1fr; padding: 40px 26px; } .statement .device { margin-bottom: -170px; } }
+    @media (max-width: 700px) {
+      .film { max-width: 420px; margin-inline: auto; }
+      .film video { aspect-ratio: 9 / 16; }
+      .film .play { right: 18px; bottom: 18px; }
+    }
 
     .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 44px; }
     @media (max-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } }
@@ -268,9 +286,9 @@
           Choicky
         </a>
         <div class="links">
+          <a href="#film">The film</a>
           <a href="#how">How it works</a>
-          <a href="#matching">Matching</a>
-          <a href="#women">Women only</a>
+          <a href="#circle">Your circle</a>
           <a href="#install">Install</a>
           <a href="#faq">FAQ</a>
         </div>
@@ -280,15 +298,18 @@
 
     <header class="hero">
       <div>
-        <div class="over">Android · Free · 18+</div>
-        <h1><span class="silver">Meet people by doing things.</span><span class="dim">Not by scrolling.</span></h1>
-        <p class="lede">Small plans in your city this week, and the people who share your hobbies. Go to a plan, and the people you meet there come first.</p>
+        <div class="over">Android · Free · Open to everyone</div>
+        <h1><span class="silver">Find your people.</span><span class="dim">Put the feed down.</span></h1>
+        <p class="lede">For anyone who finds it hard to meet new people. Pick your hobbies, join a small plan this week, and the people you meet there become your circle.</p>
         <div class="ctas">
           <a class="btn white js-download" href="https://github.com/idkthejayarora-jpg/choicky/releases/latest">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
             Download APK
           </a>
-          <a class="btn glass" href="#matching">How matching works</a>
+          <a class="btn glass" href="#film">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>
+            Watch the film
+          </a>
         </div>
         <p class="meta js-meta">Free · Android 8.0 and up</p>
       </div>
@@ -296,18 +317,22 @@
       <div class="stage" aria-hidden="true">
         <svg class="rings" viewBox="0 0 120 80"><use href="#rings"/></svg>
         <div class="device glass"><img src="/img/people.webp" alt="" width="560" height="1213"></div>
+        <div class="float nudge glass">
+          <div class="nt"><span class="ic"><svg width="14" height="10" viewBox="0 0 120 80"><circle cx="46" cy="40" r="28" fill="none" stroke="#fff" stroke-width="10"/><circle cx="74" cy="40" r="28" fill="none" stroke="#0a84ff" stroke-width="10"/></svg></span><b>Choicky</b>now</div>
+          <strong>1h 12m on social media today</strong>
+          <small>You've reached your 1h limit. See what's on near you this week.</small>
+        </div>
         <div class="float match glass">
           <div class="faces"><i></i><i></i></div>
-          <b>It's a match</b>
-          <small>You and Meera met at Thursday bouldering.</small>
+          <b>You met at Thursday bouldering</b>
+          <small>Kabir: Neel and Zoya are in. Chess after?</small>
         </div>
         <div class="float who glass">
           <div class="h">Who came?</div>
-          <div class="tick on"><span></span>Sana</div>
-          <div class="tick on"><span></span>Anya</div>
-          <div class="tick"><span></span>Kabir</div>
+          <div class="tick on"><span></span>Meera</div>
+          <div class="tick on"><span></span>Kabir</div>
+          <div class="tick on"><span></span>Neel</div>
         </div>
-        <div class="float tag glass">Women only</div>
       </div>
     </header>
   </div>
@@ -319,6 +344,46 @@
   </div>
 
   <div class="wrap">
+    <section id="film">
+      <div class="reveal">
+        <div class="over">The film · 35 seconds</div>
+        <h2><span class="silver">From the feed</span> <span class="dim">to your people.</span></h2>
+      </div>
+      <div class="film glass reveal js-film">
+        <video class="js-video" muted loop playsinline preload="none" poster="/video/choicky-film.jpg"
+          data-h="/video/choicky-film.mp4?v=1" data-v="/video/choicky-film-vertical.mp4?v=1"
+          data-poster-v="/video/choicky-film-vertical.jpg"
+          aria-label="How Choicky works: a screen-time nudge, a small bouldering plan, saying who came, and the people you met coming first.">
+          <source src="/video/choicky-film.mp4?v=1" type="video/mp4">
+        </video>
+        <button class="play js-play" type="button" aria-label="Pause the film">
+          <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+          <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>
+        </button>
+      </div>
+      <div class="film-notes reveal"><span class="pill">Real app screens</span><span class="pill">No sound needed</span><span class="pill">Free on Android</span></div>
+    </section>
+
+    <section id="nudge">
+      <div class="halo" style="right:-20vw; top:20%" aria-hidden="true"></div>
+      <div class="split flip">
+        <div class="phone-col reveal">
+          <div class="halo" aria-hidden="true"></div>
+          <div class="device glass"><img src="/img/screentime.webp" alt="The screen-time nudge settings: a one-hour daily limit, and 1 hour 12 minutes on social apps today" loading="lazy" width="560" height="1213"></div>
+        </div>
+        <div class="reveal">
+          <div class="over">It starts with the feed</div>
+          <h2><span class="silver">Less scrolling.</span> <span class="dim">More plans.</span></h2>
+          <p class="sub">Set a daily limit for Instagram, YouTube and other social apps. When you pass it, Choicky sends one notification with your next plan, or what's on near you this week.</p>
+          <div class="list glass">
+            <div class="row"><div class="icon"><svg viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></svg></div><div><b>Your limit</b><span>30 minutes to 3 hours a day. Untick any app you use for work or study.</span></div></div>
+            <div class="row"><div class="icon"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"/></svg></div><div><b>A nudge, not a lecture</b><span>One notification, then at most every 30 minutes, 3 a day. Nothing is blocked.</span></div></div>
+            <div class="row"><div class="icon"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg></div><div><b>Stays on your phone</b><span>Usage is read on the device and never uploaded. It's off until you turn it on.</span></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="how">
       <div class="reveal">
         <div class="over">How it works</div>
@@ -326,61 +391,46 @@
       </div>
       <div class="steps">
         <article class="step glass reveal">
-          <div class="n">01 · DISCOVER</div>
-          <h3>People who share what you do</h3>
-          <p>Swipe through people in your city. A rare hobby you share, like pottery, counts for more than a common one, like cafés.</p>
-          <div class="shot"><img src="/img/people.webp" alt="Discover: Meera, 27, who shares pottery, bouldering and books" loading="lazy" width="560" height="1213"></div>
+          <div class="n">01 · JOIN</div>
+          <h3>A small plan, this week</h3>
+          <p>A Thursday climb, board games and chai, an easy 5k. Two to twenty people, built around a hobby, so there's always something to do and talk about.</p>
+          <div class="shot"><img src="/img/plans.webp" alt="Plans open in Pune: Thursday bouldering, board games and chai, a 5k, wheel-throwing and Sunday chess" loading="lazy" width="560" height="1213"></div>
         </article>
         <article class="step glass reveal">
-          <div class="n">02 · PLANS</div>
-          <h3>Small plans, this week</h3>
-          <p>A Thursday climb, a Sunday chess table. Join one, or host your own for 2 to 20 people. Only people who join see where.</p>
-          <div class="shot"><img src="/img/plans.webp" alt="Plans: your plans, and plans open in Pune, including a women-only pottery night" loading="lazy" width="560" height="1213"></div>
-        </article>
-        <article class="step glass reveal">
-          <div class="n">03 · MEET</div>
+          <div class="n">02 · MEET</div>
           <h3>Say who came</h3>
-          <p>After a plan, tick who you saw. The people you met move to the top of Discover, and a match with one of them counts for more.</p>
-          <div class="shot"><img src="/img/checkin.webp" alt="A plan after it started, with the Who came? checklist" loading="lazy" width="560" height="1213"></div>
+          <p>Afterwards, tick the people you met. Nobody sees who ticked whom, and nobody can check themselves in.</p>
+          <div class="shot"><img class="low" src="/img/checkin.webp" alt="Thursday bouldering after it happened, with Meera, Kabir and Neel ticked under Who came?" loading="lazy" width="560" height="1213"></div>
+        </article>
+        <article class="step glass reveal">
+          <div class="n">03 · STAY</div>
+          <h3>Your people come first</h3>
+          <p>The people you met show up first in Discover, with the plan you shared. Say hi, and plan the next one together.</p>
+          <div class="shot"><img src="/img/people.webp" alt="Discover: Kabir, 28, here for new friends, who shares bouldering, chess and coding" loading="lazy" width="560" height="1213"></div>
         </article>
       </div>
     </section>
 
-    <section id="matching">
+    <section id="circle">
       <div class="halo" style="left:-20vw; top:10%" aria-hidden="true"></div>
       <div class="split">
         <div class="reveal">
-          <div class="over">Matching</div>
-          <h2><span class="silver">Showing up is the algorithm.</span></h2>
-          <p class="sub">There's no score you can see, not even your own. The rules aren't secret, though:</p>
+          <div class="over">Your circle</div>
+          <h2><span class="silver">Showing up is how it grows.</span></h2>
+          <p class="sub">Walking up to strangers is hard. A plan gives you a reason to be there, and a hobby gives you something to say. Choicky does the introductions after that, and the rules aren't secret:</p>
           <div class="rules glass">
-            <div class="rule"><div class="sign">+</div><div><b>Met at a plan</b><span>People you met at a plan rank near the top of your Discover.</span></div></div>
+            <div class="rule"><div class="sign">+</div><div><b>You met at a plan</b><span>People you met rank near the top of your Discover.</span></div></div>
             <div class="rule"><div class="sign">+</div><div><b>You turn up</b><span>What you share with people counts for more, and more again with people who turn up too.</span></div></div>
-            <div class="rule"><div class="sign">+</div><div><b>You match with someone from a plan</b><span>It counts for more than a match from swiping alone.</span></div></div>
+            <div class="rule"><div class="sign">+</div><div><b>You connect with someone from a plan</b><span>It counts for more than connecting from swiping alone.</span></div></div>
             <div class="rule"><div class="sign minus">−</div><div><b>You don't turn up</b><span>Skipping a plan you joined, or leaving or cancelling at the last minute, counts against you. It fades with time.</span></div></div>
-            <div class="rule"><div class="sign eq">=</div><div><b>It can't invent chemistry</b><span>Showing up scales what you have in common. With nothing in common, it adds nothing. Filters always apply both ways.</span></div></div>
+            <div class="rule"><div class="sign eq">=</div><div><b>It can't invent common ground</b><span>Showing up scales what you already share. With nothing in common, it adds nothing.</span></div></div>
           </div>
           <a class="more" href="https://github.com/idkthejayarora-jpg/choicky/blob/main/docs/matchmaking.md">Read exactly how it works <span aria-hidden="true">→</span></a>
         </div>
         <div class="phone-col reveal">
           <div class="halo" aria-hidden="true"></div>
-          <div class="device glass"><img src="/img/match.webp" alt="It's a match: You and Meera met at Thursday bouldering" loading="lazy" width="560" height="1213"></div>
+          <div class="device glass"><img src="/img/thread.webp" alt="A chat with Kabir the day after bouldering: Neel and Zoya are in. Chess after?" loading="lazy" width="560" height="1213"></div>
         </div>
-      </div>
-    </section>
-
-    <section id="women">
-      <div class="statement glass reveal">
-        <div>
-          <div class="over">Women only</div>
-          <h2><span class="silver">Plans for women, hosted by women.</span></h2>
-          <p class="sub">Women can host plans that only women can see or join. Everyone else can't find them, not even with a link.</p>
-          <div class="notes">
-            <span class="pill">Hosted by women</span><span class="pill">Invisible to everyone else</span><span class="pill">Venue shown only to people going</span>
-          </div>
-          <p class="fine">Gender on Choicky is self-declared. Hosts can remove anyone before a plan starts, and anyone can be reported from their profile.</p>
-        </div>
-        <div class="device glass"><img src="/img/plans.webp" alt="" loading="lazy" width="560" height="1213"></div>
       </div>
     </section>
 
@@ -392,12 +442,16 @@
       </div>
       <div class="grid">
         <article class="card glass reveal">
-          <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></div>
-          <h3>Filters, both ways</h3><p>Who you want to meet, age, distance, what you're looking for and religion. You only see people who would see you.</p>
+          <div class="icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M15 14.2c2.6-.4 4.7 1.2 5.3 4.3"/></svg></div>
+          <h3>Open to everyone</h3><p>Free, with no invite list and no paywall. Anyone 18+ in a city we cover can join a plan, or host one.</p>
         </article>
         <article class="card glass reveal">
-          <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></div>
-          <h3>Thirty likes a day</h3><p>Enough to be choosy, not enough to spray. Passing is never limited, and nobody pays to be seen.</p>
+          <div class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.2c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2"/><path d="M9.2 9.6h.01M14.8 9.6h.01" stroke-width="2.4"/></svg></div>
+          <h3>Friends first</h3><p>Say you're here for new friends, and people only looking to date never show up for you, or you for them.</p>
+        </article>
+        <article class="card glass reveal">
+          <div class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></div>
+          <h3>Small on purpose</h3><p>Plans are 2 to 20 people. Nobody gets lost in a crowd, and nobody has to give a speech.</p>
         </article>
         <article class="card glass reveal">
           <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 12a8 7 0 1 1 3.5 5.8L4 19l1.2-3.4A6.8 6.8 0 0 1 4 12z"/></svg></div>
@@ -405,36 +459,12 @@
         </article>
         <article class="card glass reveal">
           <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/></svg></div>
-          <h3>Safer by default</h3><p>18+. Location is rounded to about a kilometre and photos lose their GPS tags. Block or report from any profile.</p>
-        </article>
-        <article class="card glass reveal">
-          <div class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="3"/><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/></svg></div>
-          <h3>The venue stays private</h3><p>Everyone in your city sees a plan's area. Only the people going see where exactly.</p>
+          <h3>Safer by default</h3><p>Plans are for public places, and only people going see the venue. Location is rounded to about a kilometre. Block or report anyone.</p>
         </article>
         <article class="card glass reveal">
           <div class="icon"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
           <h3>Private by design</h3><p>No ads and no tracking. The server keeps your profile, plans and messages, and nothing else. <a href="/delete.html">Delete your account</a> any time.</p>
         </article>
-      </div>
-    </section>
-
-    <section id="nudge">
-      <div class="halo" style="right:-20vw; top:20%" aria-hidden="true"></div>
-      <div class="split flip">
-        <div class="phone-col reveal">
-          <div class="halo" aria-hidden="true"></div>
-          <div class="device glass"><img src="/img/screentime.webp" alt="The screen-time nudge: 1 hour 12 minutes on social apps today, against a one-hour limit" loading="lazy" width="560" height="1213"></div>
-        </div>
-        <div class="reveal">
-          <div class="over">Optional</div>
-          <h2><span class="silver">A nudge, not a feed.</span></h2>
-          <p class="sub">Choose a daily limit, and Choicky sends one notification when Instagram, YouTube and other social apps pass it. It names your next plan instead of telling you off.</p>
-          <div class="list glass">
-            <div class="row"><div class="icon"><svg viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></svg></div><div><b>Your limit</b><span>30 minutes to 3 hours a day. Untick any app you use for work or study.</span></div></div>
-            <div class="row"><div class="icon"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"/></svg></div><div><b>One notification</b><span>Then a reminder every 30 minutes, at most 3 a day. Nothing is blocked.</span></div></div>
-            <div class="row"><div class="icon"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></svg></div><div><b>Stays on your phone</b><span>Usage is read on the device and never uploaded.</span></div></div>
-          </div>
-        </div>
       </div>
     </section>
 
@@ -447,11 +477,11 @@
       <div class="install">
         <div class="card glass reveal"><div class="n">1</div><h3>Download the APK</h3><p>Tap <b>Download APK</b> on your Android phone. Chrome may ask you to confirm.</p></div>
         <div class="card glass reveal"><div class="n">2</div><h3>Allow the install</h3><p>Open the file. If asked, let your browser <i>install unknown apps</i>, then tap Install.</p></div>
-        <div class="card glass reveal"><div class="n">3</div><h3>Make your profile</h3><p>Email and password, four photos, five hobbies and three prompts. Then swipe, or join a plan.</p></div>
+        <div class="card glass reveal"><div class="n">3</div><h3>Make your profile</h3><p>Four photos, five hobbies and three prompts. Then join a plan this week, or say hi to someone who shares a hobby.</p></div>
       </div>
       <div class="finale glass reveal">
         <svg class="rings" viewBox="0 0 120 80" aria-hidden="true"><use href="#rings"/></svg>
-        <h2><span class="silver">Go do the thing.</span></h2>
+        <h2><span class="silver">Go find your people.</span></h2>
         <p class="sub">Success looks like opening Choicky less and seeing people more.</p>
         <div class="ctas"><a class="btn white js-download" href="https://github.com/idkthejayarora-jpg/choicky/releases/latest">Download APK</a></div>
         <p class="meta js-meta-2"></p>
@@ -464,11 +494,12 @@
         <h2><span class="silver">Questions.</span></h2>
       </div>
       <div class="faq glass reveal">
-        <details><summary>Is it free?</summary><p>Yes. No ads, no subscription, and nobody pays to be seen or to send likes.</p></details>
-        <details><summary>Is it a dating app?</summary><p>It can be. You say what you're here for: a relationship, something casual, new friends, or still figuring it out. People looking only for friends never see people looking only to date, and the other way round.</p></details>
+        <details><summary>I find it hard to meet new people. Is this for me?</summary><p>That's who it's for. Plans are small and built around a hobby, so there's always something to do and something to talk about. You can go to a plan before you say a word to anyone in the app.</p></details>
+        <details><summary>Is it free?</summary><p>Yes. No ads, no subscription, and nobody pays to be seen.</p></details>
+        <details><summary>Is it a dating app?</summary><p>It's built for friends first. You say what you're here for, and if it's new friends, people only looking to date never see you, and you never see them. Some people are open to more, and that's up to them.</p></details>
+        <details><summary>Who can join?</summary><p>Anyone 18 or older in a city Choicky covers. There's no invite list, no waitlist and no paid tier. Anyone can host a plan, and hosts can remove someone from their plan before it starts.</p></details>
         <details><summary>Is there a score?</summary><p>Not one anyone can see, including you. Discover ranks people by the hobbies you share, lifts people you've met at plans, and favours people who turn up to the plans they join. <a href="https://github.com/idkthejayarora-jpg/choicky/blob/main/docs/matchmaking.md">Every rule is published</a>.</p></details>
         <details><summary>How does "Who came?" work?</summary><p>Once a plan starts, everyone on it can tick the people they saw, for three days. You count as there when other people who were there tick you, so nobody can check themselves in. Nobody sees who ticked whom.</p></details>
-        <details><summary>What are women-only plans?</summary><p>Plans hosted by women that only women can see or join. Gender is self-declared, so hosts can remove anyone before the plan starts, and anyone can be reported.</p></details>
         <details><summary>Which cities?</summary><p>Bengaluru, Mumbai, Delhi NCR, Hyderabad, Pune, Chennai, Kolkata, Ahmedabad, Jaipur, Chandigarh, Kochi, Goa, Indore and Lucknow. Plans and Discover only show people in your city.</p></details>
         <details><summary>Why would it ask for Usage Access?</summary><p>Only if you turn on the screen-time nudge. It lets Choicky see how long each social app was open today. That's read on the phone and never uploaded.</p></details>
         <details><summary>Android says the app is from an unknown source.</summary><p>That's standard for any app installed outside Google Play. The source code is public on GitHub, and every APK is built there by GitHub Actions.</p></details>
@@ -494,6 +525,32 @@
       entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
     }, { rootMargin: "0px 0px -8% 0px" });
     document.querySelectorAll(".reveal").forEach((el) => io ? io.observe(el) : el.classList.add("in"));
+
+    // The film plays muted while it's on screen. Phones get the vertical cut.
+    const film = document.querySelector(".js-film"), video = document.querySelector(".js-video"), play = document.querySelector(".js-play");
+    if (film && video) {
+      if (matchMedia("(max-width: 700px)").matches) {
+        video.poster = video.dataset.posterV;
+        video.querySelector("source").src = video.dataset.v;
+        video.load();
+      }
+      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let userPaused = still;
+      const sync = () => {
+        film.classList.toggle("paused", video.paused);
+        play.setAttribute("aria-label", video.paused ? "Play the film" : "Pause the film");
+      };
+      video.addEventListener("play", sync); video.addEventListener("pause", sync); sync();
+      play.addEventListener("click", () => {
+        if (video.paused) { userPaused = false; video.play().catch(() => {}); } else { userPaused = true; video.pause(); }
+      });
+      if ("IntersectionObserver" in window) {
+        new IntersectionObserver(([e]) => {
+          if (e.isIntersecting && !userPaused) video.play().catch(() => sync());
+          else if (!e.isIntersecting && !video.paused) video.pause();
+        }, { threshold: .35 }).observe(video);
+      }
+    }
 
     // Light on the glass follows the pointer.
     if (matchMedia("(pointer: fine)").matches) {
