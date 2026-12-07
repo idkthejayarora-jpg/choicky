@@ -3,21 +3,28 @@
 *Plans and people around the things you like doing.*
 
 Choicky is an Android app for meeting people through hobbies: a mix of a
-hobby-first dating and friends app and a local plans app. It has a clean,
-dark, Apple-style glass interface. Success means plans attended, not
-minutes in the app, so there is no feed.
+hobby-first dating and friends app and a local plans app. It has a quiet,
+dark, iOS-style interface: system grays, one blue accent, no gradients.
 
-- **Plans.** The home tab. Small plans in your city this week (a Thursday
-  climb, a Sunday chess table), filtered by kind of hobby. Join one, or host
-  your own for 2 to 20 people. The venue is only shown to people who join.
-- **People.** Six picks a day, chosen by shared hobbies. A profile is
-  hobbies plus up to three prompt answers, no photos. You like one hobby or
-  one answer, with an optional line of comment, and you have eight likes a
-  day.
-- **Chats.** When a like goes both ways, you can talk. There are no read
-  receipts and no typing dots, so there's nothing to keep checking.
-- **You.** Your profile as others see it, your account, and the screen-time
-  nudge.
+- **Your profile.** Email and password, then a short builder: name,
+  birthday, gender, who you want to meet, what you're looking for,
+  religion (optional), city, **4 to 6 photos**, **5 to 10 hobbies** and
+  **3 prompts**. Nobody appears in Discover until all of it is done.
+- **Discover.** A swipe deck. Drag a card right to like, left to pass, or
+  use the buttons; tap a photo's edges to flip through photos, or its
+  lower part for the whole profile. People who share your hobbies come
+  first, and a rare shared hobby (pottery) counts for more than a common
+  one (cafés). Thirty likes a day; passing is never limited.
+- **Filters.** Who you want to meet, age, distance, what they're looking
+  for and religion. Filters apply both ways: you only see people whose own
+  filters include you.
+- **Match.** When a like goes both ways, both faces swing in and overlap
+  like the logo, and you can send a message straight away.
+- **Plans.** Small plans in your city this week (a Thursday climb, a Sunday
+  chess table). Join one, or host your own for 2 to 20 people. The venue
+  is only shown to people who join.
+- **Matches.** New matches, then conversations. No read receipts and no
+  typing dots, so there's nothing to keep checking.
 - **Screen-time nudge.** Optional. Choose a daily limit (30 minutes to 3
   hours) and Choicky sends one notification when the social apps on your
   phone (Instagram, YouTube, Reddit and 17 others) pass it, then a reminder
@@ -27,8 +34,10 @@ minutes in the app, so there is no feed.
 
 The social design, with the counter-arguments, safety and policy, is in
 **[SOCIAL.md](SOCIAL.md)**, and the engine behind it is written up in
-**[docs/social-engine.html](docs/social-engine.html)**. The app needs the
-server below; without one, the welcome screen asks for a server address.
+**[docs/social-engine.html](docs/social-engine.html)**. The app talks to
+the server below. Its address is built into the APK (`CHOICKY_API_URL`);
+there is no server setting in the app. A build without one says so on its
+welcome screen.
 
 The app started as a gamified screen-time reducer. [PLAN.md](PLAN.md)
 records that design and why it was replaced.
@@ -52,11 +61,14 @@ installable, once you add a signing key. See *Signing* below. The
 **`smoke-screens`** artifact has screenshots from an emulator run of the
 real app.
 
-The app asks for nothing at first launch. Only if you turn on the
-screen-time nudge (*You → Screen time*) does it ask for:
+The app asks for nothing at first launch. It asks when a feature needs it:
 
-- **Usage access**: to read how long each social app was open today.
-- **Notifications**: to send the nudge.
+- **Photos**: through Android's photo picker, so it only ever sees the
+  photos you choose.
+- **Approximate location** (optional): when you tap *Use my location* for
+  distances. It's rounded to about a kilometre on the phone.
+- **Usage access** and **notifications**: only if you turn on the
+  screen-time nudge (*Profile → Screen-time nudge*).
 
 ## Railway: the download page and the social API
 
@@ -82,21 +94,24 @@ To deploy it:
    The server creates its tables when it starts.
 4. Open `https://<your-domain>/api/health` and check that it shows
    `"database":"ok"`.
-5. Point the app at it. Either add a repository variable
-   `CHOICKY_API_URL` = `https://<your-domain>` (*Settings → Secrets and
-   variables → Actions → Variables*) so every APK built from then on has it,
-   or type the address into the app: on the welcome screen when the build
-   has none, or under *You → Settings → Server*.
-6. To try sign-in before SMS is set up, set `OTP_DEV_MODE=true`: the app
-   then shows the code on screen. Turn it off before anyone else joins.
+5. **Point the app at it**: add a repository variable `CHOICKY_API_URL` =
+   `https://<your-domain>` (*Settings → Secrets and variables → Actions →
+   Variables*). Every APK built after that talks to your server. Builds
+   made before it say "This build isn't connected to a Choicky server."
 
 | Variable | When | What it does |
 |---|---|---|
 | `DATABASE_URL` | for the API | The Railway reference to Postgres |
-| `OTP_DEV_MODE` | testing only | `true` shows sign-in codes in the app instead of texting them. Anyone can then sign in as any number, so never turn it on with real users |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | real sign-in | Sends codes by SMS through Twilio. Indian numbers need DLT registration first (SOCIAL.md §4) |
-| `REVIEW_LOGIN` | Play review | A fixed `number:code` pair, such as `+910000000000:246810`, for the Play reviewer |
-| `APP_TIMEZONE` | optional | When "today" starts for daily picks and likes. Default `Asia/Kolkata` |
+| `APP_TIMEZONE` | optional | When "today" starts for the daily like limit. Default `Asia/Kolkata` |
+
+Photos are stored in Postgres, re-encoded by the server (which also drops
+any location tags). That is fine for a pilot; past a few thousand people,
+move them to object storage.
+
+**Testing against another server.** Debug builds accept the address as an
+intent extra, which the emulator test uses:
+`adb shell am start -n com.choicky.app.debug/com.choicky.app.MainActivity --es server http://10.0.2.2:8080`
+(an empty value goes back to the built-in one). Release builds ignore it.
 
 CI builds the same image on every push. It checks that the image serves the
 page without a database, and the API with one.
@@ -143,19 +158,21 @@ core/   Pure Kotlin, no Android, shared by the app and the server: the social
         and the usage-event maths. Unit-tested on the JVM.
 app/    Android + Jetpack Compose.
   ui/         Android-free Compose UI (also renders on desktop for previews):
-              theme, glass components, icons, the welcome and sign-in flow,
-              the tabs (Plans, People, Chats, You) and the nudge settings.
+              theme, a small iOS-style kit, icons, sign-up, the profile
+              builder, the tabs (Discover, Plans, Matches, Profile), the
+              filters sheet, the match moment and the nudge settings.
   net/        Social client: state, actions, and a java.net HTTP client. No
               Android imports, so the server's tests drive it end to end.
-  platform/   Permissions, the installed social apps, the usage-events reader,
-              nudge settings, session storage, and HazeGlass (real backdrop
-              blur on Android 12+).
+  platform/   Permissions, photo picking and re-encoding, approximate
+              location, the photo cache, the installed social apps, the
+              usage-events reader, nudge settings and session storage.
   service/    The nudge: an inexact 15-minute alarm and its receiver.
-server/       Social API (Ktor + Postgres): profiles, plans, daily picks, likes,
-              matches, chat, blocking, reports. It compiles core's sources, so
-              the app and the server share one set of types and limits.
-scripts/ci/   Emulator smoke test (welcome, sign-in against an unreachable
-              server, and the nudge notification).
+server/       Social API (Ktor + Postgres): email accounts, photos, profiles,
+              filters, the ranked deck, swipes, matches, chat, plans,
+              blocking, reports. It compiles core's sources, so the app and
+              the server share one set of types and limits.
+scripts/ci/   Emulator smoke test: against the real server, signs up, builds
+              a profile, matches by swiping and chats; then the nudge.
 web/site/     Download page, served by the server on Railway.
 ```
 
@@ -169,11 +186,18 @@ Design choices worth knowing:
 - **No `QUERY_ALL_PACKAGES`.** The app can only see the 20 social apps the
   nudge counts, listed in the manifest's `<queries>`. A test keeps that list
   in step with the catalogue in `core`.
-- **Glass without the battery bill.** Panels blur a still backdrop at half
-  resolution; older phones get a solid tint instead.
+- **Swipes that never wait.** A thrown card leaves on its own animation and
+  the next card is live at once, so fast swiping never queues behind an
+  animation. The like is sent optimistically and the card comes back if
+  the server refuses it.
+- **Matching is per pair, under a lock.** Two people liking each other in
+  the same instant still match: swipes between a pair take a Postgres
+  advisory lock, and a test races eight pairs to prove it.
 - **Screen time stays on the phone.** Usage is read on the device and never
   sent anywhere. The server only receives what you put on your profile,
-  your plans, likes and messages. The session token is excluded from cloud
+  your photos (re-encoded on the phone, so no camera or GPS tags), your
+  location rounded to about a kilometre if you share it, your plans,
+  swipes and messages. The session token is excluded from cloud
   backup, and release builds allow HTTPS only.
 - **Usage is measured from raw events**, rather than from Android's daily
   usage buckets, which mis-split sessions across midnight.

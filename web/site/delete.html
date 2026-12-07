@@ -49,54 +49,39 @@
 <main>
   <a href="/">← Choicky</a>
   <h1>Delete your Choicky Social account</h1>
-  <p>You can do this in the app (<b>You</b> → <b>Hold to delete your social account</b>) or here, without the app.</p>
+  <p>You can do this in the app (<b>Profile</b> → <b>Delete account</b>) or here, without the app.</p>
 
   <div class="card">
     <h2>What gets deleted</h2>
     <ul>
-      <li>Your social profile: name, date of birth, city, hobbies, answers and preferences</li>
-      <li>Your phone number, sign-in sessions and any unused sign-in codes</li>
-      <li>Likes you sent and received, your matches and every message in them</li>
+      <li>Your profile: name, date of birth, gender, city, religion if you gave one, hobbies, prompts and filters</li>
+      <li>Your photos, your email address, your password and every signed-in session</li>
+      <li>Likes and passes you made and received, your matches and every message in them</li>
       <li>Plans you host (they disappear for everyone who joined) and your place in plans you joined</li>
     </ul>
     <p class="small">It happens immediately and can't be undone. Reports you made stay, without your name, so we can still act on them.
-      Your game progress and screen-time history were never on our server; they stay on your phone until you uninstall the app.</p>
+      Screen-time data was never on our server; it stays on your phone until you uninstall the app.</p>
   </div>
 
-  <div class="card" id="step-phone">
-    <h2>1. Your phone number</h2>
-    <p class="small">We'll text you a code to check it's your account.</p>
-    <label for="phone">Phone number</label>
-    <input id="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210">
-    <button id="send">Send code</button>
-    <div class="msg" id="msg-phone"></div>
-  </div>
-
-  <div class="card hidden" id="step-code">
-    <h2>2. Confirm and delete</h2>
-    <label for="code">Code</label>
-    <input id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456">
+  <div class="card" id="step-account">
+    <h2>Sign in to confirm</h2>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" placeholder="you@example.com">
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password">
     <button id="delete" class="danger">Delete my account</button>
-    <div class="msg" id="msg-code"></div>
+    <div class="msg" id="msg"></div>
   </div>
 
   <div class="card hidden" id="done">
     <h2>Deleted</h2>
-    <p>Your Choicky Social account and everything in it has been deleted.</p>
+    <p>Your Choicky account and everything in it has been deleted.</p>
   </div>
 
-  <p class="small" style="margin-top:28px">Questions about your data? Use the contact on the Play Store listing.</p>
+  <p class="small" style="margin-top:28px">Forgot your password? Use the contact on the Play Store listing and we'll help from the email address on the account.</p>
 </main>
 <script>
   const $ = (id) => document.getElementById(id);
-  let phone = "";
-
-  function e164(raw) {
-    const t = raw.trim();
-    if (t.startsWith("+")) return t.replace(/[\s()\-.]/g, "");
-    const digits = t.replace(/\D/g, "");
-    return digits.length === 10 ? "+91" + digits : t;
-  }
 
   async function call(method, path, body, token) {
     const headers = { "Accept": "application/json" };
@@ -115,34 +100,21 @@
     return data;
   }
 
-  $("send").onclick = async () => {
-    const msg = $("msg-phone");
-    msg.className = "msg"; msg.textContent = "";
-    phone = e164($("phone").value);
-    $("send").disabled = true;
-    try {
-      const r = await call("POST", "/api/auth/start", { phone });
-      $("step-code").classList.remove("hidden");
-      msg.className = "msg ok";
-      msg.textContent = r.devCode ? ("Test server: your code is " + r.devCode) : "Code sent. It's valid for 10 minutes.";
-      $("code").focus();
-    } catch (e) {
-      msg.className = "msg err"; msg.textContent = e.message;
-    } finally {
-      $("send").disabled = false;
-    }
-  };
-
   $("delete").onclick = async () => {
-    const msg = $("msg-code");
+    const msg = $("msg");
     msg.className = "msg"; msg.textContent = "";
-    const code = $("code").value.replace(/\D/g, "");
-    if (!confirm("Delete your Choicky Social account and everything in it? This can't be undone.")) return;
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    if (!email || !password) {
+      msg.className = "msg err"; msg.textContent = "Enter the email and password you use in the app.";
+      return;
+    }
+    if (!confirm("Delete your Choicky account and everything in it? This can't be undone.")) return;
     $("delete").disabled = true;
     try {
-      const v = await call("POST", "/api/auth/verify", { phone, code });
-      await call("DELETE", "/api/me", null, v.token);
-      ["step-phone", "step-code"].forEach((id) => $(id).classList.add("hidden"));
+      const auth = await call("POST", "/api/auth/signin", { email, password });
+      await call("DELETE", "/api/me", null, auth.token);
+      $("step-account").classList.add("hidden");
       $("done").classList.remove("hidden");
     } catch (e) {
       msg.className = "msg err"; msg.textContent = e.message;

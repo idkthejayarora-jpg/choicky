@@ -107,6 +107,16 @@ plan, and meeting the person you matched.
 
 ### Sector 12: People 人 (the Hinge side)
 
+> **Superseded in December 2026.** At the owner's direction, People became
+> **Discover**: photo profiles (4 to 6 photos, 5 to 10 hobbies, 3 prompts),
+> a swipe deck ranked by shared hobbies (rarer hobbies weigh more), filters
+> that apply both ways (who to meet, age, distance, looking for, religion),
+> 30 likes a day and an animated match. The design below is kept because its
+> counter-arguments still apply: photos pull attention away from hobbies,
+> and swiping invites volume over intent. The deck answers that partly by
+> ranking on hobbies and showing them on the card, and partly by the daily
+> like cap. Whether that is enough is an open question for the pilot.
+
 - **Daily picks: 6.** They stay the same all day and are ranked by
   - shared hobbies (×3 each)
   - having been on the same plan (+4)
@@ -205,25 +215,21 @@ Android app ── HTTPS/JSON ──► Ktor server (Railway) ──► Postgres
 - **One Railway service** serves both the API and the landing page. Without
   `DATABASE_URL` it runs as landing-page-only and the API answers 503, so
   deploying before you add Postgres breaks nothing.
-- **Auth:** phone number plus a 6-digit code.
-  - Codes are hashed and expire after 10 minutes.
-  - 5 attempts per code, 30 seconds between sends, 5 sends an hour.
+- **Auth:** email and password.
+  - Passwords are hashed with PBKDF2-HMAC-SHA256 and a per-account salt;
+    the work factor is stored with each hash so it can be raised later.
+  - At least 8 characters, not one of the most common passwords, and not
+    the email address.
+  - Sign-up and sign-in are rate-limited to 20 a minute per IP address.
   - Sessions use random 256-bit tokens, stored only as hashes.
 
-**The SMS reality in India.** Sending OTP texts to Indian numbers requires
-DLT registration (TRAI): a registered sender ID and an approved message
-template, done through the provider. Registration can take days to weeks.
-The options:
-
-1. An Indian SMS provider that handles DLT for you. The usual route, but it
-   costs money for every text.
-2. Firebase phone auth. It handles delivery, but adds a Google project and
-   SDK.
-3. Google sign-in. Free and no SMS, but one person can make many accounts.
-
-This build ships **dev mode** (the code is shown in the app, for testing
-with friends), a **review login** for Play reviewers, and a Twilio sender.
-Picking the production provider is a business decision and is still open.
+**What email accounts don't do yet.** There is no email verification and
+no password reset, because both need an email provider (Postmark, SES,
+Resend). Until then, anyone can sign up with an address they don't own, and
+a forgotten password means asking support. Both should be built before a
+public launch. Email also verifies less than a phone number did: one person
+can make many accounts. Photo verification (a live selfie matched to the
+profile photos) is the usual answer and is on the roadmap.
 
 ---
 
@@ -253,14 +259,17 @@ Picking the production provider is a business decision and is still open.
 - **Dating features** must be 18+ and rated for mature audiences. Expect
   more review scrutiny.
 - **Account deletion.** Play requires both in-app deletion and a web link to
-  request deletion. Both are built: *You → Hold to delete* in the app, and
-  `/delete.html` on the server, which signs in with an SMS code and deletes
-  immediately. Use `https://<your-domain>/delete.html` as the Play Console's
+  request deletion. Both are built: *Profile → Delete account* in the app,
+  and `/delete.html` on the server, which signs in with email and password
+  and deletes immediately. Use `https://<your-domain>/delete.html` as the Play Console's
   deletion URL.
 - **Data Safety form** declares:
-  - phone number, name, date of birth, city
-  - gender (optional)
-  - messages
+  - email address, name, date of birth, gender, city
+  - photos
+  - religion (optional; sensitive personal data, see below)
+  - approximate location (optional, rounded to about 1 km)
+  - hobbies, prompt answers and filters
+  - swipes, matches and messages
   - plans
 
   All of it is used for app functionality only and never sold. Usage data
@@ -273,7 +282,12 @@ Picking the production provider is a business decision and is still open.
   - a grievance contact
 
   Being 18+ only avoids the verifiable parental consent requirement for
-  children's data. Have a lawyer read the privacy policy before launch.
+  children's data.
+- **Religion is sensitive.** It is optional, "Prefer not to say" is the
+  same size as every other choice, and filtering by religion hides people
+  who didn't answer (the filter screen says so). The consent notice must
+  name it explicitly, and a breach would expose it, so it is a reason to
+  keep the database small and access to it narrow. Have a lawyer read the privacy policy before launch.
   This section is a checklist, not legal advice.
 
 ---
