@@ -1,7 +1,9 @@
 package com.choicky.app.net
 
 import com.choicky.core.Stat
-import com.choicky.core.social.LikeInput
+import com.choicky.core.social.Filters
+import com.choicky.core.social.Gender
+import com.choicky.core.social.LocationInput
 import com.choicky.core.social.Me
 import com.choicky.core.social.Message
 import com.choicky.core.social.PlanDetail
@@ -18,11 +20,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Where the session token and an optional server override live (SharedPreferences on Android). */
+/** Where the session token lives (SharedPreferences on Android). */
 interface SocialPrefs {
     var token: String?
+    /** A server address that replaces the built-in one. Only debug builds ever set it, for testing. */
     var serverUrl: String?
 }
 
@@ -44,16 +49,24 @@ class SocialController(
     val state: StateFlow<SocialState> = _state.asStateFlow()
     private val threadJobs = mutableMapOf<String, Job>()
 
-    /** The server this build talks to: a saved override, else the address baked in at build time. */
+    /** Ids swiped this session, so a deck reloaded before a swipe lands never shows them again. */
+    private val swiped = mutableSetOf<String>()
+    private var deckJob: Job? = null
+    /** Photo changes run one at a time, so replies can't land out of order (and uploads don't fight for bandwidth). */
+    private val photoLock = Mutex()
+
+    /** The server this build talks to. */
     val serverUrl: String? get() = (prefs.serverUrl ?: buildUrl).trim().ifEmpty { null }
 
     init {
         connect()
     }
 
-    /** Point the app at another server (Settings → Social server). Signs out of the old one. */
-    override fun setServer(url: String?) {
-        prefs.serverUrl = url?.trim()?.trimEnd('/')?.ifEmpty { null }
+    /** Debug builds only: point the app at another server, or back at the built-in one with null. Signs out. */
+    fun overrideServer(url: String?) {
+        val clean = url?.trim()?.trimEnd('/')?.ifEmpty { null }
+        if (clean == prefs.serverUrl) return
+        prefs.serverUrl = clean
         prefs.token = null
         stopThreads()
         connect()
@@ -63,8 +76,10 @@ class SocialController(
         if (_state.value.phase is SocialPhase.Offline) connect()
     }
 
-    /** A clean state for [phase], keeping only the server address. */
-    private fun fresh(phase: SocialPhase, notice: Notice? = null) = SocialState(phase = phase, server = serverUrl, notice = notice)
+    private fun fresh(phase: SocialPhase, notice: Notice? = null): SocialState {
+        synchronized(swiped) { swiped.clear() }
+        return SocialState(phase = phase, notice = notice)
+    }
 
     private fun connect() {
         when {
@@ -96,7 +111,7 @@ class SocialController(
 
     private fun fail(e: SocialException) {
         when {
-            e.status == 401 -> {
+            e.status == 401 && prefs.token != null -> {
                 prefs.token = null
                 stopThreads()
                 _state.value = fresh(SocialPhase.SignedOut, Notice("You were signed out. Sign in again.", error = true))
@@ -115,78 +130,148 @@ class SocialController(
     }
 
     private fun loadAll(api: SocialApi) {
-        val filter = _state.value.planFilter
-        val plans = api.plans(filter)
-        val mine = api.plans(null, mine = true)
-        val picks = api.picks()
-        val incoming = api.incoming()
+        loadDeck(api)
         val matches = api.matches()
-        set {
-            it.copy(plans = plans, myPlans = mine, picks = picks.picks, likesLeft = picks.likesLeft, incoming = incoming, matches = matches)
-        }
+        val plans = api.plans(_state.value.planFilter)
+        val mine = api.plans(null, mine = true)
+        set { it.copy(matches = matches, plans = plans, myPlans = mine) }
     }
 
-    /** Reloads plans, picks, likes and chats, e.g. when the app comes back to the front. */
+    /** Reloads the deck, plans and chats, e.g. when the app comes back to the front. */
     fun refresh() {
         if (_state.value.ready) run(busy = false) { api -> loadAll(api) }
     }
 
-    // ---- sign-in and profile ----
-
-    override fun startSignIn(phone: String) {
-        run { api ->
-            val reply = api.authStart(phone)
-            set { it.copy(phase = SocialPhase.CodeSent(phone, reply.devCode)) }
-        }
+    /** A photo's JPEG bytes. Blocking: call it off the main thread. */
+    fun photo(id: String): ByteArray {
+        val url = serverUrl ?: throw SocialException(0, "unavailable", "No server in this build.")
+        return SocialApi(url, prefs.token).photo(id)
     }
 
-    override fun verifyCode(code: String) {
-        val phase = _state.value.phase as? SocialPhase.CodeSent ?: return
-        run { api ->
-            val v = api.authVerify(phase.phone, code)
-            prefs.token = v.token
-            val authed = SocialApi(serverUrl!!, v.token)
-            afterMe(authed, authed.me())
-        }
+    // ---- account ----
+
+    private fun signedIn(token: String) {
+        prefs.token = token
+        val api = SocialApi(serverUrl!!, token)
+        afterMe(api, api.me())
     }
 
-    override fun cancelSignIn() = set { it.copy(phase = SocialPhase.SignedOut) }
+    override fun signUp(email: String, password: String) {
+        run { api -> signedIn(api.signUp(email, password).token) }
+    }
+
+    override fun signIn(email: String, password: String) {
+        run { api -> signedIn(api.signIn(email, password).token) }
+    }
+
+    // ---- photos and profile ----
+
+    private fun photosChanged(ids: List<String>) = set { s -> s.copy(me = s.me?.copy(photos = ids)) }
+
+    private fun photoOp(block: (SocialApi) -> List<String>): Job = scope.launch {
+        photoLock.withLock { run(busy = false) { api -> photosChanged(block(api)) }.join() }
+    }
+
+    override fun uploadPhoto(jpeg: ByteArray) {
+        set { it.copy(uploading = it.uploading + 1) }
+        val job = photoOp { api -> api.uploadPhoto(jpeg).ids }
+        job.invokeOnCompletion { set { it.copy(uploading = (it.uploading - 1).coerceAtLeast(0)) } }
+    }
+
+    override fun deletePhoto(id: String) {
+        photoOp { api -> api.deletePhoto(id).ids }
+    }
+
+    override fun reorderPhotos(ids: List<String>) {
+        photosChanged(ids)
+        photoOp { api -> api.reorderPhotos(ids).ids }
+    }
+
+    override fun finishProfile(input: ProfileInput, showMe: List<Gender>, location: LocationInput?) {
+        run { api ->
+            val saved = api.saveProfile(input)
+            api.saveFilters(saved.filters.copy(genders = showMe))
+            // Best effort: without it, distance falls back to the city centre.
+            if (location != null) runCatching { api.setLocation(location) }
+            afterMe(api, api.me())
+        }
+    }
 
     override fun saveProfile(input: ProfileInput) {
         run { api ->
-            afterMe(api, api.saveProfile(input))
+            val me = api.saveProfile(input)
+            set { it.copy(me = me) }
             say("Profile saved.")
         }
     }
 
-    // ---- people ----
-
-    override fun refreshPeople() {
+    override fun saveFilters(filters: Filters) {
         run(busy = false) { api ->
-            val picks = api.picks()
-            val incoming = api.incoming()
-            set { it.copy(picks = picks.picks, likesLeft = picks.likesLeft, incoming = incoming) }
+            val me = api.saveFilters(filters)
+            set { it.copy(me = me, deck = emptyList(), deckLoaded = false) }
+            loadDeck(api)
         }
     }
 
-    override fun like(to: String, target: String, comment: String?) {
-        run { api ->
-            val reply = api.like(LikeInput(to, target, comment))
-            set { s -> s.copy(likesLeft = reply.likesLeft, picks = s.picks.filterNot { it.id == to }, incoming = s.incoming.filterNot { it.from.id == to }) }
-            if (reply.matchId != null) {
-                val matches = api.matches()
-                set { it.copy(matches = matches) }
-                say("It's a match. Say hi in Chats.")
-            } else {
-                say("Like sent.")
+    override fun setLocation(location: LocationInput) {
+        run(busy = false) { api ->
+            api.setLocation(location)
+            set { s -> s.copy(me = s.me?.copy(located = true)) }
+        }
+    }
+
+    // ---- discover ----
+
+    private fun loadDeck(api: SocialApi) {
+        val deck = api.deck()
+        val gone = synchronized(swiped) { swiped.toSet() }
+        set { s ->
+            val keep = s.deck.map { it.id }.toSet()
+            // Cards already on screen stay in place; fresh ones queue behind them.
+            val more = deck.cards.filter { it.id !in keep && it.id !in gone }
+            s.copy(deck = s.deck + more, deckLoaded = true, likesLeft = deck.likesLeft)
+        }
+    }
+
+    override fun refreshDeck() {
+        if (deckJob?.isActive == true) return
+        deckJob = run(busy = false) { api -> loadDeck(api) }
+    }
+
+    override fun swipe(id: String, like: Boolean) {
+        val s = _state.value
+        val card = s.deck.firstOrNull { it.id == id } ?: return
+        if (like && s.likesLeft <= 0) {
+            say("That's all your likes for today. More tomorrow.")
+            return
+        }
+        synchronized(swiped) { swiped += id }
+        set { it.copy(deck = it.deck.filterNot { c -> c.id == id }, likesLeft = if (like) it.likesLeft - 1 else it.likesLeft) }
+        scope.launch {
+            val url = serverUrl ?: return@launch
+            try {
+                val reply = withContext(io) { SocialApi(url, prefs.token).swipe(id, like) }
+                set { st ->
+                    val match = reply.match
+                    st.copy(
+                        likesLeft = reply.likesLeft,
+                        newMatch = match ?: st.newMatch,
+                        matches = if (match == null) st.matches else listOf(match) + st.matches.filterNot { it.id == match.id },
+                    )
+                }
+            } catch (e: SocialException) {
+                if (e.code == "daily_limit" || e.status == 0) {
+                    // Not recorded: put the card back on top.
+                    synchronized(swiped) { swiped -= id }
+                    set { it.copy(deck = listOf(card) + it.deck, likesLeft = if (e.code == "daily_limit") 0 else it.likesLeft + (if (like) 1 else 0)) }
+                }
+                fail(e)
             }
+            if (_state.value.deck.size < 4) refreshDeck()
         }
     }
 
-    override fun pass(id: String) {
-        set { s -> s.copy(picks = s.picks.filterNot { it.id == id }, incoming = s.incoming.filterNot { it.from.id == id }) }
-        run(busy = false) { api -> api.pass(id) }
-    }
+    override fun dismissMatch() = set { it.copy(newMatch = null) }
 
     // ---- plans ----
 
@@ -217,7 +302,7 @@ class SocialController(
     }
 
     override fun joinPlan(id: String) {
-        run { api -> planChanged(api, api.join(id), "You're in. The venue is shown on the plan.") }
+        run { api -> planChanged(api, api.join(id), "You're in. The venue is on the plan.") }
     }
 
     override fun leavePlan(id: String) {
@@ -232,20 +317,23 @@ class SocialController(
         run { api -> planChanged(api, api.remove(planId, userId)) }
     }
 
-    // ---- chats ----
+    // ---- matches and chat ----
 
     override fun refreshChats() {
         run(busy = false) { api ->
             val matches = api.matches()
-            val incoming = api.incoming()
-            set { it.copy(matches = matches, incoming = incoming) }
+            set { it.copy(matches = matches) }
         }
     }
 
     private fun merge(matchId: String, fresh: List<Message>) = set { s ->
         if (fresh.isEmpty()) return@set s
         val all = (s.threads[matchId].orEmpty() + fresh).distinctBy { it.id }.sortedBy { it.id }
-        s.copy(threads = s.threads + (matchId to all))
+        val last = all.last()
+        s.copy(
+            threads = s.threads + (matchId to all),
+            matches = s.matches.map { if (it.id == matchId && it.lastMessage?.id != last.id) it.copy(lastMessage = last) else it },
+        )
     }
 
     override fun openThread(matchId: String) {
@@ -281,7 +369,7 @@ class SocialController(
 
     override fun send(matchId: String, body: String) {
         if (body.isBlank()) return
-        run(busy = false) { api -> merge(matchId, listOf(api.send(matchId, body))) }
+        run(busy = false) { api -> merge(matchId, listOf(api.send(matchId, body.trim()))) }
     }
 
     override fun unmatch(matchId: String) {
@@ -297,10 +385,10 @@ class SocialController(
     private fun forget(userId: String) = set { s ->
         val gone = s.matches.filter { it.other.id == userId }.map { it.id }.toSet()
         s.copy(
-            picks = s.picks.filterNot { it.id == userId },
-            incoming = s.incoming.filterNot { it.from.id == userId },
+            deck = s.deck.filterNot { it.id == userId },
             matches = s.matches.filterNot { it.id in gone },
             threads = s.threads - gone,
+            newMatch = s.newMatch?.takeIf { it.other.id != userId },
         )
     }
 
@@ -336,7 +424,7 @@ class SocialController(
             api.deleteAccount()
             prefs.token = null
             stopThreads()
-            _state.value = fresh(SocialPhase.SignedOut, Notice("Your social account and everything in it has been deleted."))
+            _state.value = fresh(SocialPhase.SignedOut, Notice("Your account and everything in it has been deleted."))
         }
     }
 

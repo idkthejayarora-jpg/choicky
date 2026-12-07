@@ -6,13 +6,17 @@ import com.choicky.app.net.SocialPhase
 import com.choicky.app.net.SocialState
 import com.choicky.core.Stat
 import com.choicky.core.social.Answer
-import com.choicky.core.social.Intent
-import com.choicky.core.social.LikeTarget
+import com.choicky.core.social.Gender
+import com.choicky.core.social.LocationInput
+import com.choicky.core.social.LookingFor
 import com.choicky.core.social.PlanInput
 import com.choicky.core.social.ProfileInput
+import com.choicky.core.social.Prompts
+import com.choicky.core.social.SocialLimits
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
+import java.awt.Color
 import java.io.File
 import java.time.Instant
 import java.time.ZoneOffset
@@ -59,7 +63,7 @@ class ClientContractTest {
             }
         }
         services = services(
-            Config(0, dbUrl, ZoneOffset.UTC, devMode = true, reviewLogin = null, twilio = null, siteDir = null, fontsDir = File("missing")),
+            Config(0, dbUrl, ZoneOffset.UTC, siteDir = null, fontsDir = File("missing"), passwordIterations = 1_000),
         )
         server = embeddedServer(CIO, port = 0, host = "127.0.0.1") { choicky(services) }.start(wait = false)
         val port = runBlocking { server.engine.resolvedConnectors().first().port }
@@ -81,57 +85,53 @@ class ClientContractTest {
         }
     }
 
-    private fun profile(name: String, hobbies: List<String>) =
-        ProfileInput(name, "1996-08-21", "pune", Intent.FRIENDS, hobbies = hobbies, answers = listOf(Answer("worst", "Bouldering, by a mile")))
+    private fun profile(name: String, gender: Gender, hobbies: List<String>) = ProfileInput(
+        name, "1996-08-21", gender, LookingFor.RELATIONSHIP, null, "pune", hobbies,
+        Prompts.all.take(3).map { Answer(it.id, "Bouldering, by a mile") },
+    )
 
-    /** Signs a fresh controller in with a dev-mode code and saves a profile. */
-    private fun signedUp(phone: String, p: ProfileInput): Pair<SocialController, MemoryPrefs> {
+    /** A fresh controller taken through sign-up the way the app does it: account, photos, then profile. */
+    private fun signedUp(email: String, p: ProfileInput, showMe: Gender): Pair<SocialController, MemoryPrefs> {
         val prefs = MemoryPrefs()
         val c = SocialController(base, prefs, scope, Dispatchers.IO, pollMillis = 150)
         c.await("signed out") { it.phase == SocialPhase.SignedOut }
-        c.startSignIn(phone)
-        val sent = c.await("code") { it.phase is SocialPhase.CodeSent }.phase as SocialPhase.CodeSent
-        c.verifyCode(assertNotNull(sent.devCode))
+        c.signUp(email, "bouldering at 7")
         c.await("profile step") { it.phase == SocialPhase.NeedsProfile }
         assertNotNull(prefs.token)
-        c.saveProfile(p)
-        c.await("ready") { it.phase == SocialPhase.Ready && it.me?.profile?.name == p.name }
+        repeat(SocialLimits.PHOTOS_MIN) { i -> c.uploadPhoto(testJpeg(color = Color(40 * i, 90, 160))) }
+        c.await("photos") { it.photos.size == SocialLimits.PHOTOS_MIN && it.uploading == 0 }
+        c.finishProfile(p, listOf(showMe), LocationInput(18.5204, 73.8567))
+        val ready = c.await("ready") { it.phase == SocialPhase.Ready && it.deckLoaded }
+        assertEquals(p.name, ready.me?.profile?.name)
+        assertEquals(listOf(showMe), ready.filters.genders)
+        assertTrue(ready.me!!.located)
         return c to prefs
     }
 
     @Test
-    fun two_people_meet_through_a_plan_match_and_chat() {
-        val (asha, _) = signedUp("+919822222201", profile("Asha", listOf("bouldering", "books", "pottery")))
-        val (ben, _) = signedUp("+919822222202", profile("Ben", listOf("bouldering", "chess", "cooking")))
+    fun two_people_match_by_swiping_then_chat_and_plan() {
+        val (asha, _) = signedUp("asha@example.com", profile("Asha", Gender.WOMAN, listOf("bouldering", "books", "pottery", "chess", "yoga")), Gender.MAN)
+        val (ben, _) = signedUp("ben@example.com", profile("Ben", Gender.MAN, listOf("bouldering", "chess", "cooking", "running", "gym")), Gender.WOMAN)
 
-        // Asha hosts; Ben finds it under Vitality, joins, and the venue appears.
-        val starts = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES)
-        asha.hostPlan(PlanInput("bouldering", "Thursday bouldering", starts.toString(), "Baner", "Boulder Box, 2nd floor", 6))
-        asha.await("hosted") { it.openPlan?.plan?.title == "Thursday bouldering" && it.myPlans.size == 1 }
+        // Ben signed up second, so Asha is already in his deck. Asha's deck was loaded before Ben existed.
+        val card = ben.state.value.deck.single()
+        assertEquals("Asha", card.name)
+        assertEquals(listOf("bouldering", "chess"), card.sharedHobbies)
+        assertEquals(SocialLimits.PHOTOS_MIN, card.photos.size)
+        assertEquals(0xD8.toByte(), ben.photo(card.photos.first())[1], "photos load with the session token")
 
-        ben.refreshPlans(Stat.VITALITY)
-        val listed = ben.await("plan listed") { it.plans.size == 1 }.plans.single()
-        assertNull(listed.venue)
-        ben.joinPlan(listed.id)
-        val joined = ben.await("joined") { it.openPlan?.plan?.joined == true }
-        assertEquals("Boulder Box, 2nd floor", joined.openPlan!!.plan.venue)
-        assertEquals(listOf("Asha", "Ben"), joined.openPlan!!.attendees.map { it.name })
-        assertEquals(listed.id, ben.state.value.nextPlan?.id)
+        ben.swipe(card.id, like = true)
+        ben.await("liked") { it.deck.isEmpty() && it.likesLeft == SocialLimits.DAILY_LIKES - 1 }
+        assertNull(ben.state.value.newMatch)
 
-        // Ben sees Asha in his picks, "met at" the plan, and likes her answer.
-        // (His picks from sign-up predate the plan, so wait for the refreshed ones.)
-        ben.refreshPeople()
-        val pick = ben.await("picks with met-at") { it.picks.any { p -> p.metAt != null } }.picks.single()
-        assertEquals("Thursday bouldering", pick.metAt)
-        ben.like(pick.id, LikeTarget.answer("worst"), "Same. See you Thursday")
-        ben.await("liked") { it.picks.isEmpty() && it.likesLeft == 7 }
-
-        asha.refreshPeople()
-        val like = asha.await("incoming like") { it.incoming.isNotEmpty() }.incoming.single()
-        assertEquals("Same. See you Thursday", like.comment)
-        asha.like(like.from.id, LikeTarget.hobby("bouldering"), null)
-        val match = asha.await("match") { it.matches.isNotEmpty() }.matches.single()
-        assertTrue(asha.state.value.notice!!.text.startsWith("It's a match"))
+        asha.refreshDeck()
+        val benCard = asha.await("ben in deck") { it.deck.isNotEmpty() }.deck.single()
+        asha.swipe(benCard.id, like = true)
+        val matched = asha.await("match") { it.newMatch != null }
+        assertEquals("Ben", matched.newMatch!!.other.name)
+        assertEquals(1, matched.newMatches.size)
+        asha.dismissMatch()
+        val match = asha.state.value.matches.single()
 
         // Chat: Asha's open thread picks up Ben's message by polling.
         asha.openThread(match.id)
@@ -139,51 +139,83 @@ class ClientContractTest {
         ben.await("ben sees match") { it.matches.size == 1 }
         ben.send(match.id, "Bring chalk?")
         asha.await("message arrives") { it.threads[match.id]?.any { m -> m.body == "Bring chalk?" } == true }
+        assertEquals(1, asha.state.value.conversations.size, "a message moves the match into conversations")
         asha.send(match.id, "Always")
         ben.openThread(match.id)
         ben.await("reply arrives") { it.threads[match.id]?.map { m -> m.body } == listOf("Bring chalk?", "Always") }
         asha.closeThread(match.id)
         ben.closeThread(match.id)
 
-        // Ben blocks Asha: the match disappears from his side.
-        ben.block(like.from.id.let { asha.state.value.me!!.userId })
+        // Plans still work alongside: Asha hosts, Ben finds it under Vitality and joins.
+        val starts = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES)
+        asha.hostPlan(PlanInput("bouldering", "Thursday bouldering", starts.toString(), "Baner", "Boulder Box, 2nd floor", 6))
+        asha.await("hosted") { it.openPlan?.plan?.title == "Thursday bouldering" && it.myPlans.size == 1 }
+        ben.refreshPlans(Stat.VITALITY)
+        val listed = ben.await("plan listed") { it.plans.size == 1 }.plans.single()
+        assertNull(listed.venue)
+        ben.joinPlan(listed.id)
+        val joined = ben.await("joined") { it.openPlan?.plan?.joined == true }
+        assertEquals("Boulder Box, 2nd floor", joined.openPlan!!.plan.venue)
+        assertEquals(listed.id, ben.state.value.nextPlan?.id)
+
+        // Ben blocks Asha: the match disappears from both sides.
+        ben.block(card.id)
         ben.await("blocked") { it.matches.isEmpty() && it.notice?.text?.startsWith("Blocked") == true }
         asha.refreshChats()
         asha.await("asha's side cleared") { it.matches.isEmpty() }
     }
 
     @Test
-    fun bad_tokens_sign_out_and_deletion_clears_the_session() {
+    fun accounts_sign_in_sign_out_and_delete() {
         val prefs = MemoryPrefs(token = "not-a-real-token")
         val c = SocialController(base, prefs, scope, Dispatchers.IO)
         val out = c.await("signed out after 401") { it.phase == SocialPhase.SignedOut && it.notice != null }
         assertTrue(out.notice!!.error)
         assertNull(prefs.token)
 
-        val (asha, ashaPrefs) = signedUp("+919822222203", profile("Asha", listOf("running", "books", "yoga")))
+        // A half-finished sign-up resumes at the profile step, with its photos kept.
+        c.signUp("cara@example.com", "pottery and chai")
+        c.await("profile step") { it.phase == SocialPhase.NeedsProfile }
+        c.uploadPhoto(testJpeg())
+        c.await("one photo") { it.photos.size == 1 && it.uploading == 0 }
+        c.signOut()
+        c.await("signed out") { it.phase == SocialPhase.SignedOut }
+        c.signIn("cara@example.com", "wrong password here")
+        assertEquals("That email and password don't match.", c.await("wrong") { it.notice != null }.notice!!.text)
+        c.dismissNotice()
+        c.signIn("CARA@example.com", "pottery and chai")
+        assertEquals(1, c.await("back at profile") { it.phase == SocialPhase.NeedsProfile }.photos.size)
+
+        val (asha, ashaPrefs) = signedUp("asha@example.com", profile("Asha", Gender.WOMAN, listOf("running", "books", "yoga", "baking", "trekking")), Gender.MAN)
         asha.deleteAccount()
         asha.await("deleted") { it.phase == SocialPhase.SignedOut && it.notice?.text?.contains("deleted") == true }
         assertNull(ashaPrefs.token)
 
-        // No server configured: the social tabs show as unavailable and nothing is called.
-        val nonePrefs = MemoryPrefs()
-        val none = SocialController("", nonePrefs, scope)
-        assertEquals(SocialPhase.Unavailable, none.state.value.phase)
-
-        // Entering a server in Settings turns the social tabs on, and survives a restart.
-        none.setServer("$base/")
-        assertEquals(SocialPhase.SignedOut, none.state.value.phase)
-        assertEquals(base, none.state.value.server)
-        assertEquals(base, SocialController("", nonePrefs, scope).state.value.server)
-        none.setServer(null)
-        assertEquals(SocialPhase.Unavailable, none.state.value.phase)
+        // A build without a server address shows the social layer as unavailable and calls nothing.
+        assertEquals(SocialPhase.Unavailable, SocialController("", MemoryPrefs(), scope).state.value.phase)
+        // Debug builds can be pointed elsewhere; the override survives a restart.
+        val debugPrefs = MemoryPrefs()
+        val debug = SocialController("", debugPrefs, scope)
+        debug.overrideServer("$base/")
+        assertEquals(SocialPhase.SignedOut, debug.state.value.phase)
+        assertEquals(base, SocialController("", debugPrefs, scope).serverUrl)
     }
 
     @Test
     fun server_errors_reach_the_person_as_readable_notices() {
-        val (asha, _) = signedUp("+919822222204", profile("Asha", listOf("running", "books", "yoga")))
-        asha.hostPlan(PlanInput("running", "x", Instant.now().plusSeconds(3600).toString(), "Baner", "Track", 4))
-        val n = asha.await("validation notice") { it.notice?.error == true }.notice!!
-        assertTrue("title" in n.text, n.text)
+        val prefs = MemoryPrefs()
+        val c = SocialController(base, prefs, scope, Dispatchers.IO)
+        c.await("signed out") { it.phase == SocialPhase.SignedOut }
+        c.signUp("dev@example.com", "password1")
+        val weak = c.await("weak password") { it.notice?.error == true }.notice!!
+        assertEquals("That password is too easy to guess.", weak.text)
+        c.dismissNotice()
+
+        c.signUp("dev@example.com", "a much better passphrase")
+        c.await("profile step") { it.phase == SocialPhase.NeedsProfile }
+        c.uploadPhoto(testJpeg(100, 100))
+        val small = c.await("small photo") { it.notice?.error == true && it.uploading == 0 }.notice!!
+        assertTrue("too small" in small.text, small.text)
+        assertEquals(0, c.state.value.photos.size)
     }
 }

@@ -17,6 +17,6 @@ COPY app/src/main/res/font/ /app/fonts/
 ENV PORT=8080 \
     SITE_DIR=/app/site \
     FONTS_DIR=/app/fonts \
-    JAVA_OPTS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+    JAVA_OPTS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true"
 EXPOSE 8080
 CMD ["/app/bin/choicky-server"]

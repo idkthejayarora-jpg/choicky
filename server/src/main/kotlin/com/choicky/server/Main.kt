@@ -2,13 +2,17 @@ package com.choicky.server
 
 import com.choicky.core.Stat
 import com.choicky.core.social.ApiError
-import com.choicky.core.social.AuthStart
-import com.choicky.core.social.AuthVerify
-import com.choicky.core.social.LikeInput
+import com.choicky.core.social.Filters
+import com.choicky.core.social.LocationInput
 import com.choicky.core.social.MessageInput
+import com.choicky.core.social.PhotoOrder
 import com.choicky.core.social.PlanInput
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.ReportInput
+import com.choicky.core.social.SignIn
+import com.choicky.core.social.SignUp
+import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.SwipeInput
 import com.choicky.core.social.UserRef
 import io.ktor.http.CacheControl
 import io.ktor.http.ContentType
@@ -32,7 +36,10 @@ import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.path
 import io.ktor.server.request.receive
+import io.ktor.server.request.receiveChannel
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
@@ -48,6 +55,8 @@ import java.util.UUID
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
 
@@ -63,20 +72,19 @@ class Services(
     val auth: AuthService?,
     val social: SocialStore?,
     val plans: PlanStore?,
+    val photos: PhotoStore?,
     val siteDir: File?,
     val fontsDir: File?,
-    val devMode: Boolean,
 )
 
 data class Config(
     val port: Int,
     val databaseUrl: String?,
     val zone: ZoneId,
-    val devMode: Boolean,
-    val reviewLogin: Pair<String, String>?,
-    val twilio: Triple<String, String, String>?,
     val siteDir: File?,
     val fontsDir: File?,
+    /** Lowered only in tests, where hashing at full strength would make every sign-up slow. */
+    val passwordIterations: Int = Passwords.DEFAULT_ITERATIONS,
 ) {
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): Config {
@@ -85,13 +93,6 @@ data class Config(
                 port = v("PORT")?.toIntOrNull() ?: 8080,
                 databaseUrl = v("DATABASE_URL"),
                 zone = ZoneId.of(v("APP_TIMEZONE") ?: "Asia/Kolkata"),
-                devMode = v("OTP_DEV_MODE") == "true",
-                reviewLogin = v("REVIEW_LOGIN")?.split(":", limit = 2)?.takeIf { it.size == 2 }?.let { it[0] to it[1] },
-                twilio = if (v("TWILIO_ACCOUNT_SID") != null && v("TWILIO_AUTH_TOKEN") != null && v("TWILIO_FROM") != null) {
-                    Triple(v("TWILIO_ACCOUNT_SID")!!, v("TWILIO_AUTH_TOKEN")!!, v("TWILIO_FROM")!!)
-                } else {
-                    null
-                },
                 siteDir = File(v("SITE_DIR") ?: "site").takeIf { it.isDirectory },
                 fontsDir = File(v("FONTS_DIR") ?: "fonts").takeIf { it.isDirectory },
             )
@@ -103,16 +104,14 @@ fun services(cfg: Config, clock: Clock = Clock.systemUTC()): Services {
     val log = LoggerFactory.getLogger("choicky")
     val db = cfg.databaseUrl?.let { Db.connect(DbUrl.parse(it)).also(Db::migrate) }
     if (db == null) log.warn("DATABASE_URL is not set: serving the landing page only; the API answers 503.")
-    if (cfg.devMode) log.warn("OTP_DEV_MODE is on: sign-in codes are returned to the app. Never use this with real users.")
-    val sms = cfg.twilio?.let { (sid, token, from) -> TwilioSms(sid, token, from) }
     return Services(
         db = db,
-        auth = db?.let { AuthService(it, clock, sms, cfg.devMode, cfg.reviewLogin) },
+        auth = db?.let { AuthService(it, clock, Passwords(cfg.passwordIterations)) },
         social = db?.let { SocialStore(it, clock, cfg.zone, apiJson) },
         plans = db?.let { PlanStore(it, clock) },
+        photos = db?.let { PhotoStore(it) },
         siteDir = cfg.siteDir,
         fontsDir = cfg.fontsDir,
-        devMode = cfg.devMode,
     )
 }
 
@@ -156,18 +155,18 @@ fun Application.choicky(s: Services) {
     routing {
         get("/healthz") { call.respondText("ok") }
         get("/api/health") {
-            call.respond(mapOf("api" to "ok", "database" to if (s.db != null) "ok" else "missing", "devMode" to s.devMode.toString()))
+            call.respond(mapOf("api" to "ok", "database" to if (s.db != null) "ok" else "missing"))
         }
 
         route("/api") {
             rateLimit(RateLimitName("auth")) {
-                post("/auth/start") {
-                    val body = call.receive<AuthStart>()
-                    call.respond(io { s.need(s.auth).start(body.phone) })
+                post("/auth/signup") {
+                    val body = call.receive<SignUp>()
+                    call.respond(io { s.need(s.auth).signUp(body.email, body.password) })
                 }
-                post("/auth/verify") {
-                    val body = call.receive<AuthVerify>()
-                    call.respond(io { s.need(s.auth).verify(body.phone, body.code) })
+                post("/auth/signin") {
+                    val body = call.receive<SignIn>()
+                    call.respond(io { s.need(s.auth).signIn(body.email, body.password) })
                 }
             }
             rateLimit(RateLimitName("api")) {
@@ -177,6 +176,7 @@ fun Application.choicky(s: Services) {
                     call.respond(HttpStatusCode.NoContent)
                 }
                 meRoutes(s)
+                photoRoutes(s)
                 peopleRoutes(s)
                 chatRoutes(s)
                 planRoutes(s)
@@ -210,6 +210,17 @@ private fun Route.meRoutes(s: Services) {
         val body = call.receive<ProfileInput>()
         call.respond(io { s.need(s.social).saveProfile(me, body) })
     }
+    put("/me/filters") {
+        val me = call.user(s)
+        val body = call.receive<Filters>()
+        call.respond(io { s.need(s.social).saveFilters(me, body) })
+    }
+    put("/me/location") {
+        val me = call.user(s)
+        val body = call.receive<LocationInput>()
+        io { s.need(s.social).setLocation(me, body.lat, body.lng) }
+        call.respond(HttpStatusCode.NoContent)
+    }
     delete("/me") {
         val me = call.user(s)
         io { s.need(s.social).deleteAccount(me) }
@@ -229,28 +240,45 @@ private fun Route.meRoutes(s: Services) {
     }
 }
 
-private fun Route.peopleRoutes(s: Services) {
-    get("/people/picks") {
+private fun Route.photoRoutes(s: Services) {
+    post("/me/photos") {
         val me = call.user(s)
-        call.respond(io { s.need(s.social).picks(me) })
+        val declared = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+        if (declared != null && declared > SocialLimits.PHOTO_BYTES_MAX) throw badRequest("That photo is too large. Use one under 8 MB.", "photo_too_large")
+        val bytes = call.receiveChannel().readRemaining(SocialLimits.PHOTO_BYTES_MAX + 1L).readByteArray()
+        call.respond(io { s.need(s.photos).upload(me, bytes) })
+    }
+    delete("/me/photos/{id}") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.photos).delete(me, call.param("id")) })
+    }
+    put("/me/photos/order") {
+        val me = call.user(s)
+        val body = call.receive<PhotoOrder>()
+        call.respond(io { s.need(s.photos).reorder(me, body.ids) })
+    }
+    get("/photos/{id}") {
+        val me = call.user(s)
+        val bytes = io { s.need(s.photos).bytes(me, call.param("id")) }
+        // A photo id never points at different bytes, so phones can keep it.
+        call.response.header(HttpHeaders.CacheControl, "private, max-age=2592000, immutable")
+        call.respondBytes(bytes, ContentType.Image.JPEG)
+    }
+}
+
+private fun Route.peopleRoutes(s: Services) {
+    get("/discover") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.social).discover(me) })
+    }
+    post("/swipes") {
+        val me = call.user(s)
+        val body = call.receive<SwipeInput>()
+        call.respond(io { s.need(s.social).swipe(me, body) })
     }
     get("/people/{id}") {
         val me = call.user(s)
         call.respond(io { s.need(s.social).profile(me, call.param("id")) })
-    }
-    post("/people/{id}/pass") {
-        val me = call.user(s)
-        io { s.need(s.social).pass(me, call.param("id")) }
-        call.respond(HttpStatusCode.NoContent)
-    }
-    post("/likes") {
-        val me = call.user(s)
-        val body = call.receive<LikeInput>()
-        call.respond(io { s.need(s.social).like(me, body) })
-    }
-    get("/likes/incoming") {
-        val me = call.user(s)
-        call.respond(io { s.need(s.social).incoming(me) })
     }
 }
 

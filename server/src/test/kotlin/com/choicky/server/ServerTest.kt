@@ -2,26 +2,31 @@ package com.choicky.server
 
 import com.choicky.core.social.Answer
 import com.choicky.core.social.ApiError
-import com.choicky.core.social.AuthStart
-import com.choicky.core.social.AuthStartReply
-import com.choicky.core.social.AuthVerify
-import com.choicky.core.social.AuthVerifyReply
+import com.choicky.core.social.AuthReply
+import com.choicky.core.social.Deck
+import com.choicky.core.social.Filters
 import com.choicky.core.social.Gender
-import com.choicky.core.social.IncomingLike
-import com.choicky.core.social.Intent
-import com.choicky.core.social.LikeInput
-import com.choicky.core.social.LikeReply
-import com.choicky.core.social.LikeTarget
+import com.choicky.core.social.LocationInput
+import com.choicky.core.social.LookingFor
 import com.choicky.core.social.MatchSummary
 import com.choicky.core.social.Me
 import com.choicky.core.social.Message
 import com.choicky.core.social.MessageInput
-import com.choicky.core.social.Picks
+import com.choicky.core.social.PhotoList
+import com.choicky.core.social.PhotoOrder
 import com.choicky.core.social.PlanDetail
 import com.choicky.core.social.PlanInput
 import com.choicky.core.social.PlanSummary
 import com.choicky.core.social.ProfileInput
+import com.choicky.core.social.Prompts
+import com.choicky.core.social.PublicProfile
+import com.choicky.core.social.Religion
 import com.choicky.core.social.ReportInput
+import com.choicky.core.social.SignIn
+import com.choicky.core.social.SignUp
+import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.SwipeInput
+import com.choicky.core.social.SwipeReply
 import com.choicky.core.social.UserRef
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -35,19 +40,23 @@ import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import java.awt.Color
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.util.UUID
+import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -69,9 +78,23 @@ class TestClock(start: Instant) {
     }
 }
 
+/** A plain JPEG of [w]×[h] in one colour, optionally with an EXIF block holding a fake GPS tag. */
+fun testJpeg(w: Int = 600, h: Int = 800, color: Color = Color(90, 120, 200), exif: Boolean = false): ByteArray {
+    val img = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
+    img.createGraphics().apply { this.color = color; fillRect(0, 0, w, h); dispose() }
+    val out = ByteArrayOutputStream()
+    ImageIO.write(img, "jpeg", out)
+    val jpeg = out.toByteArray()
+    if (!exif) return jpeg
+    // Splice an APP1 "Exif" segment straight after the SOI marker.
+    val payload = "Exif\u0000\u0000GPS 18.5204N 73.8567E".toByteArray(Charsets.ISO_8859_1)
+    val len = payload.size + 2
+    return jpeg.copyOfRange(0, 2) + byteArrayOf(0xFF.toByte(), 0xE1.toByte(), (len shr 8).toByte(), len.toByte()) + payload + jpeg.copyOfRange(2, jpeg.size)
+}
+
 class ServerTest {
     private val dbUrl = System.getenv("TEST_DATABASE_URL").orEmpty()
-    private val clock = TestClock(Instant.parse("2026-12-05T06:00:00Z"))
+    private val clock = TestClock(Instant.parse("2026-12-07T06:00:00Z"))
     private lateinit var services: Services
 
     @BeforeTest
@@ -98,11 +121,9 @@ class ServerTest {
         port = 0,
         databaseUrl = databaseUrl,
         zone = ZoneOffset.UTC,
-        devMode = true,
-        reviewLogin = "+910000000000" to "246810",
-        twilio = null,
         siteDir = File("../web/site"),
         fontsDir = File("../app/src/main/res/font"),
+        passwordIterations = 1_000,
     )
 
     private fun run(s: Services? = null, block: suspend ApplicationTestBuilder.(HttpClient) -> Unit) = testApplication {
@@ -118,30 +139,53 @@ class ServerTest {
 
     private suspend fun HttpResponse.error(): ApiError = body()
 
+    private val answers = Prompts.all.take(3).map { Answer(it.id, "A Sunday long run, then dosa") }
+
     private fun profile(
         name: String,
-        hobbies: List<String> = listOf("running", "books", "pottery"),
-        city: String = "bengaluru",
-        intent: Intent = Intent.FRIENDS,
-        gender: Gender? = null,
-        into: List<Gender> = emptyList(),
-    ) = ProfileInput(name, "1997-03-14", city, intent, gender, into, hobbies, listOf(Answer("host", "A Sunday long run")))
+        gender: Gender = Gender.WOMAN,
+        looking: LookingFor = LookingFor.RELATIONSHIP,
+        hobbies: List<String> = listOf("running", "books", "pottery", "chess", "cooking"),
+        city: String = "pune",
+        birth: String = "1997-03-14",
+        religion: Religion? = null,
+    ) = ProfileInput(name, birth, gender, looking, religion, city, hobbies, answers)
 
-    private suspend fun HttpClient.signIn(phone: String): AuthVerifyReply {
-        val start = post("/api/auth/start") { json(AuthStart(phone)) }.body<AuthStartReply>()
-        return post("/api/auth/verify") { json(AuthVerify(phone, start.devCode!!)) }.body()
+    private suspend fun HttpClient.signUp(email: String, password: String = "bouldering at 7"): AuthReply {
+        val res = post("/api/auth/signup") { json(SignUp(email, password)) }
+        assertEquals(HttpStatusCode.OK, res.status, res.bodyAsText())
+        return res.body()
     }
 
-    /** Signs a new user up with a profile; returns (token, userId). */
-    private suspend fun HttpClient.user(phone: String, p: ProfileInput): Pair<String, String> {
-        val v = signIn(phone)
-        val res = put("/api/me/profile") { bearerAuth(v.token); json(p) }
+    private suspend fun HttpClient.upload(token: String, bytes: ByteArray = testJpeg()): HttpResponse =
+        post("/api/me/photos") { bearerAuth(token); contentType(ContentType.Image.JPEG); setBody(bytes) }
+
+    /** A complete user: account, four photos, profile and filters. Returns (token, userId). */
+    private suspend fun HttpClient.user(
+        email: String,
+        p: ProfileInput,
+        showMe: List<Gender> = listOf(if (p.gender == Gender.WOMAN) Gender.MAN else Gender.WOMAN),
+        filters: Filters? = null,
+    ): Pair<String, String> {
+        val a = signUp(email)
+        repeat(SocialLimits.PHOTOS_MIN) { assertEquals(HttpStatusCode.OK, upload(a.token).status) }
+        val res = put("/api/me/profile") { bearerAuth(a.token); json(p) }
         assertEquals(HttpStatusCode.OK, res.status, res.bodyAsText())
-        return v.token to v.userId
+        val f = filters ?: res.body<Me>().filters.copy(genders = showMe)
+        assertEquals(HttpStatusCode.OK, put("/api/me/filters") { bearerAuth(a.token); json(f) }.status)
+        return a.token to a.userId
+    }
+
+    private suspend fun HttpClient.deck(token: String): Deck = get("/api/discover") { bearerAuth(token) }.body()
+
+    private suspend fun HttpClient.swipe(token: String, to: String, like: Boolean): SwipeReply {
+        val res = post("/api/swipes") { bearerAuth(token); json(SwipeInput(to, like)) }
+        assertEquals(HttpStatusCode.OK, res.status, res.bodyAsText())
+        return res.body()
     }
 
     private fun plan(title: String = "Saturday long run", hobby: String = "running", capacity: Int = 4, inHours: Long = 30) =
-        PlanInput(hobby, title, clock.now.plus(Duration.ofHours(inHours)).toString(), "Cubbon Park", "Gate 3, by the bandstand", capacity, "Easy pace")
+        PlanInput(hobby, title, clock.now.plus(Duration.ofHours(inHours)).toString(), "Koregaon Park", "Gate 3, by the lake", capacity, "Easy pace")
 
     @Test
     fun landing_page_and_health_without_a_database() {
@@ -159,145 +203,214 @@ class ServerTest {
     }
 
     @Test
-    fun phone_sign_in_limits() = run { c ->
-        assertEquals("bad_phone", c.post("/api/auth/start") { json(AuthStart("98765 43210")) }.error().error)
+    fun accounts_use_email_and_password() = run { c ->
+        assertEquals("weak_password", c.post("/api/auth/signup") { json(SignUp("a@example.com", "password1")) }.error().error)
+        assertEquals("bad_email", c.post("/api/auth/signup") { json(SignUp("not an email", "bouldering at 7")) }.error().error)
+        val a = c.signUp(" Asha@Example.com ")
+        assertFalse(a.hasProfile)
+        assertEquals("email_taken", c.post("/api/auth/signup") { json(SignUp("asha@example.com", "another one 9")) }.error().error)
+        assertEquals("asha@example.com", c.get("/api/me") { bearerAuth(a.token) }.body<Me>().email)
 
-        val start = c.post("/api/auth/start") { json(AuthStart("+91 98765-43210")) }.body<AuthStartReply>()
-        assertNotNull(start.devCode)
-        val again = c.post("/api/auth/start") { json(AuthStart("+919876543210")) }
-        assertEquals(HttpStatusCode.TooManyRequests, again.status)
-        assertEquals("resend_too_soon", again.error().error)
+        val wrong = c.post("/api/auth/signin") { json(SignIn("asha@example.com", "nope nope nope")) }
+        assertEquals(HttpStatusCode.Unauthorized, wrong.status)
+        assertEquals("wrong_password", wrong.error().error)
+        assertEquals("wrong_password", c.post("/api/auth/signin") { json(SignIn("nobody@example.com", "whatever 123")) }.error().error, "same answer for unknown emails")
+        val again = c.post("/api/auth/signin") { json(SignIn("ASHA@example.com", "bouldering at 7")) }.body<AuthReply>()
+        assertEquals(a.userId, again.userId)
 
-        val wrong = if (start.devCode == "000000") "111111" else "000000"
-        repeat(AuthService.MAX_ATTEMPTS) {
-            assertEquals("wrong_code", c.post("/api/auth/verify") { json(AuthVerify("+919876543210", wrong)) }.error().error)
+        c.post("/api/auth/logout") { bearerAuth(a.token) }
+        assertEquals(HttpStatusCode.Unauthorized, c.get("/api/me") { bearerAuth(a.token) }.status)
+        assertEquals(HttpStatusCode.OK, c.get("/api/me") { bearerAuth(again.token) }.status, "other sessions stay")
+
+        val stored = services.db!!.tx { one("SELECT password_hash FROM users WHERE email = 'asha@example.com'") { it.getString(1) } }!!
+        assertTrue(stored.startsWith("pbkdf2-sha256$") && "bouldering" !in stored)
+    }
+
+    @Test
+    fun ten_wrong_passwords_lock_the_account_for_a_while() = run { c ->
+        c.signUp("ben@example.com")
+        repeat(AuthService.MAX_FAILURES) {
+            assertEquals("wrong_password", c.post("/api/auth/signin") { json(SignIn("ben@example.com", "guess $it guess")) }.error().error)
         }
-        // After 5 wrong tries even the right code is refused until a new one is sent.
-        assertEquals("too_many_attempts", c.post("/api/auth/verify") { json(AuthVerify("+919876543210", start.devCode!!)) }.error().error)
-
-        clock.now = clock.now.plusSeconds(31)
-        val fresh = c.post("/api/auth/start") { json(AuthStart("+919876543210")) }.body<AuthStartReply>()
-        val ok = c.post("/api/auth/verify") { json(AuthVerify("+919876543210", fresh.devCode!!)) }.body<AuthVerifyReply>()
-        assertFalse(ok.hasProfile)
-        assertEquals(HttpStatusCode.OK, c.get("/api/me") { bearerAuth(ok.token) }.status)
-
-        assertEquals(HttpStatusCode.NoContent, c.post("/api/auth/logout") { bearerAuth(ok.token) }.status)
-        assertEquals(HttpStatusCode.Unauthorized, c.get("/api/me") { bearerAuth(ok.token) }.status)
-
-        // The Play-review login uses a fixed code and never reveals it.
-        val review = c.post("/api/auth/start") { json(AuthStart("+910000000000")) }.body<AuthStartReply>()
-        assertNull(review.devCode)
-        assertEquals(HttpStatusCode.OK, c.post("/api/auth/verify") { json(AuthVerify("+910000000000", "246810")) }.status)
+        assertEquals("locked", c.post("/api/auth/signin") { json(SignIn("ben@example.com", "bouldering at 7")) }.error().error)
+        clock.now = clock.now.plus(AuthService.LOCKOUT).plusSeconds(1)
+        assertEquals(HttpStatusCode.OK, c.post("/api/auth/signin") { json(SignIn("ben@example.com", "bouldering at 7")) }.status)
     }
 
     @Test
-    fun profiles_are_adults_only_and_keep_only_needed_fields() = run { c ->
-        val v = c.signIn("+919800000001")
-        val minor = c.put("/api/me/profile") { bearerAuth(v.token); json(profile("Teen").copy(birthDate = "2010-01-01")) }
-        assertEquals(HttpStatusCode.BadRequest, minor.status)
-        assertEquals("invalid_profile", minor.error().error)
+    fun photos_are_reencoded_limited_and_required() = run { c ->
+        val a = c.signUp("cara@example.com")
+        val notPhoto = c.upload(a.token, "hello".toByteArray())
+        assertEquals("photo_unreadable", notPhoto.error().error)
+        assertEquals("photo_too_small", c.upload(a.token, testJpeg(200, 200)).error().error)
 
-        // A Friends profile doesn't store gender even if the app sends it.
-        val me = c.put("/api/me/profile") { bearerAuth(v.token); json(profile("Asha", gender = Gender.WOMAN, into = listOf(Gender.MAN))) }.body<Me>()
-        assertNull(me.profile!!.gender)
-        assertEquals(emptyList(), me.input!!.interestedIn)
-        assertEquals(29, me.profile!!.age)
+        val first = c.upload(a.token, testJpeg(3000, 4000, exif = true)).body<PhotoList>()
+        val bytes = c.get("/api/photos/${first.ids.single()}") { bearerAuth(a.token) }.readRawBytes()
+        assertEquals(0xFF.toByte(), bytes[0])
+        assertEquals(0xD8.toByte(), bytes[1])
+        assertFalse(String(bytes, Charsets.ISO_8859_1).contains("GPS 18.5204N"), "metadata is stripped")
+        val decoded = ImageIO.read(bytes.inputStream())
+        assertEquals(SocialLimits.PHOTO_EDGE_MAX, decoded.height, "scaled to the long-edge limit")
+        assertEquals(1080, decoded.width)
+
+        val early = c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Cara")) }
+        assertEquals("too_few_photos", early.error().error)
+
+        repeat(5) { c.upload(a.token) }
+        assertEquals("too_many_photos", c.upload(a.token).error().error)
+        val ids = c.get("/api/me") { bearerAuth(a.token) }.body<Me>().photos
+        assertEquals(6, ids.size)
+        val reordered = c.put("/api/me/photos/order") { bearerAuth(a.token); json(PhotoOrder(ids.reversed())) }.body<PhotoList>()
+        assertEquals(ids.reversed(), reordered.ids)
+
+        assertEquals(HttpStatusCode.OK, c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Cara")) }.status)
+        c.delete("/api/me/photos/${ids[0]}") { bearerAuth(a.token) }
+        c.delete("/api/me/photos/${ids[1]}") { bearerAuth(a.token) }
+        assertEquals("too_few_photos", c.delete("/api/me/photos/${ids[2]}") { bearerAuth(a.token) }.error().error, "a finished profile keeps 4")
     }
 
     @Test
-    fun picks_respect_city_and_intent_and_likes_become_matches() = run { c ->
-        val (a, aId) = c.user("+919800000011", profile("Asha", listOf("running", "books", "pottery")))
-        val (b, bId) = c.user("+919800000012", profile("Ben", listOf("running", "books", "chess")))
-        val (_, cId) = c.user("+919800000013", profile("Cy", listOf("running", "books", "pottery"), intent = Intent.DATING, gender = Gender.MAN, into = listOf(Gender.WOMAN)))
-        val (_, dId) = c.user("+919800000014", profile("Dev", listOf("running", "books", "pottery"), city = "mumbai"))
-
-        val picks = c.get("/api/people/picks") { bearerAuth(a) }.body<Picks>()
-        val ids = picks.picks.map { it.id }
-        assertEquals(listOf(bId), ids, "friends see friends in their city only")
-        assertEquals(listOf("running", "books"), picks.picks.single().sharedHobbies)
-        assertFalse(cId in ids || dId in ids)
-
-        // Not eligible: never a pick, no like from them, no shared plan.
-        assertEquals("not_eligible", c.post("/api/likes") { bearerAuth(a); json(LikeInput(dId, LikeTarget.hobby("running"))) }.error().error)
-        assertEquals("bad_target", c.post("/api/likes") { bearerAuth(a); json(LikeInput(bId, LikeTarget.hobby("pottery"))) }.error().error)
-
-        val liked = c.post("/api/likes") { bearerAuth(a); json(LikeInput(bId, LikeTarget.hobby("running"), "Cubbon Park on Sundays?")) }.body<LikeReply>()
-        assertNull(liked.matchId)
-        assertEquals(7, liked.likesLeft)
-        assertEquals(emptyList(), c.get("/api/people/picks") { bearerAuth(a) }.body<Picks>().picks, "acted-on picks drop out")
-
-        val incoming = c.get("/api/likes/incoming") { bearerAuth(b) }.body<List<IncomingLike>>()
-        assertEquals(aId, incoming.single().from.id)
-        assertEquals("Cubbon Park on Sundays?", incoming.single().comment)
-
-        val back = c.post("/api/likes") { bearerAuth(b); json(LikeInput(aId, LikeTarget.answer("host"))) }.body<LikeReply>()
-        val matchId = assertNotNull(back.matchId)
-        assertEquals(emptyList(), c.get("/api/likes/incoming") { bearerAuth(b) }.body<List<IncomingLike>>())
-
-        val sent = c.post("/api/matches/$matchId/messages") { bearerAuth(a); json(MessageInput("  Sunday 7am?  ")) }.body<Message>()
-        assertEquals("Sunday 7am?", sent.body)
-        c.post("/api/matches/$matchId/messages") { bearerAuth(b); json(MessageInput("I'm in")) }
-        val thread = c.get("/api/matches/$matchId/messages") { bearerAuth(b) }.body<List<Message>>()
-        assertEquals(listOf(aId, bId), thread.map { it.from })
-        assertEquals(1, c.get("/api/matches/$matchId/messages?after=${sent.id}") { bearerAuth(a) }.body<List<Message>>().size)
-        assertEquals("I'm in", c.get("/api/matches") { bearerAuth(a) }.body<List<MatchSummary>>().single().lastMessage?.body)
-
-        // A third party can't read the thread.
-        val (e, _) = c.user("+919800000015", profile("Eve"))
-        assertEquals(HttpStatusCode.NotFound, c.get("/api/matches/$matchId/messages") { bearerAuth(e) }.status)
+    fun profile_needs_five_hobbies_and_three_answers() = run { c ->
+        val a = c.signUp("dev@example.com")
+        repeat(4) { c.upload(a.token) }
+        val few = c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Dev").copy(hobbies = listOf("chess", "coding"))) }
+        assertEquals("invalid_profile", few.error().error)
+        val noAnswers = c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Dev").copy(answers = answers.take(2))) }
+        assertEquals("invalid_profile", noAnswers.error().error)
+        val young = c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Dev", birth = "2010-01-01")) }
+        assertEquals("invalid_profile", young.error().error)
+        val me = c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Dev", birth = "1998-12-07")) }.body<Me>()
+        assertEquals(28, me.profile!!.age)
+        assertEquals(22, me.filters.ageMin, "filters start a few years either side")
+        assertEquals(36, me.filters.ageMax)
+        assertEquals(4, me.profile!!.photos.size)
     }
 
     @Test
-    fun daily_likes_cap_resets_the_next_day() = run { c ->
-        val (a, aId) = c.user("+919800000021", profile("Asha"))
-        val (_, bId) = c.user("+919800000022", profile("Ben"))
-        c.get("/api/people/picks") { bearerAuth(a) }
-        // Spend today's likes on 8 other people directly in the database.
-        services.db!!.tx {
-            repeat(8) { i ->
-                val other = one("INSERT INTO users (phone) VALUES (?) RETURNING id", "+91990000000$i") { it.uuid("id") }!!
-                update("INSERT INTO likes (from_id, to_id, target, created_at) VALUES (?, ?, 'hobby:running', ?)", UUID.fromString(aId), other, clock.now)
-            }
-        }
-        val capped = c.post("/api/likes") { bearerAuth(a); json(LikeInput(bId, LikeTarget.hobby("running"))) }
-        assertEquals("daily_limit", capped.error().error)
+    fun discovery_respects_every_filter_both_ways() = run { c ->
+        val (aarav, _) = c.user("aarav@example.com", profile("Aarav", gender = Gender.MAN, hobbies = listOf("pottery", "bouldering", "chess", "books", "cooking")))
+        val (_, meera) = c.user("meera@example.com", profile("Meera", hobbies = listOf("pottery", "bouldering", "yoga", "baking", "trekking")))
+        val (_, sana) = c.user("sana@example.com", profile("Sana", hobbies = listOf("running", "yoga", "baking", "trekking", "gym")))
+        // Only wants women: Aarav never sees her and she never sees him.
+        c.user("tara@example.com", profile("Tara"), showMe = listOf(Gender.WOMAN))
+        // Friends only: not shown to someone looking for a relationship.
+        c.user("priya@example.com", profile("Priya", looking = LookingFor.FRIENDS))
+        // Other city.
+        c.user("zoya@example.com", profile("Zoya", city = "mumbai"))
+        // Too old for Aarav's starting filters (he's 29: 23 to 37).
+        c.user("kiran@example.com", profile("Kiran", birth = "1980-01-01"))
+        // A man: not in Aarav's "show me".
+        c.user("rohan@example.com", profile("Rohan", gender = Gender.MAN), showMe = listOf(Gender.MAN))
 
-        clock.now = clock.now.plus(Duration.ofDays(1))
-        val ok = c.post("/api/likes") { bearerAuth(a); json(LikeInput(bId, LikeTarget.hobby("running"))) }
-        assertEquals(HttpStatusCode.OK, ok.status, ok.bodyAsText())
-        assertEquals(7, ok.body<LikeReply>().likesLeft)
+        val deck = c.deck(aarav)
+        assertEquals(listOf(meera, sana), deck.cards.map { it.id }, "Meera shares rarer hobbies, so she comes first")
+        assertEquals(listOf("pottery", "bouldering"), deck.cards.first().sharedHobbies)
+        assertEquals(SocialLimits.PHOTOS_MIN, deck.cards.first().photos.size)
+        assertEquals(0, deck.cards.first().distanceKm, "both at the city centre until they share a location")
+
+        // Religion filter: Sana didn't say, so she drops out; Meera says Hindu.
+        c.put("/api/me/filters") { bearerAuth(aarav); json(c.get("/api/me") { bearerAuth(aarav) }.body<Me>().filters.copy(religions = listOf(Religion.HINDU))) }
+        assertEquals(emptyList(), c.deck(aarav).cards)
+        val meeraToken = c.post("/api/auth/signin") { json(SignIn("meera@example.com", "bouldering at 7")) }.body<AuthReply>().token
+        c.put("/api/me/profile") { bearerAuth(meeraToken); json(profile("Meera", religion = Religion.HINDU, hobbies = listOf("pottery", "bouldering", "yoga", "baking", "trekking"))) }
+        assertEquals(listOf(meera), c.deck(aarav).cards.map { it.id })
+        assertEquals("invalid_filters", c.put("/api/me/filters") { bearerAuth(aarav); json(Filters(genders = emptyList())) }.error().error)
     }
 
     @Test
-    fun blocking_hides_both_people_everywhere() = run { c ->
-        val (a, aId) = c.user("+919800000031", profile("Asha"))
-        val (b, bId) = c.user("+919800000032", profile("Ben"))
-        c.get("/api/people/picks") { bearerAuth(a) }
-        c.get("/api/people/picks") { bearerAuth(b) }
-        c.post("/api/likes") { bearerAuth(a); json(LikeInput(bId, LikeTarget.hobby("running"))) }
-        val matchId = c.post("/api/likes") { bearerAuth(b); json(LikeInput(aId, LikeTarget.hobby("books"))) }.body<LikeReply>().matchId!!
+    fun distance_uses_shared_locations_rounded_to_a_kilometre() = run { c ->
+        val (a, _) = c.user("a@example.com", profile("Aarav", gender = Gender.MAN))
+        val (b, bId) = c.user("b@example.com", profile("Bela"))
+        c.put("/api/me/location") { bearerAuth(a); json(LocationInput(18.53041, 73.84771)) }
+        c.put("/api/me/location") { bearerAuth(b); json(LocationInput(18.5916, 73.7389)) }
+        val card = c.deck(a).cards.single()
+        assertEquals(bId, card.id)
+        assertEquals(13, card.distanceKm)
+        val stored = services.db!!.tx { one("SELECT lat FROM profiles WHERE name = 'Aarav'") { it.getDouble(1) } }
+        assertEquals(18.53, stored)
+        // Five km or less: Bela drops out.
+        c.put("/api/me/filters") { bearerAuth(a); json(c.get("/api/me") { bearerAuth(a) }.body<Me>().filters.copy(maxKm = 5)) }
+        assertEquals(emptyList(), c.deck(a).cards)
+    }
 
-        assertEquals(HttpStatusCode.NoContent, c.post("/api/reports") { bearerAuth(b); json(ReportInput(aId, "Rude messages")) }.status)
+    @Test
+    fun mutual_likes_match_at_once_and_swiped_people_leave_the_deck() = run { c ->
+        val (a, aId) = c.user("a@example.com", profile("Aarav", gender = Gender.MAN))
+        val (b, bId) = c.user("b@example.com", profile("Bela"))
+        val (_, cId) = c.user("c@example.com", profile("Chitra"))
 
+        val first = c.swipe(a, bId, like = true)
+        assertNull(first.match)
+        assertEquals(SocialLimits.DAILY_LIKES - 1, first.likesLeft)
+        assertEquals(listOf(cId), c.deck(a).cards.map { it.id })
+        // Bela sees Aarav first because he already liked her.
+        assertEquals(aId, c.deck(b).cards.first().id)
+
+        val back = c.swipe(b, aId, like = true)
+        val match = assertNotNull(back.match)
+        assertEquals(aId, match.other.id)
+        assertEquals(SocialLimits.PHOTOS_MIN, match.other.photos.size)
+        assertEquals(match.id, c.swipe(b, aId, like = true).match?.id, "a retried swipe answers the same")
+
+        c.swipe(a, cId, like = false)
+        assertEquals(emptyList(), c.deck(a).cards)
+
+        val sent = c.post("/api/matches/${match.id}/messages") { bearerAuth(a); json(MessageInput("Pottery on Saturday?")) }.body<Message>()
+        val inbox = c.get("/api/matches") { bearerAuth(b) }.body<List<MatchSummary>>().single()
+        assertEquals(sent.id, inbox.lastMessage?.id)
+
+        c.delete("/api/matches/${match.id}") { bearerAuth(b) }
         assertEquals(emptyList(), c.get("/api/matches") { bearerAuth(a) }.body<List<MatchSummary>>())
+        assertEquals(emptyList(), c.deck(b).cards, "unmatched people don't come back")
+    }
+
+    @Test
+    fun likes_are_capped_each_day() = run { c ->
+        val (a, _) = c.user("a@example.com", profile("Aarav", gender = Gender.MAN))
+        val others = (1..3).map { c.user("w$it@example.com", profile("W$it")).second }
+        services.db!!.tx {
+            // Use up all but one of today's likes.
+            val me = one("SELECT id FROM users WHERE email = 'a@example.com'") { it.uuid("id") }!!
+            val filler = (1 until SocialLimits.DAILY_LIKES).map {
+                one("INSERT INTO users (email) VALUES (?) RETURNING id", "filler$it@example.com") { r -> r.uuid("id") }!!
+            }
+            filler.forEach { update("INSERT INTO swipes (from_id, to_id, liked, created_at) VALUES (?, ?, true, ?)", me, it, clock.now) }
+        }
+        assertEquals(0, c.swipe(a, others[0], like = true).likesLeft)
+        val over = c.post("/api/swipes") { bearerAuth(a); json(SwipeInput(others[1], true)) }
+        assertEquals("daily_limit", over.error().error)
+        assertEquals(HttpStatusCode.OK, c.post("/api/swipes") { bearerAuth(a); json(SwipeInput(others[1], false)) }.status, "passing is never capped")
+        clock.now = clock.now.plus(Duration.ofDays(1))
+        assertEquals(SocialLimits.DAILY_LIKES - 1, c.swipe(a, others[2], like = true).likesLeft)
+    }
+
+    @Test
+    fun blocking_hides_people_and_their_photos() = run { c ->
+        val (a, aId) = c.user("a@example.com", profile("Aarav", gender = Gender.MAN))
+        val (b, bId) = c.user("b@example.com", profile("Bela"))
+        val photo = c.get("/api/me") { bearerAuth(b) }.body<Me>().photos.first()
+        assertEquals(HttpStatusCode.OK, c.get("/api/photos/$photo") { bearerAuth(a) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, c.get("/api/photos/$photo").status, "photos need a session")
+
+        c.post("/api/reports") { bearerAuth(b); json(ReportInput(aId, "Rude messages")) }
+        assertEquals(emptyList(), c.deck(a).cards)
+        assertEquals(emptyList(), c.deck(b).cards)
+        assertEquals(HttpStatusCode.NotFound, c.get("/api/photos/$photo") { bearerAuth(a) }.status)
         assertEquals(HttpStatusCode.NotFound, c.get("/api/people/$bId") { bearerAuth(a) }.status)
-        assertEquals(HttpStatusCode.NotFound, c.get("/api/people/$aId") { bearerAuth(b) }.status)
-        assertEquals(HttpStatusCode.NotFound, c.get("/api/matches/$matchId/messages") { bearerAuth(a) }.status)
-        val reports = services.db!!.tx { one("SELECT count(*) FROM reports") { it.getInt(1) } }
-        assertEquals(1, reports)
+        assertEquals(HttpStatusCode.NotFound, c.post("/api/swipes") { bearerAuth(a); json(SwipeInput(bId, true)) }.status)
     }
 
     @Test
     fun plans_capacity_venue_privacy_and_hosting_rules() = run { c ->
-        val (host, hostId) = c.user("+919800000041", profile("Hana"))
-        val (b, bId) = c.user("+919800000042", profile("Ben"))
-        val (d, _) = c.user("+919800000043", profile("Dia"))
-        val (m, _) = c.user("+919800000044", profile("Mo", city = "mumbai"))
+        val (host, hostId) = c.user("hana@example.com", profile("Hana"))
+        val (b, bId) = c.user("ben@example.com", profile("Ben", gender = Gender.MAN))
+        val (d, _) = c.user("dia@example.com", profile("Dia"))
+        val (m, _) = c.user("mo@example.com", profile("Mo", city = "mumbai"))
 
         val created = c.post("/api/plans") { bearerAuth(host); json(plan(capacity = 2)) }.body<PlanDetail>()
         val id = created.plan.id
         assertEquals(1, created.plan.going)
-        assertEquals("Gate 3, by the bandstand", created.plan.venue)
+        assertEquals("Gate 3, by the lake", created.plan.venue)
 
         val seen = c.get("/api/plans") { bearerAuth(b) }.body<List<PlanSummary>>().single()
         assertNull(seen.venue, "venue is hidden until you join")
@@ -307,24 +420,17 @@ class ServerTest {
         assertEquals(0, c.get("/api/plans?stat=craft") { bearerAuth(b) }.body<List<PlanSummary>>().size)
 
         val joined = c.post("/api/plans/$id/join") { bearerAuth(b) }.body<PlanDetail>()
-        assertEquals("Gate 3, by the bandstand", joined.plan.venue)
+        assertEquals("Gate 3, by the lake", joined.plan.venue)
         assertEquals(listOf("Hana", "Ben"), joined.attendees.map { it.name })
         assertEquals("plan_full", c.post("/api/plans/$id/join") { bearerAuth(d) }.error().error)
 
         assertEquals("host_cannot_leave", c.post("/api/plans/$id/leave") { bearerAuth(host) }.error().error)
         assertEquals(HttpStatusCode.Forbidden, c.post("/api/plans/$id/remove") { bearerAuth(b); json(UserRef(hostId)) }.status)
+        assertEquals("Saturday long run", c.get("/api/people/$bId") { bearerAuth(host) }.body<PublicProfile>().metAt)
         c.post("/api/plans/$id/remove") { bearerAuth(host); json(UserRef(bId)) }
         assertEquals(2, c.post("/api/plans/$id/join") { bearerAuth(d) }.body<PlanDetail>().plan.going)
 
-        // People who met on a plan can like each other without being picks.
-        val (_, dId) = "" to c.get("/api/plans/$id") { bearerAuth(host) }.body<PlanDetail>().attendees.last().id
-        val like = c.post("/api/likes") { bearerAuth(host); json(LikeInput(dId, LikeTarget.hobby("running"))) }
-        assertEquals(HttpStatusCode.OK, like.status, like.bodyAsText())
-        assertEquals("Saturday long run", c.get("/api/people/$dId") { bearerAuth(host) }.body<com.choicky.core.social.PublicProfile>().metAt)
-
-        val bad = c.post("/api/plans") { bearerAuth(host); json(plan(inHours = -1)) }
-        assertEquals("invalid_plan", bad.error().error)
-
+        assertEquals("invalid_plan", c.post("/api/plans") { bearerAuth(host); json(plan(inHours = -1)) }.error().error)
         c.post("/api/plans/$id/cancel") { bearerAuth(host) }
         assertEquals(emptyList(), c.get("/api/plans") { bearerAuth(b) }.body<List<PlanSummary>>())
         assertTrue(c.get("/api/plans?scope=mine") { bearerAuth(d) }.body<List<PlanSummary>>().single().cancelled)
@@ -332,9 +438,9 @@ class ServerTest {
 
     @Test
     fun nobody_joins_a_plan_with_someone_they_blocked() = run { c ->
-        val (host, _) = c.user("+919800000051", profile("Hana"))
-        val (b, bId) = c.user("+919800000052", profile("Ben"))
-        val (x, _) = c.user("+919800000053", profile("Xan"))
+        val (host, _) = c.user("hana@example.com", profile("Hana"))
+        val (b, bId) = c.user("ben@example.com", profile("Ben", gender = Gender.MAN))
+        val (x, _) = c.user("xan@example.com", profile("Xan"))
         val id = c.post("/api/plans") { bearerAuth(host); json(plan()) }.body<PlanDetail>().plan.id
         c.post("/api/plans/$id/join") { bearerAuth(b) }
         c.post("/api/blocks") { bearerAuth(x); json(UserRef(bId)) }
@@ -342,31 +448,25 @@ class ServerTest {
         assertEquals(HttpStatusCode.NotFound, res.status, "generic: doesn't reveal who blocked whom")
 
         clock.now = clock.now.plus(Duration.ofHours(31))
-        assertEquals("plan_started", c.post("/api/plans/$id/join") { bearerAuth(c.user("+919800000054", profile("Late")).first) }.error().error)
+        assertEquals("plan_started", c.post("/api/plans/$id/join") { bearerAuth(c.user("late@example.com", profile("Late")).first) }.error().error)
     }
 
     @Test
     fun deleting_an_account_removes_everything() = run { c ->
-        val (a, aId) = c.user("+919800000061", profile("Asha"))
-        val (b, bId) = c.user("+919800000062", profile("Ben"))
-        c.get("/api/people/picks") { bearerAuth(a) }
-        c.get("/api/people/picks") { bearerAuth(b) }
-        c.post("/api/likes") { bearerAuth(a); json(LikeInput(bId, LikeTarget.hobby("running"))) }
-        c.post("/api/likes") { bearerAuth(b); json(LikeInput(aId, LikeTarget.hobby("running"))) }
+        val (a, aId) = c.user("a@example.com", profile("Asha"))
+        val (b, bId) = c.user("b@example.com", profile("Ben", gender = Gender.MAN))
+        c.swipe(a, bId, like = true)
+        assertNotNull(c.swipe(b, aId, like = true).match)
         c.post("/api/plans") { bearerAuth(a); json(plan()) }
-        // An unused sign-in code is keyed by phone number, not by user.
-        clock.now = clock.now.plusSeconds(31)
-        assertEquals(HttpStatusCode.OK, c.post("/api/auth/start") { json(AuthStart("+919800000061")) }.status)
 
         assertEquals(HttpStatusCode.NoContent, c.delete("/api/me") { bearerAuth(a) }.status)
         assertEquals(HttpStatusCode.Unauthorized, c.get("/api/me") { bearerAuth(a) }.status)
         assertEquals(emptyList(), c.get("/api/matches") { bearerAuth(b) }.body<List<MatchSummary>>())
         assertEquals(emptyList(), c.get("/api/plans") { bearerAuth(b) }.body<List<PlanSummary>>())
         val left = services.db!!.tx {
-            listOf("profiles", "likes", "matches", "plans", "sessions").sumOf { t -> one("SELECT count(*) FROM $t WHERE true") { it.getInt(1) }!! }
+            listOf("users", "profiles", "photos", "swipes", "matches", "plans", "sessions")
+                .associateWith { t -> one("SELECT count(*) FROM $t WHERE true") { it.getInt(1) }!! }
         }
-        assertEquals(2, left, "only Ben's profile and session remain")
-        val phones = services.db!!.tx { query("SELECT phone FROM otps UNION ALL SELECT phone FROM users") { it.getString(1) } }
-        assertEquals(listOf("+919800000062"), phones, "Asha's number is gone, unused sign-in codes included")
+        assertEquals(mapOf("users" to 1, "profiles" to 1, "photos" to 4, "swipes" to 0, "matches" to 0, "plans" to 0, "sessions" to 1), left)
     }
 }

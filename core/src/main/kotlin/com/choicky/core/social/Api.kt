@@ -5,21 +5,17 @@ import kotlinx.serialization.Serializable
 /*
  * Wire types for the social API, compiled into both the app and the server.
  * Times are ISO-8601 strings: instants as "2026-12-05T18:30:00Z", dates as
- * "1998-04-12".
+ * "1998-04-12". Photos are referenced by id and fetched from /api/photos/{id}.
  */
 
 @Serializable
-data class AuthStart(val phone: String)
-
-/** [devCode] is present only when the server runs in dev mode (no SMS provider). */
-@Serializable
-data class AuthStartReply(val resendInSeconds: Int, val devCode: String? = null)
+data class SignUp(val email: String, val password: String)
 
 @Serializable
-data class AuthVerify(val phone: String, val code: String)
+data class SignIn(val email: String, val password: String)
 
 @Serializable
-data class AuthVerifyReply(val token: String, val userId: String, val hasProfile: Boolean)
+data class AuthReply(val token: String, val userId: String, val hasProfile: Boolean)
 
 @Serializable
 data class Answer(val prompt: String, val text: String)
@@ -28,13 +24,33 @@ data class Answer(val prompt: String, val text: String)
 data class ProfileInput(
     val name: String,
     val birthDate: String,
+    val gender: Gender,
+    val lookingFor: LookingFor,
+    val religion: Religion? = null,
     val city: String,
-    val intent: Intent,
-    val gender: Gender? = null,
-    val interestedIn: List<Gender> = emptyList(),
     val hobbies: List<String>,
-    val answers: List<Answer> = emptyList(),
+    val answers: List<Answer>,
 )
+
+/**
+ * Who someone wants to see. Every filter works both ways: two people appear
+ * to each other only if each fits the other's filters, so no swipe is spent on
+ * someone who could never see you back. Empty lists mean "anyone".
+ */
+@Serializable
+data class Filters(
+    val genders: List<Gender> = Gender.entries.toList(),
+    val ageMin: Int = SocialLimits.MIN_AGE,
+    val ageMax: Int = 60,
+    /** Null: anywhere in the city. */
+    val maxKm: Int? = null,
+    val lookingFor: List<LookingFor> = emptyList(),
+    val religions: List<Religion> = emptyList(),
+)
+
+/** Rounded to about a kilometre on the phone before it is sent, and again on the server. */
+@Serializable
+data class LocationInput(val lat: Double, val lng: Double)
 
 @Serializable
 data class PublicProfile(
@@ -42,10 +58,14 @@ data class PublicProfile(
     val name: String,
     val age: Int,
     val city: String,
-    val intent: Intent,
-    val gender: Gender? = null,
+    val gender: Gender,
+    val lookingFor: LookingFor,
+    val religion: Religion? = null,
     val hobbies: List<String>,
     val answers: List<Answer>,
+    val photos: List<String>,
+    /** Whole kilometres from the viewer; null on your own profile. */
+    val distanceKm: Int? = null,
     /** Filled in relative to the viewer. */
     val sharedHobbies: List<String> = emptyList(),
     val metAt: String? = null,
@@ -54,24 +74,31 @@ data class PublicProfile(
 @Serializable
 data class Me(
     val userId: String,
-    val phone: String,
+    val email: String,
     val profile: PublicProfile? = null,
     val input: ProfileInput? = null,
+    /** Uploaded photos in order, including before the profile is complete. */
+    val photos: List<String> = emptyList(),
+    val filters: Filters = Filters(),
+    val located: Boolean = false,
     val likesLeft: Int = SocialLimits.DAILY_LIKES,
 )
 
 @Serializable
-data class Picks(val picks: List<PublicProfile>, val likesLeft: Int)
-
-/** [target] is "hobby:<hobbyId>" or "answer:<promptId>": the part of the profile being liked. */
-@Serializable
-data class LikeInput(val to: String, val target: String, val comment: String? = null)
+data class Deck(val cards: List<PublicProfile>, val likesLeft: Int)
 
 @Serializable
-data class LikeReply(val matchId: String? = null, val likesLeft: Int)
+data class SwipeInput(val to: String, val like: Boolean)
+
+/** [match] is set when the like was mutual, so the app can celebrate at once. */
+@Serializable
+data class SwipeReply(val match: MatchSummary? = null, val likesLeft: Int)
 
 @Serializable
-data class IncomingLike(val from: PublicProfile, val target: String, val comment: String? = null, val at: String)
+data class PhotoOrder(val ids: List<String>)
+
+@Serializable
+data class PhotoList(val ids: List<String>)
 
 @Serializable
 data class Message(val id: Long, val from: String, val body: String, val at: String)
@@ -126,30 +153,3 @@ data class ReportInput(val user: String, val reason: String)
 
 @Serializable
 data class ApiError(val error: String, val message: String)
-
-/** Helpers for the [LikeInput.target] format. */
-object LikeTarget {
-    fun hobby(id: String) = "hobby:$id"
-    fun answer(promptId: String) = "answer:$promptId"
-
-    /** Whether [target] names something actually on [profile]. */
-    fun valid(target: String, profile: PublicProfile): Boolean {
-        val kind = target.substringBefore(':')
-        val id = target.substringAfter(':', "")
-        return when (kind) {
-            "hobby" -> id in profile.hobbies
-            "answer" -> profile.answers.any { it.prompt == id }
-            else -> false
-        }
-    }
-
-    /** Human label, e.g. "Bouldering" or "A plan I'd host this weekend". */
-    fun label(target: String): String {
-        val id = target.substringAfter(':', "")
-        return when (target.substringBefore(':')) {
-            "hobby" -> Hobbies[id]?.name ?: id
-            "answer" -> Prompts[id]?.text ?: id
-            else -> target
-        }
-    }
-}

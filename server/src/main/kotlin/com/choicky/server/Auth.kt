@@ -1,12 +1,7 @@
 package com.choicky.server
 
-import com.choicky.core.social.AuthStartReply
-import com.choicky.core.social.AuthVerifyReply
-import java.net.URI
-import java.net.URLEncoder
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
+import com.choicky.core.social.Accounts
+import com.choicky.core.social.AuthReply
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Clock
@@ -14,7 +9,8 @@ import java.time.Duration
 import java.time.Instant
 import java.util.Base64
 import java.util.UUID
-import org.slf4j.LoggerFactory
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 /** An error with an HTTP status, a stable code for the app, and a message a person can read. */
 class ApiException(val status: Int, val code: String, override val message: String) : RuntimeException(message)
@@ -25,115 +21,100 @@ fun forbidden(message: String, code: String = "forbidden") = ApiException(403, c
 fun conflict(message: String, code: String) = ApiException(409, code, message)
 fun tooMany(message: String, code: String) = ApiException(429, code, message)
 
-interface SmsSender {
-    fun send(phone: String, text: String)
-}
-
 /**
- * Twilio's Messages API. Untested against the live service from this repo.
- * Indian numbers also need DLT registration through the provider (SOCIAL.md §4).
+ * Passwords hashed with PBKDF2-HMAC-SHA256 and a random salt per account,
+ * in the JDK so there's no native dependency. The stored form carries its own
+ * parameters ("pbkdf2-sha256$iterations$salt$hash"), so the work factor can
+ * rise later without breaking old hashes.
  */
-class TwilioSms(private val sid: String, private val token: String, private val from: String) : SmsSender {
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
-
-    override fun send(phone: String, text: String) {
-        val form = mapOf("To" to phone, "From" to from, "Body" to text).entries
-            .joinToString("&") { (k, v) -> "$k=${URLEncoder.encode(v, Charsets.UTF_8)}" }
-        val auth = Base64.getEncoder().encodeToString("$sid:$token".toByteArray())
-        val req = HttpRequest.newBuilder(URI("https://api.twilio.com/2010-04-01/Accounts/$sid/Messages.json"))
-            .header("Authorization", "Basic $auth")
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .timeout(Duration.ofSeconds(15))
-            .POST(HttpRequest.BodyPublishers.ofString(form))
-            .build()
-        val res = http.send(req, HttpResponse.BodyHandlers.ofString())
-        if (res.statusCode() !in 200..299) throw ApiException(502, "sms_failed", "Couldn't send the code. Try again shortly.")
-    }
-}
-
-/**
- * Phone sign-in with a 6-digit code. Codes and session tokens are stored only as
- * SHA-256 hashes. Limits: 10-minute codes, 5 attempts per code, 30 s between
- * sends, 5 sends an hour per number.
- */
-class AuthService(
-    private val db: Db,
-    private val clock: Clock,
-    private val sms: SmsSender?,
-    private val devMode: Boolean,
-    private val reviewLogin: Pair<String, String>?,
-) {
-    private val log = LoggerFactory.getLogger("auth")
+class Passwords(private val iterations: Int = DEFAULT_ITERATIONS) {
     private val random = SecureRandom()
 
-    fun start(rawPhone: String): AuthStartReply {
-        val phone = normalizePhone(rawPhone)
-        val review = reviewLogin?.takeIf { it.first == phone }
-        if (review == null && sms == null && !devMode) {
-            throw ApiException(503, "sms_not_configured", "Sign-in by text isn't set up on this server yet.")
-        }
-        val now = Instant.now(clock)
-        val code = review?.second ?: (100_000 + random.nextInt(900_000)).toString()
-        db.tx {
-            val row = one("SELECT last_sent, window_start, sends_in_window FROM otps WHERE phone = ? FOR UPDATE", phone) {
-                Triple(it.instant("last_sent"), it.instant("window_start"), it.getInt("sends_in_window"))
-            }
-            var windowStart = now
-            var sends = 0
-            if (row != null) {
-                val (lastSent, ws, n) = row
-                val wait = RESEND_SECONDS - Duration.between(lastSent, now).seconds
-                if (wait > 0) throw tooMany("Wait $wait seconds before asking for another code.", "resend_too_soon")
-                if (Duration.between(ws, now) < Duration.ofHours(1)) {
-                    windowStart = ws
-                    sends = n
-                }
-                if (sends >= SENDS_PER_HOUR) throw tooMany("Too many codes for this number. Try again in an hour.", "too_many_codes")
-            }
-            update(
-                """INSERT INTO otps (phone, code_hash, expires_at, attempts, last_sent, window_start, sends_in_window)
-                   VALUES (?, ?, ?, 0, ?, ?, ?)
-                   ON CONFLICT (phone) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at,
-                     attempts = 0, last_sent = excluded.last_sent, window_start = excluded.window_start,
-                     sends_in_window = excluded.sends_in_window""",
-                phone, hash("$phone:$code"), now.plus(CODE_TTL), now, windowStart, sends + 1,
-            )
-        }
-        if (review == null && sms != null && !devMode) {
-            sms.send(phone, "$code is your Choicky code. It expires in 10 minutes. Don't share it.")
-        }
-        if (devMode && review == null) log.info("dev-mode code issued for ${mask(phone)}")
-        return AuthStartReply(RESEND_SECONDS.toInt(), devCode = if (devMode && review == null) code else null)
+    fun hash(password: String): String {
+        val salt = ByteArray(16).also(random::nextBytes)
+        return "pbkdf2-sha256\$$iterations\$${b64(salt)}\$${b64(derive(password, salt, iterations))}"
     }
 
-    fun verify(rawPhone: String, code: String): AuthVerifyReply {
-        val phone = normalizePhone(rawPhone)
-        val now = Instant.now(clock)
-        val userId = db.tx {
-            val row = one("SELECT code_hash, expires_at, attempts FROM otps WHERE phone = ? FOR UPDATE", phone) {
-                Triple(it.getString("code_hash"), it.instant("expires_at"), it.getInt("attempts"))
-            } ?: throw badRequest("Ask for a new code.", "code_expired")
-            val (codeHash, expires, attempts) = row
-            if (expires.isBefore(now)) throw badRequest("That code has expired. Ask for a new one.", "code_expired")
-            if (attempts >= MAX_ATTEMPTS) throw tooMany("Too many wrong codes. Ask for a new one.", "too_many_attempts")
-            val ok = MessageDigest.isEqual(codeHash.toByteArray(), hash("$phone:${code.trim()}").toByteArray())
-            if (!ok) {
-                update("UPDATE otps SET attempts = attempts + 1 WHERE phone = ?", phone)
-                return@tx null
-            }
-            update("DELETE FROM otps WHERE phone = ?", phone)
-            one(
-                "INSERT INTO users (phone) VALUES (?) ON CONFLICT (phone) DO UPDATE SET last_active = now() RETURNING id",
-                phone,
-            ) { it.uuid("id") }!!
-        } ?: throw badRequest("That code isn't right.", "wrong_code")
+    fun verify(password: String, stored: String): Boolean {
+        val parts = stored.split('$')
+        if (parts.size != 4 || parts[0] != "pbkdf2-sha256") return false
+        val n = parts[1].toIntOrNull() ?: return false
+        val salt = runCatching { Base64.getDecoder().decode(parts[2]) }.getOrNull() ?: return false
+        val expected = runCatching { Base64.getDecoder().decode(parts[3]) }.getOrNull() ?: return false
+        return MessageDigest.isEqual(expected, derive(password, salt, n))
+    }
 
-        val token = ByteArray(32).also(random::nextBytes).let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
-        val hasProfile = db.tx {
-            update("INSERT INTO sessions (token_hash, user_id) VALUES (?, ?)", hash(token), userId)
-            exists("SELECT 1 FROM profiles WHERE user_id = ?", userId)
+    /** Spends the same time as a real check, so an unknown email can't be told apart by timing. */
+    fun burn(password: String) {
+        derive(password, DUMMY_SALT, iterations)
+    }
+
+    private fun derive(password: String, salt: ByteArray, n: Int): ByteArray {
+        val spec = PBEKeySpec(password.toCharArray(), salt, n, 256)
+        try {
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
         }
-        return AuthVerifyReply(token, userId.toString(), hasProfile)
+    }
+
+    private fun b64(b: ByteArray) = Base64.getEncoder().encodeToString(b)
+
+    companion object {
+        /** OWASP's 2023 figure for PBKDF2-HMAC-SHA256: about 0.3 s a check on one modern core. */
+        const val DEFAULT_ITERATIONS = 600_000
+        private val DUMMY_SALT = ByteArray(16)
+    }
+}
+
+/**
+ * Email and password accounts. Session tokens are random 256-bit values,
+ * stored only as SHA-256 hashes. After [MAX_FAILURES] wrong passwords in a row
+ * an account is locked for [LOCKOUT]; the per-IP rate limit sits in front.
+ */
+class AuthService(private val db: Db, private val clock: Clock, private val passwords: Passwords) {
+    private val random = SecureRandom()
+
+    fun signUp(rawEmail: String, password: String): AuthReply {
+        Accounts.emailProblem(rawEmail)?.let { throw badRequest(it, "bad_email") }
+        val email = Accounts.normalizeEmail(rawEmail)
+        Accounts.passwordProblem(password, email)?.let { throw badRequest(it, "weak_password") }
+        val hash = passwords.hash(password)
+        val user = db.tx {
+            one("INSERT INTO users (email, password_hash) VALUES (?, ?) ON CONFLICT (email) DO NOTHING RETURNING id", email, hash) { it.uuid("id") }
+        } ?: throw conflict("There's already an account with that email. Sign in instead.", "email_taken")
+        return AuthReply(newSession(user), user.toString(), hasProfile = false)
+    }
+
+    fun signIn(rawEmail: String, password: String): AuthReply {
+        val email = Accounts.normalizeEmail(rawEmail)
+        val now = Instant.now(clock)
+        val row = db.tx {
+            one("SELECT id, password_hash, failed_logins, locked_until FROM users WHERE email = ?", email) {
+                Account(it.uuid("id"), it.getString("password_hash"), it.getInt("failed_logins"), it.getObject("locked_until", java.time.OffsetDateTime::class.java)?.toInstant())
+            }
+        }
+        if (row?.hash == null) {
+            passwords.burn(password)
+            throw wrongPassword()
+        }
+        if (row.lockedUntil != null && row.lockedUntil.isAfter(now)) {
+            val minutes = Duration.between(now, row.lockedUntil).toMinutes() + 1
+            throw tooMany("Too many wrong passwords. Try again in $minutes minutes.", "locked")
+        }
+        if (!passwords.verify(password, row.hash)) {
+            db.tx {
+                val failures = row.failures + 1
+                val lock = if (failures >= MAX_FAILURES) now.plus(LOCKOUT) else null
+                update("UPDATE users SET failed_logins = ?, locked_until = ? WHERE id = ?", if (lock != null) 0 else failures, lock, row.id)
+            }
+            throw wrongPassword()
+        }
+        val hasProfile = db.tx {
+            update("UPDATE users SET failed_logins = 0, locked_until = NULL, last_active = ? WHERE id = ?", now, row.id)
+            exists("SELECT 1 FROM profiles WHERE user_id = ? AND looking_for IS NOT NULL", row.id)
+        }
+        return AuthReply(newSession(row.id), row.id.toString(), hasProfile)
     }
 
     /** The user a bearer token belongs to, or null. Also marks the user active (at most every 5 minutes). */
@@ -150,23 +131,21 @@ class AuthService(
 
     fun logout(token: String) = db.tx { update("DELETE FROM sessions WHERE token_hash = ?", hash(token)) }
 
-    companion object {
-        const val RESEND_SECONDS = 30L
-        const val SENDS_PER_HOUR = 5
-        const val MAX_ATTEMPTS = 5
-        val CODE_TTL: Duration = Duration.ofMinutes(10)
-        private val E164 = Regex("^\\+[1-9]\\d{7,14}$")
+    private fun newSession(user: UUID): String {
+        val token = ByteArray(32).also(random::nextBytes).let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
+        db.tx { update("INSERT INTO sessions (token_hash, user_id) VALUES (?, ?)", hash(token), user) }
+        return token
+    }
 
-        /** "+91 98765-43210" → "+919876543210". Requires the country code. */
-        fun normalizePhone(raw: String): String {
-            val p = raw.replace(Regex("[\\s()\\-.]"), "")
-            if (!E164.matches(p)) throw badRequest("Enter your number with its country code, like +91 98765 43210.", "bad_phone")
-            return p
-        }
+    private fun wrongPassword() = ApiException(401, "wrong_password", "That email and password don't match.")
+
+    private data class Account(val id: UUID, val hash: String?, val failures: Int, val lockedUntil: Instant?)
+
+    companion object {
+        const val MAX_FAILURES = 10
+        val LOCKOUT: Duration = Duration.ofMinutes(15)
 
         fun hash(s: String): String =
             MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
-
-        private fun mask(phone: String) = phone.take(3) + "•••" + phone.takeLast(2)
     }
 }

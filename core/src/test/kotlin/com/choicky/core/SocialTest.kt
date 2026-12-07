@@ -1,100 +1,182 @@
 package com.choicky.core
 
+import com.choicky.core.social.Accounts
 import com.choicky.core.social.Answer
 import com.choicky.core.social.Cities
+import com.choicky.core.social.Discovery
+import com.choicky.core.social.Filters
 import com.choicky.core.social.Gender
+import com.choicky.core.social.Geo
 import com.choicky.core.social.Hobbies
-import com.choicky.core.social.Intent
-import com.choicky.core.social.LikeTarget
-import com.choicky.core.social.Matching
+import com.choicky.core.social.LookingFor
+import com.choicky.core.social.PairFacts
+import com.choicky.core.social.Person
 import com.choicky.core.social.PlanInput
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.Prompts
-import com.choicky.core.social.PublicProfile
-import com.choicky.core.social.Seeker
+import com.choicky.core.social.Religion
 import com.choicky.core.social.problems
-import java.time.Duration
+import com.choicky.core.social.startingAt
 import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SocialTest {
-    private val today = LocalDate.of(2026, 12, 5)
+    private val today = LocalDate.of(2026, 12, 7)
+    private val pune = Cities["pune"]!!
+    private val now = 1_800_000_000_000L
 
     private fun input(
         birth: String = "1998-04-12",
-        intent: Intent = Intent.FRIENDS,
-        gender: Gender? = null,
-        into: List<Gender> = emptyList(),
-        hobbies: List<String> = listOf("running", "books", "pottery"),
-    ) = ProfileInput("Arjun", birth, "bengaluru", intent, gender, into, hobbies, listOf(Answer("host", "Sunday 7am run")))
+        hobbies: List<String> = listOf("running", "chess", "books", "pottery", "cooking"),
+        answers: List<Answer> = Prompts.all.take(3).map { Answer(it.id, "Something true") },
+    ) = ProfileInput("Aarav", birth, Gender.MAN, LookingFor.RELATIONSHIP, null, "pune", hobbies, answers)
+
+    private fun person(
+        id: String,
+        gender: Gender = Gender.WOMAN,
+        age: Int = 27,
+        looking: LookingFor = LookingFor.RELATIONSHIP,
+        hobbies: List<String> = listOf("running"),
+        filters: Filters = Filters(genders = listOf(Gender.MAN)),
+        religion: Religion? = null,
+        km: Double = 0.0,
+        answers: List<Answer> = emptyList(),
+        idleHours: Int = 1,
+    ) = Person(
+        id, age, gender, looking, religion, "pune",
+        // About 1 km per 0.009 degrees of latitude.
+        pune.lat + km * 0.009, pune.lng, hobbies, answers, filters, now - idleHours * 3_600_000L,
+    )
+
+    private val viewer = person(
+        "me", gender = Gender.MAN, age = 28,
+        hobbies = listOf("bouldering", "pottery", "chess", "cafe_hopping", "books"),
+        filters = Filters(genders = listOf(Gender.WOMAN), ageMin = 22, ageMax = 34),
+    )
 
     @Test
-    fun catalogue_has_eight_unique_hobbies_per_stat() {
-        assertEquals(48, Hobbies.all.size)
-        assertEquals(Hobbies.all.size, Hobbies.all.map { it.id }.toSet().size)
-        Stat.entries.forEach { assertEquals(8, Hobbies.of(it).size, "hobbies for $it") }
-        assertEquals(Prompts.all.size, Prompts.all.map { it.id }.toSet().size)
-        assertEquals(Cities.all.size, Cities.all.map { it.id }.toSet().size)
+    fun catalogue_has_eight_unique_hobbies_per_category() {
+        assertEquals(48, Hobbies.all.map { it.id }.toSet().size)
+        Stat.entries.forEach { assertEquals(8, Hobbies.of(it).size, it.name) }
     }
 
     @Test
-    fun compatibility_is_symmetric_for_every_combination() {
-        val genders = listOf(null) + Gender.entries
-        val prefs = listOf(emptySet(), setOf(Gender.WOMAN), setOf(Gender.MAN), Gender.entries.toSet())
-        val seekers = Intent.entries.flatMap { i -> genders.flatMap { g -> prefs.map { p -> Seeker(i, g, p) } } }
-        for (a in seekers) for (b in seekers) {
-            assertEquals(Matching.compatible(a, b), Matching.compatible(b, a), "$a vs $b")
-        }
+    fun profile_needs_an_adult_five_hobbies_and_three_answers() {
+        assertTrue(input().problems(today).isEmpty())
+        assertTrue(input(birth = "2010-01-01").problems(today).any { "18" in it })
+        assertTrue(input(hobbies = listOf("running", "chess", "books", "pottery")).problems(today).any { "at least 5" in it })
+        assertTrue(input(answers = Prompts.all.take(2).map { Answer(it.id, "x") }).problems(today).any { "Answer 3" in it })
+        val repeated = List(3) { Answer("host", "x") }
+        assertTrue(input(answers = repeated).problems(today).any { "once" in it })
     }
 
     @Test
-    fun friends_never_see_dating_only_and_dating_needs_mutual_fit() {
-        val friend = Seeker(Intent.FRIENDS, null, emptySet())
-        val womanIntoMen = Seeker(Intent.DATING, Gender.WOMAN, setOf(Gender.MAN))
-        val manIntoWomen = Seeker(Intent.DATING, Gender.MAN, setOf(Gender.WOMAN))
-        val manIntoMen = Seeker(Intent.DATING, Gender.MAN, setOf(Gender.MAN))
-        val openMan = Seeker(Intent.BOTH, Gender.MAN, setOf(Gender.MAN))
-        assertFalse(Matching.compatible(friend, womanIntoMen))
-        assertTrue(Matching.compatible(womanIntoMen, manIntoWomen))
-        assertFalse(Matching.compatible(womanIntoMen, manIntoMen))
-        assertTrue(Matching.compatible(friend, openMan), "open-to-both meets friends")
-        assertFalse(Matching.compatible(womanIntoMen, openMan), "his preference doesn't include her")
+    fun accounts_check_email_and_password() {
+        assertNull(Accounts.emailProblem(" Someone@Example.com "))
+        assertEquals("someone@example.com", Accounts.normalizeEmail(" Someone@Example.com "))
+        assertNotNull(Accounts.emailProblem("not-an-email"))
+        assertNotNull(Accounts.passwordProblem("short"))
+        assertNotNull(Accounts.passwordProblem("password123"))
+        assertNotNull(Accounts.passwordProblem("aaaaaaaaaa"))
+        assertNull(Accounts.passwordProblem("bouldering at 7"))
     }
 
     @Test
-    fun profile_rules_enforce_adults_and_dating_fields() {
-        assertEquals(emptyList(), input().problems(today))
-        assertTrue(input(birth = "2009-01-01").problems(today).any { "18" in it })
-        assertTrue(input(birth = "2008-12-06").problems(today).isNotEmpty(), "17 the day before an 18th birthday")
-        assertEquals(emptyList(), input(birth = "2008-12-05").problems(today), "18 on the birthday")
-        assertTrue(input(intent = Intent.DATING).problems(today).size == 2)
-        assertEquals(emptyList(), input(intent = Intent.DATING, gender = Gender.MAN, into = listOf(Gender.WOMAN)).problems(today))
-        assertTrue(input(hobbies = listOf("running", "books")).problems(today).isNotEmpty())
-        assertTrue(input(hobbies = listOf("running", "books", "doomscrolling")).problems(today).isNotEmpty())
+    fun filters_must_be_sane_and_start_near_your_age() {
+        assertTrue(Filters().problems().isEmpty())
+        assertFalse(Filters(genders = emptyList()).problems().isEmpty())
+        assertFalse(Filters(ageMin = 40, ageMax = 30).problems().isEmpty())
+        assertFalse(Filters(maxKm = 7).problems().isEmpty())
+        val f = Filters.startingAt(20, listOf(Gender.WOMAN))
+        assertEquals(18, f.ageMin)
+        assertEquals(28, f.ageMax)
+    }
+
+    @Test
+    fun visibility_is_symmetric_and_every_filter_works_both_ways() {
+        val her = person("her", filters = Filters(genders = listOf(Gender.MAN), ageMin = 25, ageMax = 32))
+        assertTrue(Discovery.mutual(viewer, her))
+        assertTrue(Discovery.mutual(her, viewer))
+        // She only wants women: neither sees the other.
+        val notMe = her.copy(filters = her.filters.copy(genders = listOf(Gender.WOMAN)))
+        assertFalse(Discovery.mutual(viewer, notMe))
+        assertFalse(Discovery.mutual(notMe, viewer))
+        // Too young for her filter.
+        assertFalse(Discovery.mutual(viewer.copy(age = 24), her))
+        // Outside his distance filter.
+        val near = viewer.copy(filters = viewer.filters.copy(maxKm = 5))
+        assertTrue(Discovery.mutual(near, her.copy(lat = pune.lat + 4 * 0.009)))
+        assertFalse(Discovery.mutual(near, her.copy(lat = pune.lat + 9 * 0.009)))
+        // A religion filter excludes people who didn't answer.
+        val hindusOnly = her.copy(filters = her.filters.copy(religions = listOf(Religion.HINDU)))
+        assertFalse(Discovery.mutual(viewer, hindusOnly))
+        assertTrue(Discovery.mutual(viewer.copy(religion = Religion.HINDU), hindusOnly))
+        // Different city.
+        assertFalse(Discovery.mutual(viewer, her.copy(city = "mumbai")))
+    }
+
+    @Test
+    fun friends_and_dating_only_never_meet_but_open_meets_both() {
+        val friends = person("f", looking = LookingFor.FRIENDS)
+        val casual = viewer.copy(lookingFor = LookingFor.CASUAL)
+        assertFalse(Discovery.mutual(casual, friends))
+        assertTrue(Discovery.mutual(casual.copy(lookingFor = LookingFor.NOT_SURE), friends))
+        assertTrue(Discovery.mutual(casual, person("c", looking = LookingFor.RELATIONSHIP)))
+    }
+
+    @Test
+    fun rare_shared_hobbies_outrank_common_ones() {
+        // Everyone likes cafés; only one person also does pottery.
+        val cafe = person("cafe", hobbies = listOf("cafe_hopping", "running"))
+        val potter = person("potter", hobbies = listOf("pottery", "running"))
+        val crowd = (1..6).map { person("c$it", hobbies = listOf("cafe_hopping"), filters = Filters(genders = listOf(Gender.WOMAN))) }
+        val ranked = Discovery.rank(viewer, listOf(cafe, potter) + crowd, now)
+        assertEquals(listOf("potter", "cafe"), ranked.map { it.person.id })
+        assertEquals(listOf("pottery"), ranked.first().shared)
+    }
+
+    @Test
+    fun a_like_lifts_someone_and_prompts_mentioning_your_hobbies_count() {
+        val a = person("a", hobbies = listOf("chess", "books"))
+        val b = person("b", hobbies = listOf("running"), answers = listOf(Answer("host", "Bouldering at the old mill, then chai")))
+        val plain = Discovery.rank(viewer, listOf(a, b), now)
+        assertEquals("a", plain.first().person.id)
+        val liked = Discovery.rank(viewer, listOf(a, b), now) { if (it.id == "b") PairFacts(likedViewer = true) else PairFacts() }
+        assertEquals("b", liked.first().person.id)
+        assertEquals(1, Discovery.mentions(b.answers, viewer.hobbies.toSet()))
+    }
+
+    @Test
+    fun nearness_and_recent_activity_break_ties() {
+        val near = person("near", km = 1.0, hobbies = listOf("chess"))
+        val far = person("far", km = 20.0, hobbies = listOf("chess"))
+        // A month idle is probably gone: someone active further away comes first.
+        val idle = person("idle", km = 1.0, hobbies = listOf("chess"), idleHours = 24 * 30)
+        assertEquals(listOf("near", "far", "idle"), Discovery.rank(viewer, listOf(far, idle, near), now).map { it.person.id })
+    }
+
+    @Test
+    fun distances_are_rounded_for_privacy() {
+        assertEquals(18.52, Geo.coarse(18.5204))
+        val km = Geo.km(pune.lat, pune.lng, Cities["mumbai"]!!.lat, Cities["mumbai"]!!.lng)
+        assertTrue(km in 115.0..125.0, "$km")
+        assertEquals("Under 1 km away", Geo.label(0.4))
+        assertEquals("12 km away", Geo.label(11.6))
     }
 
     @Test
     fun plan_rules() {
-        val now = Instant.parse("2026-12-05T10:00:00Z")
-        val ok = PlanInput("bouldering", "Saturday bouldering", now.plus(Duration.ofDays(1)).toString(), "Indiranagar", "Boulder Box", 6)
-        assertEquals(emptyList(), ok.problems(now))
-        assertTrue(ok.copy(startsAt = now.minusSeconds(60).toString()).problems(now).isNotEmpty())
-        assertTrue(ok.copy(startsAt = now.plus(Duration.ofDays(61)).toString()).problems(now).isNotEmpty())
-        assertTrue(ok.copy(capacity = 1).problems(now).isNotEmpty())
-        assertTrue(ok.copy(hobby = "nope").problems(now).isNotEmpty())
-    }
-
-    @Test
-    fun like_targets_must_exist_on_the_profile() {
-        val p = PublicProfile("u1", "Meera", 27, "bengaluru", Intent.FRIENDS, null, listOf("pottery"), listOf(Answer("made", "A wonky mug")))
-        assertTrue(LikeTarget.valid(LikeTarget.hobby("pottery"), p))
-        assertTrue(LikeTarget.valid(LikeTarget.answer("made"), p))
-        assertFalse(LikeTarget.valid(LikeTarget.hobby("chess"), p))
-        assertFalse(LikeTarget.valid("photo:1", p))
-        assertEquals("Pottery", LikeTarget.label("hobby:pottery"))
+        val now = Instant.parse("2026-12-07T10:00:00Z")
+        val ok = PlanInput("bouldering", "Sunday bouldering", "2026-12-13T04:00:00Z", "Baner", "The Wall", 6)
+        assertTrue(ok.problems(now).isEmpty())
+        assertFalse(ok.copy(startsAt = "2026-12-01T04:00:00Z").problems(now).isEmpty())
+        assertFalse(ok.copy(capacity = 1).problems(now).isEmpty())
+        assertFalse(ok.copy(hobby = "nope").problems(now).isEmpty())
     }
 }

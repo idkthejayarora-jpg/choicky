@@ -3,17 +3,24 @@ package com.choicky.core.social
 import com.choicky.core.Stat
 import java.time.LocalDate
 import java.time.Period
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlinx.serialization.Serializable
 
 /**
- * The social layer's fixed vocabulary, shared by the app and the server so the
- * two can never disagree about a hobby id, a prompt or a limit. See SOCIAL.md.
+ * The social layer's fixed vocabulary and rules, shared by the app and the
+ * server so the two can never disagree about a hobby id, a limit or who may
+ * see whom. See SOCIAL.md.
  */
 data class Hobby(val id: String, val name: String, val stat: Stat)
 
 object Hobbies {
     val all: List<Hobby> = listOf(
-        // Focus 集
+        // Focus
         Hobby("chess", "Chess", Stat.FOCUS),
         Hobby("coding", "Coding", Stat.FOCUS),
         Hobby("writing", "Writing", Stat.FOCUS),
@@ -22,7 +29,7 @@ object Hobbies {
         Hobby("speedcubing", "Speedcubing", Stat.FOCUS),
         Hobby("calligraphy", "Calligraphy", Stat.FOCUS),
         Hobby("coworking", "Co-working sessions", Stat.FOCUS),
-        // Intellect 知
+        // Intellect
         Hobby("books", "Books", Stat.INTELLECT),
         Hobby("languages", "Languages", Stat.INTELLECT),
         Hobby("history", "History", Stat.INTELLECT),
@@ -31,7 +38,7 @@ object Hobbies {
         Hobby("quizzing", "Quizzing", Stat.INTELLECT),
         Hobby("debate", "Debate", Stat.INTELLECT),
         Hobby("museums", "Museums", Stat.INTELLECT),
-        // Vitality 体
+        // Vitality
         Hobby("running", "Running", Stat.VITALITY),
         Hobby("bouldering", "Bouldering", Stat.VITALITY),
         Hobby("gym", "Gym", Stat.VITALITY),
@@ -40,7 +47,7 @@ object Hobbies {
         Hobby("badminton", "Badminton", Stat.VITALITY),
         Hobby("yoga", "Yoga", Stat.VITALITY),
         Hobby("trekking", "Trekking", Stat.VITALITY),
-        // Spirit 心
+        // Spirit
         Hobby("meditation", "Meditation", Stat.SPIRIT),
         Hobby("journaling", "Journaling", Stat.SPIRIT),
         Hobby("volunteering", "Volunteering", Stat.SPIRIT),
@@ -49,7 +56,7 @@ object Hobbies {
         Hobby("stargazing", "Stargazing", Stat.SPIRIT),
         Hobby("gardening", "Gardening", Stat.SPIRIT),
         Hobby("breathwork", "Breathwork", Stat.SPIRIT),
-        // Craft 創
+        // Craft
         Hobby("photography", "Photography", Stat.CRAFT),
         Hobby("pottery", "Pottery", Stat.CRAFT),
         Hobby("cooking", "Cooking", Stat.CRAFT),
@@ -58,7 +65,7 @@ object Hobbies {
         Hobby("guitar", "Guitar", Stat.CRAFT),
         Hobby("dance", "Dance", Stat.CRAFT),
         Hobby("film_making", "Film-making", Stat.CRAFT),
-        // Bond 絆
+        // Bond
         Hobby("live_music", "Live music", Stat.BOND),
         Hobby("stand_up", "Stand-up comedy", Stat.BOND),
         Hobby("theatre", "Theatre", Stat.BOND),
@@ -83,54 +90,76 @@ object Prompts {
         Prompt("worst", "The hobby I'm worst at and still love"),
         Prompt("made", "The last thing I made with my hands"),
         Prompt("spot", "The best spot in this city for"),
-        Prompt("hoping", "I'm hoping to meet people who"),
+        Prompt("hoping", "I'm hoping to meet someone who"),
         Prompt("win", "A small win from this week"),
         Prompt("learning", "Currently learning"),
         Prompt("opinion", "A hobby opinion I'll defend"),
+        Prompt("first_date", "A first date I'd actually enjoy"),
+        Prompt("green_flag", "A green flag I look for"),
     )
     private val byId = all.associateBy { it.id }
     operator fun get(id: String): Prompt? = byId[id]
 }
 
-data class City(val id: String, val name: String)
+/** A launch city and its centre, used for distance when someone hasn't shared their location. */
+data class City(val id: String, val name: String, val lat: Double, val lng: Double)
 
-/** Launch cities. Matching and plans are per city, so density stays in one place. */
+/** Launch cities. Discovery and plans stay inside one city, so density stays in one place. */
 object Cities {
     val all: List<City> = listOf(
-        City("bengaluru", "Bengaluru"),
-        City("mumbai", "Mumbai"),
-        City("delhi_ncr", "Delhi NCR"),
-        City("hyderabad", "Hyderabad"),
-        City("pune", "Pune"),
-        City("chennai", "Chennai"),
-        City("kolkata", "Kolkata"),
-        City("ahmedabad", "Ahmedabad"),
-        City("jaipur", "Jaipur"),
-        City("chandigarh", "Chandigarh"),
-        City("kochi", "Kochi"),
-        City("goa", "Goa"),
-        City("indore", "Indore"),
-        City("lucknow", "Lucknow"),
+        City("bengaluru", "Bengaluru", 12.972, 77.594),
+        City("mumbai", "Mumbai", 19.076, 72.878),
+        City("delhi_ncr", "Delhi NCR", 28.614, 77.209),
+        City("hyderabad", "Hyderabad", 17.385, 78.487),
+        City("pune", "Pune", 18.520, 73.857),
+        City("chennai", "Chennai", 13.083, 80.271),
+        City("kolkata", "Kolkata", 22.573, 88.364),
+        City("ahmedabad", "Ahmedabad", 23.023, 72.571),
+        City("jaipur", "Jaipur", 26.912, 75.787),
+        City("chandigarh", "Chandigarh", 30.733, 76.779),
+        City("kochi", "Kochi", 9.931, 76.267),
+        City("goa", "Goa", 15.491, 73.828),
+        City("indore", "Indore", 22.720, 75.858),
+        City("lucknow", "Lucknow", 26.847, 80.947),
     )
     private val byId = all.associateBy { it.id }
     operator fun get(id: String): City? = byId[id]
 }
 
 @Serializable
-enum class Intent(val label: String) {
-    FRIENDS("Friends"),
-    DATING("Dating"),
-    BOTH("Both"),
-    ;
-
-    val dating: Boolean get() = this != FRIENDS
+enum class Gender(val label: String, val plural: String) {
+    WOMAN("Woman", "Women"),
+    MAN("Man", "Men"),
+    NONBINARY("Non-binary", "Non-binary people"),
 }
 
+/** What someone is here for. Shown on their card and used both as a filter and for who-sees-whom. */
 @Serializable
-enum class Gender(val label: String) {
-    WOMAN("Woman"),
-    MAN("Man"),
-    NONBINARY("Non-binary"),
+enum class LookingFor(val label: String, val short: String) {
+    RELATIONSHIP("A relationship", "Relationship"),
+    CASUAL("Something casual", "Casual"),
+    FRIENDS("New friends", "Friends"),
+    NOT_SURE("Still figuring it out", "Open"),
+    ;
+
+    val dating: Boolean get() = this == RELATIONSHIP || this == CASUAL
+}
+
+/** Optional on a profile. Shown only if someone chooses to answer. */
+@Serializable
+enum class Religion(val label: String) {
+    HINDU("Hindu"),
+    MUSLIM("Muslim"),
+    CHRISTIAN("Christian"),
+    SIKH("Sikh"),
+    JAIN("Jain"),
+    BUDDHIST("Buddhist"),
+    PARSI("Parsi"),
+    JEWISH("Jewish"),
+    SPIRITUAL("Spiritual"),
+    AGNOSTIC("Agnostic"),
+    ATHEIST("Atheist"),
+    OTHER("Other"),
 }
 
 /** Every social limit in one place. SOCIAL.md quotes these numbers. */
@@ -138,13 +167,20 @@ object SocialLimits {
     const val MIN_AGE = 18
     const val MAX_AGE = 100
     const val NAME_MAX = 40
-    const val HOBBIES_MIN = 3
-    const val HOBBIES_MAX = 8
-    const val ANSWERS_MAX = 3
+    const val EMAIL_MAX = 254
+    const val PASSWORD_MIN = 8
+    const val PASSWORD_MAX = 128
+    const val PHOTOS_MIN = 4
+    const val PHOTOS_MAX = 6
+    const val PHOTO_BYTES_MAX = 8 * 1024 * 1024
+    const val PHOTO_EDGE_MIN = 320
+    const val PHOTO_EDGE_MAX = 1440
+    const val PROMPTS = 3
     const val ANSWER_MAX = 200
-    const val DAILY_PICKS = 6
-    const val DAILY_LIKES = 8
-    const val COMMENT_MAX = 140
+    const val HOBBIES_MIN = 5
+    const val HOBBIES_MAX = 10
+    const val DAILY_LIKES = 30
+    const val DECK_SIZE = 20
     const val MESSAGE_MAX = 1000
     const val PLAN_TITLE_MIN = 3
     const val PLAN_TITLE_MAX = 60
@@ -154,79 +190,58 @@ object SocialLimits {
     const val PLAN_CAPACITY_MAX = 20
     const val PLAN_DAYS_AHEAD = 60
     const val REPORT_MAX = 500
+
+    /** Distance filter choices in km; null in [Filters.maxKm] means anywhere in the city. */
+    val DISTANCES = listOf(2, 5, 10, 25, 50)
 }
 
-/** The fields that decide who may see whom. */
-data class Seeker(val intent: Intent, val gender: Gender?, val interestedIn: Set<Gender>)
+object Accounts {
+    private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")
 
-object Matching {
+    /** Trimmed and lower-cased, so one address is one account whatever its capitals. */
+    fun normalizeEmail(raw: String): String = raw.trim().lowercase()
+
+    fun emailProblem(raw: String): String? {
+        val e = normalizeEmail(raw)
+        return when {
+            e.isEmpty() -> "Enter your email."
+            e.length > SocialLimits.EMAIL_MAX || !EMAIL.matches(e) -> "That email doesn't look right."
+            else -> null
+        }
+    }
+
+    /** Length and the most-guessed passwords. Strength meters beyond this mostly annoy people. */
+    fun passwordProblem(password: String, email: String = ""): String? = when {
+        password.length < SocialLimits.PASSWORD_MIN -> "Use at least ${SocialLimits.PASSWORD_MIN} characters."
+        password.length > SocialLimits.PASSWORD_MAX -> "Use at most ${SocialLimits.PASSWORD_MAX} characters."
+        password.lowercase() in COMMON || password.toSet().size < 3 -> "That password is too easy to guess."
+        email.isNotBlank() && password.equals(normalizeEmail(email), ignoreCase = true) -> "Don't use your email as your password."
+        else -> null
+    }
+
+    private val COMMON = setOf(
+        "password", "password1", "password123", "12345678", "123456789", "1234567890", "qwertyuiop", "qwerty123",
+        "11111111", "iloveyou", "sunshine1", "princess1", "football1", "welcome1", "abc12345", "letmein1",
+        "baseball1", "dragon123", "monkey123", "india123", "choicky1", "passw0rd", "admin123", "trustno1",
+    )
+}
+
+/** Great-circle distance, and the rounding that keeps exact locations private. */
+object Geo {
+    fun km(aLat: Double, aLng: Double, bLat: Double, bLng: Double): Double {
+        val r = 6371.0
+        val dLat = Math.toRadians(bLat - aLat)
+        val dLng = Math.toRadians(bLng - aLng)
+        val h = sin(dLat / 2).pow(2) + cos(Math.toRadians(aLat)) * cos(Math.toRadians(bLat)) * sin(dLng / 2).pow(2)
+        return 2 * r * asin(sqrt(h.coerceIn(0.0, 1.0)))
+    }
+
     /**
-     * Whether two people may appear to each other. Symmetric by construction:
-     * friends meet friends and the open-to-both; dating needs both sides'
-     * preferences to fit; two "both" profiles that don't fit romantically can
-     * still meet as friends.
+     * Stored locations are snapped to a grid of about a kilometre, and shown
+     * distances are whole kilometres, so nobody can be pinpointed by moving
+     * around and watching the number change.
      */
-    fun compatible(a: Seeker, b: Seeker): Boolean {
-        val romantic = a.intent.dating && b.intent.dating && mutual(a, b)
-        val friendly = a.intent != Intent.DATING && b.intent != Intent.DATING
-        return romantic || friendly
-    }
+    fun coarse(v: Double): Double = (v * 100).roundToInt() / 100.0
 
-    private fun mutual(a: Seeker, b: Seeker): Boolean =
-        a.gender != null && b.gender != null && b.gender in a.interestedIn && a.gender in b.interestedIn
-
-    /** Pick ranking: shared hobbies weigh most, a shared plan next, recent activity breaks ties. */
-    fun score(sharedHobbies: Int, sharedPlan: Boolean, activeThisWeek: Boolean): Int =
-        sharedHobbies * 3 + (if (sharedPlan) 4 else 0) + (if (activeThisWeek) 1 else 0)
-}
-
-fun ageOn(birthDate: LocalDate, today: LocalDate): Int = Period.between(birthDate, today).years
-
-/** Validation shared by the profile form and the server. Returns human-readable problems; empty means valid. */
-fun ProfileInput.problems(today: LocalDate): List<String> = buildList {
-    if (name.isBlank()) add("Add your first name.")
-    if (name.trim().length > SocialLimits.NAME_MAX) add("Keep your name under ${SocialLimits.NAME_MAX} characters.")
-    val born = runCatching { LocalDate.parse(birthDate) }.getOrNull()
-    when {
-        born == null -> add("Add your date of birth.")
-        ageOn(born, today) < SocialLimits.MIN_AGE -> add("Choicky Social is for people ${SocialLimits.MIN_AGE} and over.")
-        ageOn(born, today) > SocialLimits.MAX_AGE -> add("Check your date of birth.")
-    }
-    if (Cities[city] == null) add("Pick your city.")
-    if (intent.dating) {
-        if (gender == null) add("Add your gender, so dating matches fit both ways.")
-        if (interestedIn.isEmpty()) add("Choose who you'd like to date.")
-    }
-    val known = hobbies.distinct().filter { Hobbies[it] != null }
-    if (known.size != hobbies.size) add("Some hobbies aren't recognised.")
-    if (known.size < SocialLimits.HOBBIES_MIN) add("Pick at least ${SocialLimits.HOBBIES_MIN} hobbies.")
-    if (known.size > SocialLimits.HOBBIES_MAX) add("Pick at most ${SocialLimits.HOBBIES_MAX} hobbies.")
-    if (answers.size > SocialLimits.ANSWERS_MAX) add("Answer at most ${SocialLimits.ANSWERS_MAX} prompts.")
-    if (answers.map { it.prompt }.distinct().size != answers.size) add("Each prompt can be answered once.")
-    answers.forEach { a ->
-        if (Prompts[a.prompt] == null) add("One of the prompts isn't recognised.")
-        if (a.text.isBlank()) add("Fill in or remove empty answers.")
-        if (a.text.length > SocialLimits.ANSWER_MAX) add("Keep answers under ${SocialLimits.ANSWER_MAX} characters.")
-    }
-}
-
-fun PlanInput.problems(now: java.time.Instant): List<String> = buildList {
-    val t = title.trim()
-    if (t.length < SocialLimits.PLAN_TITLE_MIN || t.length > SocialLimits.PLAN_TITLE_MAX) {
-        add("Give the plan a title of ${SocialLimits.PLAN_TITLE_MIN}–${SocialLimits.PLAN_TITLE_MAX} characters.")
-    }
-    if (Hobbies[hobby] == null) add("Pick the plan's hobby.")
-    val start = runCatching { java.time.Instant.parse(startsAt) }.getOrNull()
-    when {
-        start == null -> add("Pick a start time.")
-        start.isBefore(now) -> add("The start time has passed.")
-        start.isAfter(now.plus(java.time.Duration.ofDays(SocialLimits.PLAN_DAYS_AHEAD.toLong()))) ->
-            add("Plans can be up to ${SocialLimits.PLAN_DAYS_AHEAD} days ahead.")
-    }
-    if (area.isBlank() || area.length > SocialLimits.PLAN_PLACE_MAX) add("Add the area, like a neighbourhood.")
-    if (venue.isBlank() || venue.length > SocialLimits.PLAN_PLACE_MAX) add("Add the venue (shown only to people who join).")
-    if (capacity !in SocialLimits.PLAN_CAPACITY_MIN..SocialLimits.PLAN_CAPACITY_MAX) {
-        add("Capacity must be ${SocialLimits.PLAN_CAPACITY_MIN}–${SocialLimits.PLAN_CAPACITY_MAX}.")
-    }
-    if (note.length > SocialLimits.PLAN_NOTE_MAX) add("Keep the note under ${SocialLimits.PLAN_NOTE_MAX} characters.")
+    fun label(km: Double): String = if (km < 1.5) "Under 1 km away" else "${km.roundToInt()} km away"
 }

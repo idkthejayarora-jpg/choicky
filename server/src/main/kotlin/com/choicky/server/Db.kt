@@ -91,6 +91,7 @@ class Tx(val c: Connection) {
                 is Instant -> st.setObject(n, OffsetDateTime.ofInstant(a, ZoneOffset.UTC))
                 is LocalDate -> st.setObject(n, a)
                 is UUID -> st.setObject(n, a)
+                is ByteArray -> st.setBytes(n, a)
                 is Collection<*> -> st.setArray(n, c.createArrayOf("text", a.map { it.toString() }.toTypedArray()))
                 is Enum<*> -> st.setString(n, a.name)
                 else -> st.setObject(n, a)
@@ -219,4 +220,45 @@ private val MIGRATIONS = listOf(
     """.trimIndent(),
     // 2: the screen-time game left the app, so profiles no longer carry its rank and Skill Paths.
     "ALTER TABLE profiles DROP COLUMN rank, DROP COLUMN paths",
+    // 3: email and password accounts, photos, filters, location and swiping. Phone sign-in is gone,
+    // so phone-only accounts can no longer sign in; their rows are kept but never shown in discovery
+    // (they have no photos). Likes and passes become swipes. Old columns stay, unused, rather than
+    // dropping data in a deployed database.
+    """
+    ALTER TABLE users ALTER COLUMN phone DROP NOT NULL;
+    ALTER TABLE users ADD COLUMN email text UNIQUE;
+    ALTER TABLE users ADD COLUMN password_hash text;
+    ALTER TABLE users ADD COLUMN failed_logins int NOT NULL DEFAULT 0;
+    ALTER TABLE users ADD COLUMN locked_until timestamptz;
+    ALTER TABLE users ADD COLUMN filters jsonb;
+    ALTER TABLE profiles ALTER COLUMN intent DROP NOT NULL;
+    ALTER TABLE profiles ADD COLUMN looking_for text;
+    ALTER TABLE profiles ADD COLUMN religion text;
+    ALTER TABLE profiles ADD COLUMN lat double precision;
+    ALTER TABLE profiles ADD COLUMN lng double precision;
+    CREATE TABLE photos (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        position int NOT NULL,
+        data bytea NOT NULL,
+        width int NOT NULL,
+        height int NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE INDEX photos_user ON photos(user_id, position);
+    CREATE TABLE swipes (
+        from_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        to_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        liked boolean NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (from_id, to_id)
+    );
+    CREATE INDEX swipes_to_liked ON swipes(to_id) WHERE liked;
+    INSERT INTO swipes (from_id, to_id, liked, created_at) SELECT from_id, to_id, true, created_at FROM likes ON CONFLICT DO NOTHING;
+    INSERT INTO swipes (from_id, to_id, liked, created_at) SELECT from_id, to_id, false, created_at FROM passes ON CONFLICT DO NOTHING;
+    DROP TABLE likes;
+    DROP TABLE passes;
+    DROP TABLE picks;
+    DROP TABLE otps
+    """.trimIndent(),
 )

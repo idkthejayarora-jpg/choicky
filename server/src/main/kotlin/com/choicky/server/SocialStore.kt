@@ -1,30 +1,34 @@
 package com.choicky.server
 
 import com.choicky.core.social.Answer
+import com.choicky.core.social.Cities
+import com.choicky.core.social.Deck
+import com.choicky.core.social.Discovery
+import com.choicky.core.social.Filters
 import com.choicky.core.social.Gender
-import com.choicky.core.social.IncomingLike
-import com.choicky.core.social.Intent
-import com.choicky.core.social.LikeInput
-import com.choicky.core.social.LikeReply
-import com.choicky.core.social.LikeTarget
+import com.choicky.core.social.Geo
+import com.choicky.core.social.LookingFor
 import com.choicky.core.social.MatchSummary
-import com.choicky.core.social.Matching
 import com.choicky.core.social.Me
 import com.choicky.core.social.Message
-import com.choicky.core.social.Picks
+import com.choicky.core.social.PairFacts
+import com.choicky.core.social.Person
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.PublicProfile
-import com.choicky.core.social.Seeker
+import com.choicky.core.social.Religion
 import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.SwipeInput
+import com.choicky.core.social.SwipeReply
 import com.choicky.core.social.ageOn
 import com.choicky.core.social.problems
+import com.choicky.core.social.startingAt
 import java.sql.ResultSet
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlin.math.roundToInt
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
@@ -32,26 +36,54 @@ import kotlinx.serialization.json.Json
 private const val NOT_BLOCKED = """NOT EXISTS (SELECT 1 FROM blocks b
     WHERE (b.blocker = ? AND b.blocked = p.user_id) OR (b.blocker = p.user_id AND b.blocked = ?))"""
 
+private const val PROFILE_COLUMNS = "p.*, u.last_active, u.filters AS user_filters"
+
 private val answersJson = ListSerializer(Answer.serializer())
 
-/** A stored profile, with what matching needs. */
+/** A stored profile. Gender and looking-for are null only on accounts from before photos and swiping. */
 private data class Row(
     val id: UUID,
-    val input: ProfileInput,
+    val name: String,
+    val birthDate: LocalDate,
+    val gender: Gender?,
+    val lookingFor: LookingFor?,
+    val religion: Religion?,
+    val city: String,
+    val lat: Double?,
+    val lng: Double?,
+    val hobbies: List<String>,
+    val answers: List<Answer>,
+    val filters: Filters?,
     val lastActive: Instant,
-)
+) {
+    val complete: Boolean get() = gender != null && lookingFor != null
+}
 
 class SocialStore(private val db: Db, private val clock: Clock, private val zone: ZoneId, private val json: Json) {
     private fun now(): Instant = Instant.now(clock)
     private fun today(): LocalDate = LocalDate.now(clock.withZone(zone))
     private fun startOfToday(): Instant = today().atStartOfDay(zone).toInstant()
 
-    // ---- profiles ----
+    // ---- me, profile, filters, location ----
 
-    fun me(user: UUID, phone: String? = null): Me = db.tx {
-        val p = profileRow(user)
-        val ph = phone ?: one("SELECT phone FROM users WHERE id = ?", user) { it.getString(1) } ?: throw notFound()
-        Me(user.toString(), ph, p?.let { publicOf(it, viewer = null) }, p?.input, likesLeft(user))
+    fun me(user: UUID): Me = db.tx {
+        val (email, storedFilters) = one("SELECT email, filters FROM users WHERE id = ?", user) {
+            (it.getString("email") ?: "") to it.getString("filters")
+        } ?: throw notFound()
+        val p = profileRow(user)?.takeIf { it.complete }
+        val filters = storedFilters?.let { json.decodeFromString(Filters.serializer(), it) }
+            ?: p?.let { defaultFilters(it) } ?: Filters()
+        val photos = ids(user)
+        Me(
+            userId = user.toString(),
+            email = email,
+            profile = p?.let { publicOf(it, viewer = null, photos) },
+            input = p?.let { inputOf(it) },
+            photos = photos,
+            filters = filters,
+            located = p?.lat != null,
+            likesLeft = likesLeft(user),
+        )
     }
 
     fun saveProfile(user: UUID, raw: ProfileInput): Me {
@@ -59,115 +91,111 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
             name = raw.name.trim(),
             hobbies = raw.hobbies.distinct(),
             answers = raw.answers.map { it.copy(text = it.text.trim()) },
-            // Data minimisation: gender is stored only when dating is on the table.
-            gender = if (raw.intent.dating) raw.gender else null,
-            interestedIn = if (raw.intent.dating) raw.interestedIn.distinct() else emptyList(),
         )
         input.problems(today()).firstOrNull()?.let { throw badRequest(it, "invalid_profile") }
         db.tx {
+            val photos = one("SELECT count(*) FROM photos WHERE user_id = ?", user) { it.getInt(1) } ?: 0
+            if (photos < SocialLimits.PHOTOS_MIN) throw badRequest("Add at least ${SocialLimits.PHOTOS_MIN} photos.", "too_few_photos")
             update(
-                """INSERT INTO profiles (user_id, name, birth_date, city, intent, gender, interested_in, hobbies, answers, updated_at)
+                """INSERT INTO profiles (user_id, name, birth_date, city, gender, looking_for, religion, hobbies, answers, updated_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
                    ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, birth_date = excluded.birth_date,
-                     city = excluded.city, intent = excluded.intent, gender = excluded.gender,
-                     interested_in = excluded.interested_in, hobbies = excluded.hobbies, answers = excluded.answers,
+                     city = excluded.city, gender = excluded.gender, looking_for = excluded.looking_for,
+                     religion = excluded.religion, hobbies = excluded.hobbies, answers = excluded.answers,
                      updated_at = excluded.updated_at""",
-                user, input.name, LocalDate.parse(input.birthDate), input.city, input.intent, input.gender,
-                input.interestedIn, input.hobbies, json.encodeToString(answersJson, input.answers), now(),
+                user, input.name, LocalDate.parse(input.birthDate), input.city, input.gender, input.lookingFor,
+                input.religion, input.hobbies, json.encodeToString(answersJson, input.answers), now(),
+            )
+            val age = ageOn(LocalDate.parse(input.birthDate), today())
+            update(
+                "UPDATE users SET filters = ?::jsonb WHERE id = ? AND filters IS NULL",
+                json.encodeToString(Filters.serializer(), Filters.startingAt(age, Gender.entries.toList())), user,
             )
         }
         return me(user)
     }
 
-    fun profile(viewer: UUID, id: UUID): PublicProfile = db.tx {
-        val me = profileRow(viewer) ?: throw profileRequired()
-        val p = visibleRow(viewer, id) ?: throw notFound()
-        publicOf(p, me)
-    }
-
-    // ---- people: daily picks ----
-
-    fun picks(viewer: UUID): Picks = db.tx {
-        val me = profileRow(viewer) ?: throw profileRequired()
-        val day = today()
-        var ids = query("SELECT pick_id FROM picks WHERE user_id = ? AND day = ? ORDER BY position", viewer, day) { it.uuid("pick_id") }
-        if (ids.isEmpty()) {
-            ids = choosePicks(me)
-            ids.forEachIndexed { i, id ->
-                update("INSERT INTO picks (user_id, day, pick_id, position) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING", viewer, day, id, i)
-            }
-        }
-        // Today's picks stay fixed, but anyone you've acted on, or who blocked you, drops out.
-        val shown = ids.mapNotNull { id ->
-            val acted = exists(
-                """SELECT 1 FROM passes WHERE from_id = ? AND to_id = ?
-                   UNION ALL SELECT 1 FROM likes WHERE from_id = ? AND to_id = ?""",
-                viewer, id, viewer, id,
-            )
-            if (acted) null else visibleRow(viewer, id)?.let { publicOf(it, me) }
-        }
-        Picks(shown, likesLeft(viewer))
-    }
-
-    private fun Tx.choosePicks(me: Row): List<UUID> {
-        val viewer = me.id
-        val weekAgo = now().minus(Duration.ofDays(7))
-        val candidates = query(
-            """SELECT p.*, u.last_active FROM profiles p JOIN users u ON u.id = p.user_id
-               WHERE p.city = ? AND p.user_id <> ? AND $NOT_BLOCKED
-                 AND NOT EXISTS (SELECT 1 FROM passes WHERE from_id = ? AND to_id = p.user_id)
-                 AND NOT EXISTS (SELECT 1 FROM likes WHERE from_id = ? AND to_id = p.user_id)
-                 AND NOT EXISTS (SELECT 1 FROM matches m WHERE (m.a = ? AND m.b = p.user_id) OR (m.b = ? AND m.a = p.user_id))
-                 AND NOT EXISTS (SELECT 1 FROM picks k WHERE k.user_id = ? AND k.pick_id = p.user_id AND k.day > ?)
-               ORDER BY u.last_active DESC
-               LIMIT 1000""",
-            me.input.city, viewer, viewer, viewer, viewer, viewer, viewer, viewer, viewer, today().minusDays(7),
-        ) { rowOf(it) }
-        val planMates = planMates(viewer)
-        val mine = me.input.hobbies.toSet()
-        return candidates
-            .filter { Matching.compatible(seeker(me.input), seeker(it.input)) }
-            .map { c ->
-                val score = Matching.score(
-                    sharedHobbies = c.input.hobbies.count { it in mine },
-                    sharedPlan = c.id in planMates,
-                    activeThisWeek = c.lastActive.isAfter(weekAgo),
-                )
-                c to score
-            }
-            .sortedWith(compareByDescending<Pair<Row, Int>> { it.second }.thenByDescending { it.first.lastActive })
-            .take(SocialLimits.DAILY_PICKS)
-            .map { it.first.id }
-    }
-
-    // ---- likes and matches ----
-
-    fun like(viewer: UUID, input: LikeInput): LikeReply = db.tx {
-        val to = parseId(input.to)
-        if (to == viewer) throw badRequest("You can't like yourself.")
-        val me = profileRow(viewer) ?: throw profileRequired()
-        val them = visibleRow(viewer, to) ?: throw notFound()
-        if (!LikeTarget.valid(input.target, publicOf(them, me))) throw badRequest("Like something on their profile.", "bad_target")
-        if (!Matching.compatible(seeker(me.input), seeker(them.input))) throw forbidden("You can't like this profile.", "not_eligible")
-        val eligible = exists("SELECT 1 FROM picks WHERE user_id = ? AND pick_id = ?", viewer, to) ||
-            exists("SELECT 1 FROM likes WHERE from_id = ? AND to_id = ?", to, viewer) ||
-            to in planMates(viewer)
-        if (!eligible) throw forbidden("You can like people from your picks, people who liked you, or people from your plans.", "not_eligible")
-        if (exists("SELECT 1 FROM likes WHERE from_id = ? AND to_id = ?", viewer, to)) throw conflict("You already liked them.", "already_liked")
-        val left = likesLeft(viewer)
-        if (left <= 0) throw tooMany("That's today's ${SocialLimits.DAILY_LIKES} likes. More tomorrow.", "daily_limit")
-        val comment = input.comment?.trim()?.ifEmpty { null }
-        if (comment != null && comment.length > SocialLimits.COMMENT_MAX) {
-            throw badRequest("Keep comments under ${SocialLimits.COMMENT_MAX} characters.")
-        }
-        update(
-            "INSERT INTO likes (from_id, to_id, target, comment, created_at) VALUES (?, ?, ?, ?, ?)",
-            viewer, to, input.target, comment, now(),
+    fun saveFilters(user: UUID, filters: Filters): Me {
+        val f = filters.copy(
+            genders = filters.genders.distinct(),
+            lookingFor = filters.lookingFor.distinct(),
+            religions = filters.religions.distinct(),
         )
-        update("DELETE FROM passes WHERE from_id = ? AND to_id = ?", viewer, to)
-        val mutual = exists("SELECT 1 FROM likes WHERE from_id = ? AND to_id = ?", to, viewer)
-        val matchId = if (mutual) createMatch(viewer, to) else null
-        LikeReply(matchId?.toString(), left - 1)
+        f.problems().firstOrNull()?.let { throw badRequest(it, "invalid_filters") }
+        db.tx { update("UPDATE users SET filters = ?::jsonb WHERE id = ?", json.encodeToString(Filters.serializer(), f), user) }
+        return me(user)
+    }
+
+    /** Snapped to about a kilometre before it's stored. */
+    fun setLocation(user: UUID, lat: Double, lng: Double) = db.tx {
+        if (lat !in -90.0..90.0 || lng !in -180.0..180.0 || lat.isNaN() || lng.isNaN()) throw badRequest("That location isn't valid.")
+        val n = update("UPDATE profiles SET lat = ?, lng = ? WHERE user_id = ?", Geo.coarse(lat), Geo.coarse(lng), user)
+        if (n == 0) throw profileRequired()
+    }
+
+    fun profile(viewer: UUID, id: UUID): PublicProfile = db.tx {
+        val me = completeRow(viewer)
+        val p = visibleRow(viewer, id)?.takeIf { it.complete } ?: throw notFound()
+        publicOf(p, me, ids(id))
+    }
+
+    // ---- discovery ----
+
+    /**
+     * The next cards: everyone in your city who fits your filters and whose
+     * filters you fit, minus anyone you've swiped, matched or blocked, ranked
+     * by [Discovery.rank]. The whole city pool counts toward how rare each
+     * hobby is, including people you've already seen.
+     */
+    fun discover(viewer: UUID): Deck = db.tx {
+        val me = completeRow(viewer) ?: throw profileRequired()
+        val pool = query(
+            """SELECT $PROFILE_COLUMNS FROM profiles p JOIN users u ON u.id = p.user_id
+               WHERE p.city = ? AND p.user_id <> ? AND p.looking_for IS NOT NULL AND p.gender IS NOT NULL
+                 AND (SELECT count(*) FROM photos ph WHERE ph.user_id = p.user_id) >= ?
+                 AND $NOT_BLOCKED
+               ORDER BY u.last_active DESC
+               LIMIT 2000""",
+            me.city, viewer, SocialLimits.PHOTOS_MIN, viewer, viewer,
+        ) { rowOf(it) }
+        val seen = query("SELECT to_id FROM swipes WHERE from_id = ?", viewer) { it.uuid("to_id") }.toSet() +
+            query("SELECT CASE WHEN a = ? THEN b ELSE a END AS other FROM matches WHERE a = ? OR b = ?", viewer, viewer, viewer) { it.uuid("other") }
+        val likedMe = query("SELECT from_id FROM swipes WHERE to_id = ? AND liked", viewer) { it.uuid("from_id") }.toSet()
+        val mates = planMates(viewer)
+        val byId = pool.associateBy { it.id.toString() }
+        val ranked = Discovery.rank(personOf(me), pool.map { personOf(it) }, now().toEpochMilli()) { p ->
+            val id = UUID.fromString(p.id)
+            PairFacts(likedViewer = id in likedMe, sharedPlan = id in mates)
+        }
+            .filter { UUID.fromString(it.person.id) !in seen }
+            .take(SocialLimits.DECK_SIZE)
+        val photos = photosFor(ranked.map { UUID.fromString(it.person.id) })
+        val cards = ranked.map { r ->
+            val row = byId.getValue(r.person.id)
+            publicOf(row, me, photos[row.id].orEmpty(), km = r.km)
+        }
+        Deck(cards, likesLeft(viewer))
+    }
+
+    fun swipe(viewer: UUID, input: SwipeInput): SwipeReply = db.tx {
+        val to = parseId(input.to)
+        if (to == viewer) throw badRequest("That's you.")
+        val me = completeRow(viewer) ?: throw profileRequired()
+        val them = visibleRow(viewer, to)?.takeIf { it.complete } ?: throw notFound()
+        // A retry of a swipe that already landed answers the same way instead of failing.
+        val earlier = one("SELECT liked FROM swipes WHERE from_id = ? AND to_id = ?", viewer, to) { it.getBoolean(1) }
+        if (earlier != null) return@tx SwipeReply(matchWith(viewer, to)?.let { summaryOf(it, viewer, me) }, likesLeft(viewer))
+        if (!Discovery.mutual(personOf(me), personOf(them))) throw forbidden("This profile isn't available to you.", "not_eligible")
+        if (input.like) {
+            if (likesLeft(viewer) <= 0) throw tooMany("That's today's ${SocialLimits.DAILY_LIKES} likes. More tomorrow.", "daily_limit")
+        }
+        update("INSERT INTO swipes (from_id, to_id, liked, created_at) VALUES (?, ?, ?, ?)", viewer, to, input.like, now())
+        val match = if (input.like && exists("SELECT 1 FROM swipes WHERE from_id = ? AND to_id = ? AND liked", to, viewer)) {
+            summaryOf(createMatch(viewer, to), viewer, me)
+        } else {
+            null
+        }
+        SwipeReply(match, likesLeft(viewer))
     }
 
     private fun Tx.createMatch(x: UUID, y: UUID): UUID {
@@ -177,51 +205,38 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         return one("SELECT id FROM matches WHERE a = ? AND b = ?", a, b) { it.uuid("id") }!!
     }
 
-    fun pass(viewer: UUID, id: UUID) = db.tx {
-        if (id == viewer) throw badRequest("You can't pass on yourself.")
-        update("INSERT INTO passes (from_id, to_id) VALUES (?, ?) ON CONFLICT DO NOTHING", viewer, id)
+    private fun Tx.matchWith(x: UUID, y: UUID): UUID? =
+        one("SELECT id FROM matches WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)", x, y, y, x) { it.uuid("id") }
+
+    private fun Tx.summaryOf(matchId: UUID, viewer: UUID, me: Row): MatchSummary? {
+        val (other, created) = one(
+            "SELECT CASE WHEN a = ? THEN b ELSE a END AS other, created_at FROM matches WHERE id = ?", viewer, matchId,
+        ) { it.uuid("other") to it.instant("created_at") } ?: return null
+        val p = visibleRow(viewer, other)?.takeIf { it.complete } ?: return null
+        val last = one("SELECT id, sender, body, created_at FROM messages WHERE match_id = ? ORDER BY id DESC LIMIT 1", matchId) { messageOf(it) }
+        return MatchSummary(matchId.toString(), publicOf(p, me, ids(other)), last, created.toString())
     }
 
-    fun incoming(viewer: UUID): List<IncomingLike> = db.tx {
-        val me = profileRow(viewer) ?: throw profileRequired()
-        query(
-            """SELECT l.from_id, l.target, l.comment, l.created_at FROM likes l
-               WHERE l.to_id = ?
-                 AND NOT EXISTS (SELECT 1 FROM likes r WHERE r.from_id = ? AND r.to_id = l.from_id)
-                 AND NOT EXISTS (SELECT 1 FROM passes s WHERE s.from_id = ? AND s.to_id = l.from_id)
-               ORDER BY l.created_at DESC LIMIT 100""",
-            viewer, viewer, viewer,
-        ) { Triple(it.uuid("from_id"), it.getString("target") to it.getString("comment"), it.instant("created_at")) }
-            .mapNotNull { (from, tc, at) ->
-                visibleRow(viewer, from)?.let { IncomingLike(publicOf(it, me), tc.first, tc.second, at.toString()) }
-            }
-    }
+    // ---- matches and messages ----
 
     fun matches(viewer: UUID): List<MatchSummary> = db.tx {
-        val me = profileRow(viewer) ?: throw profileRequired()
+        val me = completeRow(viewer) ?: throw profileRequired()
         query(
-            """SELECT m.id, CASE WHEN m.a = ? THEN m.b ELSE m.a END AS other, m.created_at
-               FROM matches m WHERE m.a = ? OR m.b = ?
+            """SELECT m.id FROM matches m WHERE m.a = ? OR m.b = ?
                ORDER BY coalesce((SELECT max(created_at) FROM messages x WHERE x.match_id = m.id), m.created_at) DESC""",
-            viewer, viewer, viewer,
-        ) { Triple(it.uuid("id"), it.uuid("other"), it.instant("created_at")) }
-            .mapNotNull { (id, other, created) ->
-                val p = visibleRow(viewer, other) ?: return@mapNotNull null
-                val last = one(
-                    "SELECT id, sender, body, created_at FROM messages WHERE match_id = ? ORDER BY id DESC LIMIT 1", id,
-                ) { messageOf(it) }
-                MatchSummary(id.toString(), publicOf(p, me), last, created.toString())
-            }
+            viewer, viewer,
+        ) { it.uuid("id") }.mapNotNull { summaryOf(it, viewer, me) }
     }
 
+    /** Unmatching also records a pass, so they don't come back in discovery. */
     fun unmatch(viewer: UUID, matchId: UUID) = db.tx {
         val other = matchOther(viewer, matchId)
         update("DELETE FROM matches WHERE id = ?", matchId)
-        // Unmatching is a pass: they won't come back as a pick or an incoming like.
-        update("INSERT INTO passes (from_id, to_id) VALUES (?, ?) ON CONFLICT DO NOTHING", viewer, other)
+        update(
+            "INSERT INTO swipes (from_id, to_id, liked, created_at) VALUES (?, ?, false, ?) ON CONFLICT (from_id, to_id) DO UPDATE SET liked = false",
+            viewer, other, now(),
+        )
     }
-
-    // ---- messages ----
 
     fun messages(viewer: UUID, matchId: UUID, after: Long): List<Message> = db.tx {
         val other = matchOther(viewer, matchId)
@@ -261,35 +276,31 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         db.tx { update("INSERT INTO reports (reporter, reported, reason) VALUES (?, ?, ?)", viewer, other, r) }
     }
 
-    /** Deletes the account and everything attached to it (sessions, profile, likes, matches, messages, plans). */
-    /**
-     * Deletes the user and, by cascade, everything that references them. Sign-in
-     * codes are keyed by phone number rather than user, so they go explicitly:
-     * afterwards the server holds no trace of the number.
-     */
+    /** Deletes the user and, by cascade, their sessions, profile, photos, swipes, matches, messages and hosted plans. */
     fun deleteAccount(viewer: UUID) = db.tx {
-        update("DELETE FROM otps WHERE phone = (SELECT phone FROM users WHERE id = ?)", viewer)
         update("DELETE FROM users WHERE id = ?", viewer)
     }
 
     // ---- helpers ----
 
-    private fun profileRequired() = conflict("Set up your social profile first.", "profile_required")
+    private fun profileRequired() = conflict("Finish your profile first.", "profile_required")
 
     private fun parseId(s: String): UUID = runCatching { UUID.fromString(s) }.getOrElse { throw notFound() }
 
     private fun Tx.likesLeft(user: UUID): Int {
-        val used = one("SELECT count(*) FROM likes WHERE from_id = ? AND created_at >= ?", user, startOfToday()) { it.getInt(1) } ?: 0
+        val used = one("SELECT count(*) FROM swipes WHERE from_id = ? AND liked AND created_at >= ?", user, startOfToday()) { it.getInt(1) } ?: 0
         return (SocialLimits.DAILY_LIKES - used).coerceAtLeast(0)
     }
 
     private fun Tx.profileRow(user: UUID): Row? = one(
-        "SELECT p.*, u.last_active FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ?", user,
+        "SELECT $PROFILE_COLUMNS FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ?", user,
     ) { rowOf(it) }
+
+    private fun Tx.completeRow(user: UUID): Row? = profileRow(user)?.takeIf { it.complete }
 
     /** Their profile, unless either of you blocked the other or they have none. */
     private fun Tx.visibleRow(viewer: UUID, id: UUID): Row? = one(
-        "SELECT p.*, u.last_active FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND $NOT_BLOCKED",
+        "SELECT $PROFILE_COLUMNS FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND $NOT_BLOCKED",
         id, viewer, viewer,
     ) { rowOf(it) }
 
@@ -302,7 +313,7 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
     ) { it.uuid("other") } ?: throw notFound()
 
     /** Everyone who has been on a plan with [user] (host or attendee). */
-    fun Tx.planMates(user: UUID): Set<UUID> = query(
+    private fun Tx.planMates(user: UUID): Set<UUID> = query(
         """SELECT DISTINCT o.user_id FROM plan_members mine
            JOIN plan_members o ON o.plan_id = mine.plan_id AND o.user_id <> mine.user_id
            WHERE mine.user_id = ?""",
@@ -317,35 +328,71 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         viewer, other,
     ) { it.getString(1) }
 
-    private fun Tx.publicOf(r: Row, viewer: Row?): PublicProfile {
-        val i = r.input
-        val shared = viewer?.let { v -> i.hobbies.filter { it in v.input.hobbies } } ?: emptyList()
+    private fun age(r: Row) = ageOn(r.birthDate, today())
+
+    private fun defaultFilters(r: Row) = Filters.startingAt(age(r), Gender.entries.toList())
+
+    private fun personOf(r: Row): Person {
+        val centre = Cities[r.city]
+        return Person(
+            id = r.id.toString(),
+            age = age(r),
+            gender = r.gender!!,
+            lookingFor = r.lookingFor!!,
+            religion = r.religion,
+            city = r.city,
+            lat = r.lat ?: centre?.lat ?: 0.0,
+            lng = r.lng ?: centre?.lng ?: 0.0,
+            hobbies = r.hobbies,
+            answers = r.answers,
+            filters = r.filters ?: defaultFilters(r),
+            lastActiveMillis = r.lastActive.toEpochMilli(),
+        )
+    }
+
+    private fun Tx.publicOf(r: Row, viewer: Row?, photos: List<String>, km: Double? = null): PublicProfile {
+        val distance = km ?: viewer?.let { Discovery.distance(personOf(it), personOf(r)) }
         return PublicProfile(
             id = r.id.toString(),
-            name = i.name,
-            age = ageOn(LocalDate.parse(i.birthDate), today()),
-            city = i.city,
-            intent = i.intent,
-            gender = i.gender,
-            hobbies = i.hobbies,
-            answers = i.answers,
-            sharedHobbies = shared,
+            name = r.name,
+            age = age(r),
+            city = r.city,
+            gender = r.gender!!,
+            lookingFor = r.lookingFor!!,
+            religion = r.religion,
+            hobbies = r.hobbies,
+            answers = r.answers,
+            photos = photos,
+            distanceKm = distance?.roundToInt(),
+            sharedHobbies = viewer?.let { v -> r.hobbies.filter { it in v.hobbies } } ?: emptyList(),
             metAt = viewer?.let { metAt(it.id, r.id) },
         )
     }
 
+    private fun inputOf(r: Row) = ProfileInput(
+        name = r.name,
+        birthDate = r.birthDate.toString(),
+        gender = r.gender!!,
+        lookingFor = r.lookingFor!!,
+        religion = r.religion,
+        city = r.city,
+        hobbies = r.hobbies,
+        answers = r.answers,
+    )
+
     private fun rowOf(rs: ResultSet) = Row(
         id = rs.uuid("user_id"),
-        input = ProfileInput(
-            name = rs.getString("name"),
-            birthDate = rs.getObject("birth_date", LocalDate::class.java).toString(),
-            city = rs.getString("city"),
-            intent = Intent.valueOf(rs.getString("intent")),
-            gender = rs.getString("gender")?.let { Gender.valueOf(it) },
-            interestedIn = rs.strings("interested_in").map { Gender.valueOf(it) },
-            hobbies = rs.strings("hobbies"),
-            answers = json.decodeFromString(answersJson, rs.getString("answers")),
-        ),
+        name = rs.getString("name"),
+        birthDate = rs.getObject("birth_date", LocalDate::class.java),
+        gender = rs.getString("gender")?.let { Gender.valueOf(it) },
+        lookingFor = rs.getString("looking_for")?.let { LookingFor.valueOf(it) },
+        religion = rs.getString("religion")?.let { Religion.valueOf(it) },
+        city = rs.getString("city"),
+        lat = rs.getDouble("lat").takeUnless { rs.wasNull() },
+        lng = rs.getDouble("lng").takeUnless { rs.wasNull() },
+        hobbies = rs.strings("hobbies"),
+        answers = json.decodeFromString(answersJson, rs.getString("answers")),
+        filters = rs.getString("user_filters")?.let { json.decodeFromString(Filters.serializer(), it) },
         lastActive = rs.instant("last_active"),
     )
 
@@ -355,6 +402,4 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         body = rs.getString("body"),
         at = rs.instant("created_at").toString(),
     )
-
-    private fun seeker(i: ProfileInput) = Seeker(i.intent, i.gender, i.interestedIn.toSet())
 }

@@ -1,7 +1,9 @@
 package com.choicky.app.net
 
 import com.choicky.core.Stat
-import com.choicky.core.social.IncomingLike
+import com.choicky.core.social.Filters
+import com.choicky.core.social.Gender
+import com.choicky.core.social.LocationInput
 import com.choicky.core.social.MatchSummary
 import com.choicky.core.social.Me
 import com.choicky.core.social.Message
@@ -10,6 +12,7 @@ import com.choicky.core.social.PlanInput
 import com.choicky.core.social.PlanSummary
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.PublicProfile
+import com.choicky.core.social.SocialLimits
 
 /*
  * The social layer's state and intents, as plain data. This package has no
@@ -18,25 +21,26 @@ import com.choicky.core.social.PublicProfile
  */
 
 sealed interface SocialPhase {
-    /** No server address is configured in this build. */
+    /** This build has no server address (CHOICKY_API_URL was empty when it was built). */
     data object Unavailable : SocialPhase
     data object Loading : SocialPhase
     /** Signed in, but the server couldn't be reached at start-up. */
     data class Offline(val message: String) : SocialPhase
     data object SignedOut : SocialPhase
-    data class CodeSent(val phone: String, val devCode: String?) : SocialPhase
+    /** Signed in without a finished profile: photos, hobbies and prompts still to do. */
     data object NeedsProfile : SocialPhase
     data object Ready : SocialPhase
 }
 
 data class SocialState(
     val phase: SocialPhase = SocialPhase.Unavailable,
-    /** The server this app talks to, or null when none is set. */
-    val server: String? = null,
     val me: Me? = null,
-    val picks: List<PublicProfile> = emptyList(),
-    val likesLeft: Int = 0,
-    val incoming: List<IncomingLike> = emptyList(),
+    /** Discover's cards, top card first. */
+    val deck: List<PublicProfile> = emptyList(),
+    val deckLoaded: Boolean = false,
+    val likesLeft: Int = SocialLimits.DAILY_LIKES,
+    /** A match that just happened, shown as a celebration until dismissed. */
+    val newMatch: MatchSummary? = null,
     val matches: List<MatchSummary> = emptyList(),
     val plans: List<PlanSummary> = emptyList(),
     val myPlans: List<PlanSummary> = emptyList(),
@@ -44,31 +48,44 @@ data class SocialState(
     val openPlan: PlanDetail? = null,
     /** Messages by match id, oldest first. */
     val threads: Map<String, List<Message>> = emptyMap(),
+    /** Photo uploads still in flight. */
+    val uploading: Int = 0,
     val busy: Boolean = false,
     /** A short message for the person, shown once and then cleared. */
     val notice: Notice? = null,
 ) {
     val ready: Boolean get() = phase == SocialPhase.Ready
+    val photos: List<String> get() = me?.photos.orEmpty()
+    val filters: Filters get() = me?.filters ?: Filters()
 
     /** The next plan you host or joined. */
     val nextPlan: PlanSummary? get() = myPlans.filter { !it.cancelled }.minByOrNull { it.startsAt }
+
+    /** Matches nobody has written in yet, newest first: the row of faces above the conversations. */
+    val newMatches: List<MatchSummary> get() = matches.filter { it.lastMessage == null }.sortedByDescending { it.createdAt }
+    val conversations: List<MatchSummary> get() = matches.filter { it.lastMessage != null }.sortedByDescending { it.lastMessage!!.at }
 }
 
 data class Notice(val text: String, val error: Boolean = false, val id: Long = System.nanoTime())
 
 /** Everything the social screens can ask for. The controller runs each one in the background. */
 interface SocialActions {
-    /** Points the app at another server, or back at the built-in one with null. Signs out. */
-    fun setServer(url: String?)
     /** Tries the server again after [SocialPhase.Offline]. */
     fun reconnect()
-    fun startSignIn(phone: String)
-    fun verifyCode(code: String)
-    fun cancelSignIn()
+    fun signUp(email: String, password: String)
+    fun signIn(email: String, password: String)
+    /** Adds a photo (JPEG bytes, already scaled on the phone). */
+    fun uploadPhoto(jpeg: ByteArray)
+    fun deletePhoto(id: String)
+    fun reorderPhotos(ids: List<String>)
+    /** The last step of sign-up: saves the profile, who to show, and where you are, in that order. */
+    fun finishProfile(input: ProfileInput, showMe: List<Gender>, location: LocationInput?)
     fun saveProfile(input: ProfileInput)
-    fun refreshPeople()
-    fun like(to: String, target: String, comment: String?)
-    fun pass(id: String)
+    fun saveFilters(filters: Filters)
+    fun setLocation(location: LocationInput)
+    fun refreshDeck()
+    fun swipe(id: String, like: Boolean)
+    fun dismissMatch()
     fun refreshPlans(filter: Stat? = null)
     fun openPlan(id: String)
     fun closePlan()
@@ -89,17 +106,21 @@ interface SocialActions {
     fun dismissNotice()
 }
 
-/** Does nothing; for previews and for builds without a server. */
+/** Does nothing; for previews. */
 object NoSocial : SocialActions {
-    override fun setServer(url: String?) = Unit
     override fun reconnect() = Unit
-    override fun startSignIn(phone: String) = Unit
-    override fun verifyCode(code: String) = Unit
-    override fun cancelSignIn() = Unit
+    override fun signUp(email: String, password: String) = Unit
+    override fun signIn(email: String, password: String) = Unit
+    override fun uploadPhoto(jpeg: ByteArray) = Unit
+    override fun deletePhoto(id: String) = Unit
+    override fun reorderPhotos(ids: List<String>) = Unit
+    override fun finishProfile(input: ProfileInput, showMe: List<Gender>, location: LocationInput?) = Unit
     override fun saveProfile(input: ProfileInput) = Unit
-    override fun refreshPeople() = Unit
-    override fun like(to: String, target: String, comment: String?) = Unit
-    override fun pass(id: String) = Unit
+    override fun saveFilters(filters: Filters) = Unit
+    override fun setLocation(location: LocationInput) = Unit
+    override fun refreshDeck() = Unit
+    override fun swipe(id: String, like: Boolean) = Unit
+    override fun dismissMatch() = Unit
     override fun refreshPlans(filter: Stat?) = Unit
     override fun openPlan(id: String) = Unit
     override fun closePlan() = Unit
