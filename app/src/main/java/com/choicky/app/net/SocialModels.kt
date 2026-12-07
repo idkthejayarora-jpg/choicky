@@ -58,8 +58,8 @@ data class SocialState(
     val photos: List<String> get() = me?.photos.orEmpty()
     val filters: Filters get() = me?.filters ?: Filters()
 
-    /** The next plan you host or joined. */
-    val nextPlan: PlanSummary? get() = myPlans.filter { !it.cancelled }.minByOrNull { it.startsAt }
+    /** The next plan you host or joined that hasn't started. */
+    val nextPlan: PlanSummary? get() = myPlans.filter { !it.cancelled && !it.checkInOpen }.minByOrNull { it.startsAt }
 
     /** Matches nobody has written in yet, newest first: the row of faces above the conversations. */
     val newMatches: List<MatchSummary> get() = matches.filter { it.lastMessage == null }.sortedByDescending { it.createdAt }
@@ -94,6 +94,8 @@ interface SocialActions {
     fun leavePlan(id: String)
     fun cancelPlan(id: String)
     fun removeFromPlan(planId: String, userId: String)
+    /** Who you saw at a plan that has started. Replaces your earlier answer. */
+    fun markAttendance(planId: String, present: List<String>)
     fun refreshChats()
     fun openThread(matchId: String)
     fun closeThread(matchId: String)
@@ -129,6 +131,7 @@ object NoSocial : SocialActions {
     override fun leavePlan(id: String) = Unit
     override fun cancelPlan(id: String) = Unit
     override fun removeFromPlan(planId: String, userId: String) = Unit
+    override fun markAttendance(planId: String, present: List<String>) = Unit
     override fun refreshChats() = Unit
     override fun openThread(matchId: String) = Unit
     override fun closeThread(matchId: String) = Unit

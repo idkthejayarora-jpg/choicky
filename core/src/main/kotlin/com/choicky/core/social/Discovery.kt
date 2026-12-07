@@ -17,13 +17,29 @@ data class Person(
     val answers: List<Answer>,
     val filters: Filters,
     val lastActiveMillis: Long,
+    /** The hidden credit score, 0–100; see [Credit]. */
+    val credit: Double = Credit.NEUTRAL,
 )
 
 /** A candidate with what made them rank where they did. */
 data class Ranked(val person: Person, val score: Double, val km: Double, val shared: List<String>)
 
+/** How two people know each other through plans, weakest first. */
+enum class Tie(val points: Double) {
+    NONE(0.0),
+
+    /** Both going to the same plan, which hasn't started. */
+    GOING(2.0),
+
+    /** Both were on a plan that has happened, and nobody said who came. */
+    JOINED(3.0),
+
+    /** Both were checked in at the same plan by people who were there. */
+    MET(7.0),
+}
+
 /** Things the server knows about the pair that the profiles alone don't say. */
-data class PairFacts(val likedViewer: Boolean = false, val sharedPlan: Boolean = false)
+data class PairFacts(val likedViewer: Boolean = false, val tie: Tie = Tie.NONE)
 
 /**
  * Who appears to whom, and in what order. Pure, so the ranking can be tested
@@ -61,8 +77,12 @@ object Discovery {
      * in common than two who both like cafés, so each shared hobby is weighted
      * by how uncommon it is in the pool (inverse document frequency). Prompts
      * add a little when one person's answers mention a hobby the other has.
-     * Someone who already liked you is lifted, so a match is never far away;
-     * a shared plan, recent activity and being nearby add smaller amounts.
+     * Someone who already liked you is lifted, so a match is never far away.
+     * Having met at a plan lifts someone nearly as much, so matches grow out of
+     * plans. The hidden credit score scales what you have in common, up for
+     * people who turn up and more so for viewers who do too; recent activity
+     * and being nearby add smaller amounts.
+     * docs/matchmaking.md walks through every term.
      */
     fun rank(viewer: Person, pool: List<Person>, nowMillis: Long, facts: (Person) -> PairFacts = { PairFacts() }): List<Ranked> {
         val visible = pool.filter { mutual(viewer, it) }
@@ -78,11 +98,12 @@ object Discovery {
             val km = distance(viewer, p)
             val shared = p.hobbies.filter { it in mine }
             val f = facts(p)
-            var score = shared.sumOf { rarity(it) }
-            score += 0.5 * p.hobbies.mapNotNull { Hobbies[it]?.stat }.toSet().count { it in myStats }
-            score += 1.0 * minOf(2, mentions(p.answers, mine) + mentions(viewer.answers, p.hobbies.toSet()))
+            var affinity = shared.sumOf { rarity(it) }
+            affinity += 0.5 * p.hobbies.mapNotNull { Hobbies[it]?.stat }.toSet().count { it in myStats }
+            affinity += 1.0 * minOf(2, mentions(p.answers, mine) + mentions(viewer.answers, p.hobbies.toSet()))
+            var score = affinity * Credit.multiplier(viewer.credit, p.credit)
             if (f.likedViewer) score += 6.0
-            if (f.sharedPlan) score += 3.0
+            score += f.tie.points
             val idleHours = (nowMillis - p.lastActiveMillis) / 3_600_000.0
             score += when {
                 idleHours <= 24 -> 1.5

@@ -454,6 +454,7 @@ private fun Facts(p: PublicProfile) {
         p.distanceKm?.let { Geo.label(it.toDouble()) },
         p.religion?.label,
         p.metAt?.let { "Met at $it" },
+        p.goingTo?.let { "Also going to $it" },
     )
     Column(Modifier.fillMaxWidth().clip(Shapes.Card).background(Palette.Surface2).padding(vertical = 6.dp)) {
         facts.forEachIndexed { i, f ->

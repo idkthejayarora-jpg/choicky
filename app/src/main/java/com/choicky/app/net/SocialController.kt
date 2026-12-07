@@ -320,6 +320,10 @@ class SocialController(
         run { api -> planChanged(api, api.remove(planId, userId)) }
     }
 
+    override fun markAttendance(planId: String, present: List<String>) {
+        run { api -> planChanged(api, api.attendance(planId, present), "Saved. Thanks for saying who came.") }
+    }
+
     // ---- matches and chat ----
 
     override fun refreshChats() {

@@ -2,6 +2,7 @@ package com.choicky.server
 
 import com.choicky.core.Stat
 import com.choicky.core.social.ApiError
+import com.choicky.core.social.AttendanceInput
 import com.choicky.core.social.Filters
 import com.choicky.core.social.LocationInput
 import com.choicky.core.social.MessageInput
@@ -52,6 +53,8 @@ import java.io.File
 import java.time.Clock
 import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -118,7 +121,21 @@ fun services(cfg: Config, clock: Clock = Clock.systemUTC()): Services {
 fun main() {
     val cfg = Config.fromEnv()
     val s = services(cfg)
+    s.plans?.let(::settleEvery10Minutes)
     embeddedServer(CIO, port = cfg.port, host = "0.0.0.0") { choicky(s) }.start(wait = true)
+}
+
+/** Closes check-in on finished plans and writes their credit. Safe with several servers running. */
+private fun settleEvery10Minutes(plans: PlanStore) {
+    val log = LoggerFactory.getLogger("settle")
+    Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "settle").apply { isDaemon = true } }
+        .scheduleWithFixedDelay({
+            try {
+                plans.settle().takeIf { it > 0 }?.let { log.info("settled {} plans", it) }
+            } catch (e: Exception) {
+                log.error("settling plans failed", e)
+            }
+        }, 1, 10, TimeUnit.MINUTES)
 }
 
 private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
@@ -336,6 +353,11 @@ private fun Route.planRoutes(s: Services) {
         val me = call.user(s)
         val body = call.receive<UserRef>()
         call.respond(io { s.need(s.plans).remove(me, call.param("id"), body.user.toUuid()) })
+    }
+    post("/plans/{id}/attendance") {
+        val me = call.user(s)
+        val body = call.receive<AttendanceInput>()
+        call.respond(io { s.need(s.plans).attendance(me, call.param("id"), body.present) })
     }
 }
 

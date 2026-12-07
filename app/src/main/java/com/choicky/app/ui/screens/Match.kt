@@ -142,7 +142,12 @@ fun MatchCelebration(match: MatchSummary, myPhoto: String?, onMessage: () -> Uni
             ) {
                 Text("It's a match", style = Ty.largeTitle, color = Palette.Label)
                 Gap(8.dp)
-                Text(sharedLine(match.other.name, match.other.sharedHobbies), style = Ty.body, color = Palette.Label2, textAlign = TextAlign.Center)
+                Text(
+                    match.other.metAt?.let { "You and ${match.other.name} met at $it." } ?: sharedLine(match.other.name, match.other.sharedHobbies),
+                    style = Ty.body,
+                    color = Palette.Label2,
+                    textAlign = TextAlign.Center,
+                )
             }
             Gap(40.dp)
             Column(Modifier.fillMaxWidth().graphicsLayer { alpha = actions.value }) {

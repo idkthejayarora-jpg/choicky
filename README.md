@@ -22,7 +22,14 @@ dark, iOS-style interface: system grays, one blue accent, no gradients.
   like the logo, and you can send a message straight away.
 - **Plans.** Small plans in your city this week (a Thursday climb, a Sunday
   chess table). Join one, or host your own for 2 to 20 people. The venue
-  is only shown to people who join.
+  is only shown to people who join. Women can host **women-only plans**,
+  which only women can see or join.
+- **Who came?** After a plan starts, everyone on it ticks who they saw.
+  People who turn up rank higher in Discover, people met at a plan rank
+  near the top ("Met at Thursday bouldering"), and a match made with
+  someone from a plan counts for more. A hidden credit score, built only
+  from showing up, scales how much shared hobbies count. How every number
+  works is in **[docs/matchmaking.md](docs/matchmaking.md)**.
 - **Matches.** New matches, then conversations. No read receipts and no
   typing dots, so there's nothing to keep checking.
 - **Screen-time nudge.** Optional. Choose a daily limit (30 minutes to 3

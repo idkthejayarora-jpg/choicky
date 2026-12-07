@@ -101,9 +101,20 @@ plan, and meeting the person you matched.
   left.
 - **Join and leave.** Joins are capacity-checked under a row lock, so the
   last spot can't be taken twice. Hosts can cancel a plan or remove someone.
-- **Check-in** (roadmap) is confirmed by the host, not by GPS, so it needs
-  no location permission. It will feed the "met at a plan" ranking in People.
-- **Status:** ✅ built; check-in on the roadmap.
+- **Check-in** (built, December 2026) isn't confirmed by GPS or by the host
+  alone: after the start, every member ticks who they saw. Someone counts as
+  there once other verified members tick them (one tick in plans of up to
+  three, two in bigger ones), so nobody checks themselves in and a no-show
+  can't vouch a friend in. It needs no location permission. It feeds the
+  "Met at" ranking in Discover and the hidden credit score.
+- **Women-only plans** (built, December 2026): hosted by women, visible and
+  joinable only by women. Gender is self-declared, so a 30-day wait after a
+  gender change stops flip-flopping, but nothing stops a new account. Treat
+  verification (selfie or ID, scoped to women-only plans) as a launch
+  requirement for this feature, and never call these plans "verified" until then.
+- **Status:** ✅ built, check-in and women-only plans included.
+- **The algorithm**, including the credit score, verification and every
+  weight, is in [docs/matchmaking.md](docs/matchmaking.md).
 
 ### Sector 12: People 人 (the Hinge side)
 
@@ -238,7 +249,7 @@ profile photos) is the usual answer and is on the roadmap.
 | Area | In this build | Before public launch | Later |
 |---|---|---|---|
 | Profiles | Hobbies, answers, intent, 18+ | Photos + selfie verification | Age-range preference, distance |
-| Plans | Host, browse, join/leave, cancel, remove | Host-confirmed check-in | Recurring plans; venue/club pages |
+| Plans | Host, browse, join/leave, cancel, remove; women-only plans; peer check-in; hidden credit | Verification for women-only plans; moderation of reports before they cost credit | Recurring plans; venue/club pages |
 | People | 6 picks/day, part-likes, likes-you, 8 likes/day | — | "Met at" plan recaps |
 | Chats | Polling threads, unmatch | Daily digest notifications | Plan group chats |
 | Safety | Block, report, deletion, venue privacy | Moderation queue, auto-hide on reports | Trusted-contact share for plans |

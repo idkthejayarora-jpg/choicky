@@ -68,7 +68,10 @@ data class PublicProfile(
     val distanceKm: Int? = null,
     /** Filled in relative to the viewer. */
     val sharedHobbies: List<String> = emptyList(),
+    /** A plan you were both on, once it has happened (and, if anyone said who came, you were both there). */
     val metAt: String? = null,
+    /** A plan you're both going to that hasn't started. */
+    val goingTo: String? = null,
 )
 
 @Serializable
@@ -112,6 +115,13 @@ data class MatchSummary(val id: String, val other: PublicProfile, val lastMessag
 @Serializable
 data class PersonRef(val id: String, val name: String)
 
+/** Who a plan is open to. Women-only plans are hosted by women and only women can see or join them. */
+@Serializable
+enum class Audience(val label: String) {
+    EVERYONE("Everyone"),
+    WOMEN("Women only"),
+}
+
 @Serializable
 data class PlanInput(
     val hobby: String,
@@ -121,6 +131,7 @@ data class PlanInput(
     val venue: String,
     val capacity: Int,
     val note: String = "",
+    val audience: Audience = Audience.EVERYONE,
 )
 
 @Serializable
@@ -140,10 +151,18 @@ data class PlanSummary(
     val venue: String? = null,
     val note: String = "",
     val cancelled: Boolean = false,
+    val audience: Audience = Audience.EVERYONE,
+    /** The plan has started and you can say who came, until [Credit.CHECK_IN_HOURS] hours after the start. */
+    val checkInOpen: Boolean = false,
 )
 
+/** [marked] is who you said came, while check-in is open. */
 @Serializable
-data class PlanDetail(val plan: PlanSummary, val attendees: List<PersonRef> = emptyList())
+data class PlanDetail(val plan: PlanSummary, val attendees: List<PersonRef> = emptyList(), val marked: List<String> = emptyList())
+
+/** Everyone you saw at the plan. Sending it again replaces your earlier answer. */
+@Serializable
+data class AttendanceInput(val present: List<String>)
 
 @Serializable
 data class UserRef(val user: String)

@@ -2,7 +2,9 @@ package com.choicky.core
 
 import com.choicky.core.social.Accounts
 import com.choicky.core.social.Answer
+import com.choicky.core.social.Attendance
 import com.choicky.core.social.Cities
+import com.choicky.core.social.Credit
 import com.choicky.core.social.Discovery
 import com.choicky.core.social.Filters
 import com.choicky.core.social.Gender
@@ -15,6 +17,7 @@ import com.choicky.core.social.PlanInput
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.Prompts
 import com.choicky.core.social.Religion
+import com.choicky.core.social.Tie
 import com.choicky.core.social.problems
 import com.choicky.core.social.startingAt
 import java.time.Instant
@@ -48,10 +51,11 @@ class SocialTest {
         km: Double = 0.0,
         answers: List<Answer> = emptyList(),
         idleHours: Int = 1,
+        credit: Double = Credit.NEUTRAL,
     ) = Person(
         id, age, gender, looking, religion, "pune",
         // About 1 km per 0.009 degrees of latitude.
-        pune.lat + km * 0.009, pune.lng, hobbies, answers, filters, now - idleHours * 3_600_000L,
+        pune.lat + km * 0.009, pune.lng, hobbies, answers, filters, now - idleHours * 3_600_000L, credit,
     )
 
     private val viewer = person(
@@ -178,5 +182,71 @@ class SocialTest {
         assertFalse(ok.copy(startsAt = "2026-12-01T04:00:00Z").problems(now).isEmpty())
         assertFalse(ok.copy(capacity = 1).problems(now).isEmpty())
         assertFalse(ok.copy(hobby = "nope").problems(now).isEmpty())
+    }
+
+    @Test
+    fun attendance_needs_vouches_from_people_who_were_there() {
+        val members = setOf("host", "a", "b", "c", "ghost")
+        // Everyone who came ticks everyone they saw. The ghost didn't come but ticks a friend who also skipped.
+        val came = listOf("host", "a", "b", "c")
+        val honest = came.flatMap { v -> came.filter { it != v }.map { v to it } }
+        val out = Attendance.settle(members + "friend", honest + ("ghost" to "friend") + ("friend" to "ghost"))
+        assertEquals(came.toSet(), out.verified)
+        assertEquals(4, out.voters)
+        assertEquals(0, out.seenBy["ghost"] ?: 0, "a vouch from someone nobody saw doesn't count")
+
+        // Five members need two vouches each, so one friend alone can't vouch a no-show in.
+        val one = Attendance.settle(members, honest + ("a" to "ghost"))
+        assertFalse("ghost" in one.verified)
+        assertEquals(1, one.seenBy["ghost"])
+
+        // Three or fewer need one vouch; self-vouches never count.
+        assertEquals(setOf("x", "y"), Attendance.settle(setOf("x", "y", "z"), listOf("x" to "y", "y" to "x", "z" to "z")).verified)
+        assertEquals(emptySet(), Attendance.settle(members, emptyList()).verified)
+    }
+
+    @Test
+    fun credit_is_bounded_neutral_at_the_start_and_fades() {
+        assertEquals(50.0, Credit.score(0.0))
+        assertTrue(Credit.score(10_000.0) <= 100.0 && Credit.score(-10_000.0) >= 0.0)
+        // One plan lifts a little; a weekly habit lifts a lot; one no-show costs more than one plan earns.
+        val weekly = (0 until 52).sumOf { Credit.ATTENDED * Credit.decay(it * 7.0) }
+        assertTrue(Credit.score(Credit.ATTENDED) in 53.0..55.0, "${Credit.score(Credit.ATTENDED)}")
+        assertTrue(Credit.score(weekly) in 85.0..92.0, "${Credit.score(weekly)}")
+        assertTrue(Credit.score(Credit.NO_SHOW) < 50 - (Credit.score(Credit.ATTENDED) - 50))
+        assertEquals(0.5, Credit.decay(Credit.HALF_LIFE_DAYS), 1e-9)
+        assertEquals(0.0, Credit.groupWeight(2))
+        assertEquals(1.0, Credit.groupWeight(8))
+        assertEquals(1.0, Credit.novelty(4, 0))
+        assertEquals(0.5, Credit.novelty(4, 4))
+        assertEquals(0.2, Credit.breadth(2), 1e-9, "a ring of three never gets far")
+        assertEquals(1.0, Credit.breadth(40))
+    }
+
+    @Test
+    fun meeting_at_a_plan_and_turning_up_move_people_up() {
+        val a = person("a", hobbies = listOf("chess", "books", "pottery"))
+        val b = person("b", hobbies = listOf("chess"))
+        assertEquals("a", Discovery.rank(viewer, listOf(a, b), now).first().person.id)
+        // Having met at a plan outweighs two more hobbies in common; merely going to the same one doesn't.
+        val met = Discovery.rank(viewer, listOf(a, b), now) { if (it.id == "b") PairFacts(tie = Tie.MET) else PairFacts() }
+        assertEquals("b", met.first().person.id)
+        val going = Discovery.rank(viewer, listOf(a, b), now) { if (it.id == "b") PairFacts(tie = Tie.GOING) else PairFacts() }
+        assertEquals("a", going.first().person.id)
+
+        // Two people alike in every way: the one who turns up comes first, and by more for a viewer who turns up too.
+        val reliable = person("reliable", hobbies = listOf("chess"), credit = 90.0)
+        val flaky = person("flaky", hobbies = listOf("chess"), credit = 35.0)
+        val forNewcomer = Discovery.rank(viewer, listOf(flaky, reliable), now)
+        assertEquals(listOf("reliable", "flaky"), forNewcomer.map { it.person.id })
+        val forRegular = Discovery.rank(viewer.copy(credit = 90.0), listOf(flaky, reliable), now)
+        val gap = { r: List<com.choicky.core.social.Ranked> -> r[0].score - r[1].score }
+        assertTrue(gap(forRegular) > gap(forNewcomer))
+        // Credit scales what two people have in common; it can't make up for having nothing.
+        val stranger = person("stranger", hobbies = listOf("running"), credit = 100.0)
+        assertEquals("b", Discovery.rank(viewer.copy(credit = 100.0), listOf(stranger, b), now).first().person.id)
+        assertEquals(1.0, Credit.multiplier(Credit.NEUTRAL, Credit.NEUTRAL))
+        assertEquals(1.5, Credit.multiplier(100.0, 100.0))
+        assertEquals(0.5, Credit.multiplier(100.0, 0.0))
     }
 }

@@ -2,7 +2,10 @@ package com.choicky.server
 
 import com.choicky.core.social.Answer
 import com.choicky.core.social.ApiError
+import com.choicky.core.social.AttendanceInput
+import com.choicky.core.social.Audience
 import com.choicky.core.social.AuthReply
+import com.choicky.core.social.Credit
 import com.choicky.core.social.Deck
 import com.choicky.core.social.Filters
 import com.choicky.core.social.Gender
@@ -457,7 +460,8 @@ class ServerTest {
 
         assertEquals("host_cannot_leave", c.post("/api/plans/$id/leave") { bearerAuth(host) }.error().error)
         assertEquals(HttpStatusCode.Forbidden, c.post("/api/plans/$id/remove") { bearerAuth(b); json(UserRef(hostId)) }.status)
-        assertEquals("Saturday long run", c.get("/api/people/$bId") { bearerAuth(host) }.body<PublicProfile>().metAt)
+        val upcoming = c.get("/api/people/$bId") { bearerAuth(host) }.body<PublicProfile>()
+        assertEquals("Saturday long run" to null, upcoming.goingTo to upcoming.metAt, "not met yet: the plan hasn't happened")
         c.post("/api/plans/$id/remove") { bearerAuth(host); json(UserRef(bId)) }
         assertEquals(2, c.post("/api/plans/$id/join") { bearerAuth(d) }.body<PlanDetail>().plan.going)
 
@@ -499,5 +503,175 @@ class ServerTest {
                 .associateWith { t -> one("SELECT count(*) FROM $t WHERE true") { it.getInt(1) }!! }
         }
         assertEquals(mapOf("users" to 1, "profiles" to 1, "photos" to 4, "swipes" to 0, "matches" to 0, "plans" to 0, "sessions" to 1), left)
+    }
+
+    private suspend fun HttpClient.checkIn(token: String, plan: String, present: List<String>): HttpResponse =
+        post("/api/plans/$plan/attendance") { bearerAuth(token); json(AttendanceInput(present)) }
+
+    private fun events(): List<Triple<String, String, Double>> = services.db!!.tx {
+        query("SELECT user_id, kind, points FROM credit_events ORDER BY id") {
+            Triple(it.uuid("user_id").toString(), it.getString("kind"), it.getDouble("points"))
+        }
+    }
+
+    @Test
+    fun women_only_plans_are_only_for_women() = run { c ->
+        val (w, _) = c.user("wren@example.com", profile("Wren"))
+        val (w2, _) = c.user("ira@example.com", profile("Ira"))
+        val (m, _) = c.user("max@example.com", profile("Max", gender = Gender.MAN))
+        val (nb, _) = c.user("sky@example.com", profile("Sky", gender = Gender.NONBINARY))
+        val womenOnly = plan(title = "Pottery night", hobby = "pottery", inHours = 24 * 40).copy(audience = Audience.WOMEN)
+
+        assertEquals("women_only", c.post("/api/plans") { bearerAuth(m); json(womenOnly) }.error().error)
+        val created = c.post("/api/plans") { bearerAuth(w); json(womenOnly) }.body<PlanDetail>().plan
+        assertEquals(Audience.WOMEN, created.audience)
+        val id = created.id
+        for (t in listOf(m, nb)) {
+            assertEquals(emptyList(), c.get("/api/plans") { bearerAuth(t) }.body<List<PlanSummary>>(), "not listed")
+            assertEquals(HttpStatusCode.NotFound, c.get("/api/plans/$id") { bearerAuth(t) }.status, "not even by id")
+            assertEquals(HttpStatusCode.NotFound, c.post("/api/plans/$id/join") { bearerAuth(t) }.status)
+        }
+        assertEquals(listOf(id), c.get("/api/plans") { bearerAuth(w2) }.body<List<PlanSummary>>().map { it.id })
+        assertTrue(c.post("/api/plans/$id/join") { bearerAuth(w2) }.body<PlanDetail>().plan.joined)
+
+        // Changing gender away from woman leaves the plan; changing back waits 30 days.
+        assertEquals(HttpStatusCode.OK, c.put("/api/me/profile") { bearerAuth(w2); json(profile("Ira", gender = Gender.MAN)) }.status)
+        assertEquals(1, c.get("/api/plans/$id") { bearerAuth(w) }.body<PlanDetail>().plan.going)
+        c.put("/api/me/profile") { bearerAuth(w2); json(profile("Ira")) }
+        assertEquals("women_only_wait", c.post("/api/plans/$id/join") { bearerAuth(w2) }.error().error)
+        assertEquals("women_only_wait", c.post("/api/plans") { bearerAuth(w2); json(womenOnly) }.error().error)
+        assertEquals(emptyList(), c.get("/api/plans") { bearerAuth(w2) }.body<List<PlanSummary>>())
+        clock.now = clock.now.plus(Duration.ofDays(31))
+        assertTrue(c.post("/api/plans/$id/join") { bearerAuth(w2) }.body<PlanDetail>().plan.joined)
+
+        // A host who is no longer a woman can't keep hosting one: it's cancelled, at no cost to her credit.
+        c.put("/api/me/profile") { bearerAuth(w); json(profile("Wren", gender = Gender.NONBINARY)) }
+        assertTrue(c.get("/api/plans/$id") { bearerAuth(w2) }.body<PlanDetail>().plan.cancelled)
+        assertEquals(emptyList(), events())
+    }
+
+    @Test
+    fun saying_who_came_turns_into_credit_once_check_in_closes() = run { c ->
+        val (h, hId) = c.user("hana@example.com", profile("Hana"))
+        val guests = (1..5).map { c.user("g$it@example.com", profile("G$it")) }
+        val id = c.post("/api/plans") { bearerAuth(h); json(plan(capacity = 6, inHours = 2)) }.body<PlanDetail>().plan.id
+        guests.forEach { (t, _) -> assertTrue(c.post("/api/plans/$id/join") { bearerAuth(t) }.body<PlanDetail>().plan.joined) }
+        val (ghost, ghostId) = guests.last()
+        val came = listOf(h to hId) + guests.dropLast(1)
+        val cameIds = came.map { it.second }
+
+        assertEquals("check_in_not_open", c.checkIn(h, id, cameIds).error().error)
+        clock.now = clock.now.plus(Duration.ofHours(3))
+        assertEquals("plan_started", c.post("/api/plans/$id/leave") { bearerAuth(ghost) }.error().error, "too late to leave: you went or you didn't")
+        assertEquals("plan_started", c.post("/api/plans/$id/cancel") { bearerAuth(h) }.error().error)
+        assertTrue(c.get("/api/plans?scope=mine") { bearerAuth(h) }.body<List<PlanSummary>>().single().checkInOpen, "still listed, to check in")
+        came.forEach { (t, me) -> assertEquals(HttpStatusCode.OK, c.checkIn(t, id, cameIds - me).status) }
+        // Someone who didn't come ticks everyone, themselves included. Nobody ticked them, so their ticks don't count.
+        c.checkIn(ghost, id, cameIds + ghostId)
+        assertEquals(HttpStatusCode.BadRequest, c.checkIn(h, id, listOf(UUID.randomUUID().toString())).status)
+        assertEquals((cameIds - hId).toSet(), c.get("/api/plans/$id") { bearerAuth(h) }.body<PlanDetail>().marked.toSet())
+
+        assertEquals(0, services.plans!!.settle(), "check-in stays open for 72 hours")
+        clock.now = clock.now.plus(Duration.ofHours(72))
+        assertEquals(1, services.plans!!.settle())
+        assertEquals(0, services.plans!!.settle(), "a plan settles once")
+        assertEquals("check_in_closed", c.checkIn(h, id, cameIds).error().error)
+        assertEquals(emptyList(), c.get("/api/plans?scope=mine") { bearerAuth(h) }.body<List<PlanSummary>>())
+
+        // Five verified, all strangers to each other: a full-size group, all new faces, but a circle of only
+        // four so far. Credit for each, the host's bonus, and one no-show.
+        val first = Credit.breadth(4)
+        val e = events()
+        assertEquals(cameIds.toSet(), e.filter { it.second == "ATTENDED" && it.third == Credit.ATTENDED * first }.map { it.first }.toSet())
+        assertEquals(listOf(Triple(hId, "HOSTED", Credit.HOSTED * first)), e.filter { it.second == "HOSTED" })
+        assertEquals(listOf(Triple(ghostId, "NO_SHOW", Credit.NO_SHOW)), e.filter { it.second == "NO_SHOW" })
+        assertEquals(7, e.size)
+
+        // The same group again a week later earns half, and the circle hasn't grown: credit is for meeting
+        // people, and a closed ring vouching for itself never gets far.
+        val again = c.post("/api/plans") { bearerAuth(h); json(plan(title = "Run again", capacity = 6, inHours = 24 * 7)) }.body<PlanDetail>().plan.id
+        came.drop(1).forEach { (t, _) -> c.post("/api/plans/$again/join") { bearerAuth(t) } }
+        clock.now = clock.now.plus(Duration.ofDays(7))
+        came.forEach { (t, me) -> c.checkIn(t, again, cameIds - me) }
+        clock.now = clock.now.plus(Duration.ofHours(73))
+        services.plans!!.settle()
+        val second = events().drop(7).filter { it.second == "ATTENDED" }
+        assertEquals(5, second.size)
+        assertTrue(second.all { it.third == Credit.ATTENDED * 0.5 * first }, "$second")
+    }
+
+    @Test
+    fun turning_up_lifts_you_and_matches_made_at_plans_earn_more() = run { c ->
+        val (v, vId) = c.user("vik@example.com", profile("Vik", gender = Gender.MAN))
+        val (_, aId) = c.user("asha@example.com", profile("Asha"))
+        val (_, bId) = c.user("bela@example.com", profile("Bela"))
+        val before = c.deck(v).cards.map { it.id }
+        assertEquals(setOf(aId, bId), before.toSet())
+
+        // Identical profiles. The one ranked second keeps turning up; the one ranked first didn't, once.
+        services.db!!.tx {
+            credit(UUID.fromString(before[1]), CreditKind.ATTENDED, "test:1", clock.now)
+            credit(UUID.fromString(before[0]), CreditKind.NO_SHOW, "test:2", clock.now)
+        }
+        assertEquals(before.reversed(), c.deck(v).cards.map { it.id })
+        // The score itself is never sent anywhere.
+        assertFalse("credit" in c.get("/api/discover") { bearerAuth(v) }.bodyAsText())
+        assertFalse("credit" in c.get("/api/me") { bearerAuth(v) }.bodyAsText())
+
+        // A plan of five where everyone came.
+        val (host, hostId) = c.user("cara@example.com", profile("Cara"))
+        val others = (1..2).map { c.user("o$it@example.com", profile("O$it", gender = Gender.MAN)) }
+        val id = c.post("/api/plans") { bearerAuth(host); json(plan(title = "Board games at Pagdandi", hobby = "chess", capacity = 6, inHours = 2)) }.body<PlanDetail>().plan.id
+        val members = listOf(host to hostId, v to vId) + others
+        members.drop(1).forEach { (t, _) -> c.post("/api/plans/$id/join") { bearerAuth(t) } }
+        assertEquals("Board games at Pagdandi", c.get("/api/people/$hostId") { bearerAuth(v) }.body<PublicProfile>().goingTo)
+        clock.now = clock.now.plus(Duration.ofHours(3))
+        members.forEach { (t, me) -> c.checkIn(t, id, members.map { it.second } - me) }
+        assertEquals("Board games at Pagdandi", c.get("/api/people/$hostId") { bearerAuth(v) }.body<PublicProfile>().metAt, "verified before settling")
+        clock.now = clock.now.plus(Duration.ofHours(72))
+        services.plans!!.settle()
+
+        // Met at a plan: she comes first in his deck, and matching earns both of them more credit.
+        assertEquals(hostId, c.deck(v).cards.first().id)
+        c.swipe(v, hostId, like = true)
+        assertNotNull(c.swipe(host, vId, like = true).match)
+        val rewards = events().filter { it.second == "PLAN_MATCH" }
+        assertEquals(setOf(vId, hostId), rewards.map { it.first }.toSet())
+        assertTrue(rewards.all { it.third == Credit.PLAN_MATCH })
+        // An ordinary match earns nothing.
+        val (w, wId) = c.user("wen@example.com", profile("Wen"))
+        c.swipe(v, wId, like = true)
+        assertNotNull(c.swipe(w, vId, like = true).match)
+        assertEquals(2, events().count { it.second == "PLAN_MATCH" })
+    }
+
+    @Test
+    fun leaving_or_cancelling_late_and_reports_from_people_you_met_cost_credit() = run { c ->
+        val (h, hId) = c.user("hana@example.com", profile("Hana"))
+        val (g, gId) = c.user("gia@example.com", profile("Gia"))
+        val (stranger, _) = c.user("sam@example.com", profile("Sam", gender = Gender.MAN))
+        suspend fun host(title: String, hours: Long) =
+            c.post("/api/plans") { bearerAuth(h); json(plan(title = title, inHours = hours)) }.body<PlanDetail>().plan.id
+
+        val early = host("Early one", 30)
+        c.post("/api/plans/$early/join") { bearerAuth(g) }
+        c.post("/api/plans/$early/leave") { bearerAuth(g) }
+        val soon = host("Soon one", 1)
+        repeat(2) {
+            c.post("/api/plans/$soon/join") { bearerAuth(g) }
+            c.post("/api/plans/$soon/leave") { bearerAuth(g) }
+        }
+        c.post("/api/plans/$soon/cancel") { bearerAuth(h) } // nobody else going: free
+        c.post("/api/plans/$early/join") { bearerAuth(g) }
+        c.post("/api/plans/$early/cancel") { bearerAuth(h) } // 30 hours ahead: free
+        val tonight = host("Tonight", 5)
+        c.post("/api/plans/$tonight/join") { bearerAuth(g) }
+        c.post("/api/plans/$tonight/cancel") { bearerAuth(h) }
+        assertEquals(listOf(Triple(gId, "LATE_LEAVE", Credit.LATE_LEAVE), Triple(hId, "LATE_CANCEL", Credit.LATE_CANCEL)), events())
+
+        // A stranger's report blocks but costs nothing; one from someone she shared a plan with costs, once per reporter.
+        c.post("/api/reports") { bearerAuth(stranger); json(ReportInput(hId, "Fake profile")) }
+        repeat(2) { c.post("/api/reports") { bearerAuth(g); json(ReportInput(hId, "Rude at the meetup")) } }
+        assertEquals(listOf(Triple(hId, "REPORTED", Credit.REPORTED)), events().filter { it.second == "REPORTED" })
     }
 }

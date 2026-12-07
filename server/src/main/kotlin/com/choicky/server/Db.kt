@@ -261,4 +261,34 @@ private val MIGRATIONS = listOf(
     DROP TABLE picks;
     DROP TABLE otps
     """.trimIndent(),
+    // 4: women-only plans, saying who came to a plan, and the hidden credit ledger.
+    """
+    ALTER TABLE plans ADD COLUMN audience text NOT NULL DEFAULT 'EVERYONE';
+    ALTER TABLE plans ADD COLUMN settled_at timestamptz;
+    CREATE INDEX plans_unsettled ON plans(starts_at) WHERE settled_at IS NULL;
+    ALTER TABLE profiles ADD COLUMN gender_changed_at timestamptz;
+    CREATE TABLE plan_vouches (
+        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        voter uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        subject uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (plan_id, voter, subject)
+    );
+    CREATE TABLE plan_attendance (
+        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        PRIMARY KEY (plan_id, user_id)
+    );
+    CREATE INDEX plan_attendance_user ON plan_attendance(user_id);
+    CREATE TABLE credit_events (
+        id bigserial PRIMARY KEY,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind text NOT NULL,
+        points double precision NOT NULL,
+        ref text NOT NULL,
+        at timestamptz NOT NULL,
+        UNIQUE (user_id, kind, ref)
+    );
+    CREATE INDEX credit_events_user ON credit_events(user_id, at)
+    """.trimIndent(),
 )

@@ -2,6 +2,7 @@ package com.choicky.app.net
 
 import com.choicky.core.Stat
 import com.choicky.core.social.ApiError
+import com.choicky.core.social.AttendanceInput
 import com.choicky.core.social.AuthReply
 import com.choicky.core.social.Deck
 import com.choicky.core.social.Filters
@@ -88,6 +89,8 @@ class SocialApi(baseUrl: String, private val token: String?) {
     fun leave(id: String): PlanDetail = call("POST", "/api/plans/${enc(id)}/leave", NONE)
     fun cancel(id: String): PlanDetail = call("POST", "/api/plans/${enc(id)}/cancel", NONE)
     fun remove(id: String, user: String): PlanDetail = call("POST", "/api/plans/${enc(id)}/remove", UserRef(user))
+    fun attendance(id: String, present: List<String>): PlanDetail =
+        call("POST", "/api/plans/${enc(id)}/attendance", AttendanceInput(present))
 
     fun block(user: String): Unit = call("POST", "/api/blocks", UserRef(user))
     fun report(user: String, reason: String): Unit = call("POST", "/api/reports", ReportInput(user, reason))

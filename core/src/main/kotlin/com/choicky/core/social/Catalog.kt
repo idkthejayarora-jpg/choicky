@@ -189,6 +189,9 @@ object SocialLimits {
     const val PLAN_CAPACITY_MIN = 2
     const val PLAN_CAPACITY_MAX = 20
     const val PLAN_DAYS_AHEAD = 60
+
+    /** After changing gender on a profile, women-only plans open up again after this many days. */
+    const val WOMEN_ONLY_WAIT_DAYS = 30
     const val REPORT_MAX = 500
 
     /** Distance filter choices in km; null in [Filters.maxKm] means anywhere in the city. */

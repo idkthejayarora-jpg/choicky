@@ -30,6 +30,7 @@ import com.choicky.app.ui.components.BarButton
 import com.choicky.app.ui.components.Button
 import com.choicky.app.ui.components.ButtonStyle
 import com.choicky.app.ui.components.Cell
+import com.choicky.app.ui.components.Check
 import com.choicky.app.ui.components.Chip
 import com.choicky.app.ui.components.ChipFlow
 import com.choicky.app.ui.components.ChipRow
@@ -47,12 +48,15 @@ import com.choicky.app.ui.components.LocalInsets
 import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.Page
 import com.choicky.app.ui.components.RoundButton
+import com.choicky.app.ui.components.Segmented
 import com.choicky.app.ui.components.Shapes
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
 import com.choicky.core.Clock
 import com.choicky.core.Stat
+import com.choicky.core.social.Audience
+import com.choicky.core.social.Gender
 import com.choicky.core.social.Hobbies
 import com.choicky.core.social.PlanDetail
 import com.choicky.core.social.PlanInput
@@ -96,6 +100,7 @@ fun PlansScreen(social: SocialState, actions: SocialActions, onOpen: (String) ->
                     PlanList(open, onOpen)
                 }
                 Footer("Meet in public places. The venue is only shown to people who join.")
+                Footer("Turning up to plans you join, and saying who came afterwards, helps you in Discover. Not turning up counts against you.")
             }
         }
     }
@@ -129,13 +134,15 @@ private fun PlanRow(p: PlanSummary, onClick: () -> Unit) {
                 color = Palette.Label2,
                 maxLines = 1,
             )
+            val status = when {
+                p.cancelled -> "Cancelled"
+                p.checkInOpen -> "Say who came"
+                p.isHost -> "You're hosting"
+                p.joined -> "You're going"
+                else -> "Hosted by ${p.host.name}"
+            }
             Text(
-                when {
-                    p.cancelled -> "Cancelled"
-                    p.isHost -> "You're hosting"
-                    p.joined -> "You're going"
-                    else -> "Hosted by ${p.host.name}"
-                },
+                if (p.audience == Audience.WOMEN) "${p.audience.label} · $status" else status,
                 style = Ty.footnote,
                 color = if (p.cancelled) Palette.Red else if (p.isHost || p.joined) Palette.Accent else Palette.Label3,
             )
@@ -166,6 +173,7 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, on
                 Text(Hobbies[p.hobby]?.name ?: p.hobby, style = Ty.subhead, color = Palette.Label2, modifier = Modifier.padding(top = 8.dp))
                 Text(p.title, style = Ty.title1, color = Palette.Label, modifier = Modifier.padding(top = 2.dp, bottom = 16.dp))
                 Group {
+                    if (p.audience == Audience.WOMEN) Cell(p.audience.label, subtitle = "Only women can see or join this plan")
                     Cell(planTime(p.startsAt))
                     Cell(p.area, subtitle = cityName(p.city))
                     val venue = p.venue
@@ -189,7 +197,7 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, on
                                 value = if (isHost) "Host" else null,
                                 divider = i < detail.attendees.lastIndex,
                             ) {
-                                if (!isHost && p.isHost && !p.cancelled) {
+                                if (!isHost && p.isHost && !p.cancelled && !p.checkInOpen) {
                                     BarButton("Remove", color = Palette.Red) { removing = p.id to a.id }
                                 }
                             }
@@ -198,9 +206,13 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, on
                 } else {
                     Footer(if (p.joined) "Just you so far." else "Join to see who's going.")
                 }
+                if (p.checkInOpen && myId != null) {
+                    WhoCame(detail, myId, busy = social.busy) { actions.markAttendance(p.id, it) }
+                }
                 Gap(24.dp)
                 when {
                     p.cancelled -> Footer("The host cancelled this plan.")
+                    p.checkInOpen -> Unit
                     p.isHost -> Button("Cancel plan", Modifier.fillMaxWidth(), style = ButtonStyle.Destructive) { cancelling = true }
                     p.joined -> Button("Leave plan", Modifier.fillMaxWidth(), style = ButtonStyle.Destructive) { actions.leavePlan(p.id) }
                     full -> Button("Plan is full", Modifier.fillMaxWidth(), enabled = false) {}
@@ -216,6 +228,39 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, on
             removing?.let { (plan, user) -> actions.removeFromPlan(plan, user) }
         }, onDismiss = { removing = null })
     }
+}
+
+/**
+ * After a plan starts, everyone on it ticks who they saw. Someone counts as
+ * there once others who were there tick them, so nobody can check themselves
+ * in. Nobody sees who ticked whom.
+ */
+@Composable
+private fun WhoCame(detail: PlanDetail, me: String, busy: Boolean, onSave: (List<String>) -> Unit) {
+    val others = detail.attendees.filter { it.id != me }
+    if (others.isEmpty()) return
+    var picked by remember(detail.marked) { mutableStateOf(detail.marked.toSet()) }
+    val saved = detail.marked.isNotEmpty() && picked == detail.marked.toSet()
+    Header("Who came?")
+    Group {
+        others.forEachIndexed { i, a ->
+            Cell(
+                a.name,
+                leading = { Check(a.id in picked) },
+                divider = i < others.lastIndex,
+                onClick = { picked = if (a.id in picked) picked - a.id else picked + a.id },
+            )
+        }
+    }
+    Footer("Tick everyone you saw there. Nobody sees who ticked whom.")
+    Gap(14.dp)
+    Button(
+        if (saved) "Saved" else "Save",
+        Modifier.fillMaxWidth(),
+        style = if (saved) ButtonStyle.Gray else ButtonStyle.Filled,
+        enabled = !saved,
+        loading = busy,
+    ) { onSave(picked.toList()) }
 }
 
 private val StartTimes = listOf(
@@ -237,11 +282,16 @@ fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, on
     var venue by remember { mutableStateOf("") }
     var capacity by remember { mutableIntStateOf(6) }
     var note by remember { mutableStateOf("") }
+    var audience by remember { mutableStateOf(Audience.EVERYONE) }
+    val canHostWomenOnly = social.me?.profile?.gender == Gender.WOMAN
     var tried by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
 
     val startsAt = clock.date.plusDays(dayOffset.toLong()).atTime(time).atZone(clock.zone).toInstant()
-    val input = PlanInput(hobby, title.trim(), startsAt.toString(), area.trim(), venue.trim(), capacity, note.trim())
+    val input = PlanInput(
+        hobby, title.trim(), startsAt.toString(), area.trim(), venue.trim(), capacity, note.trim(),
+        audience = if (canHostWomenOnly) audience else Audience.EVERYONE,
+    )
     val problems = input.problems(Instant.ofEpochMilli(clock.nowMillis))
 
     LaunchedEffect(social.openPlan) {
@@ -297,6 +347,11 @@ fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, on
                     Text("$capacity people, including you", style = Ty.body, color = Palette.Label, modifier = Modifier.weight(1f))
                     Stepper(capacity, SocialLimits.PLAN_CAPACITY_MIN, SocialLimits.PLAN_CAPACITY_MAX) { capacity = it }
                 }
+            }
+            if (canHostWomenOnly) {
+                Header("Who can join")
+                Segmented(Audience.entries, audience, { it.label }) { audience = it }
+                Footer(if (audience == Audience.WOMEN) "Only women in your city will see this plan or be able to join." else "Anyone in your city can see and join.")
             }
             Header("Note")
             Field(note, { note = it }, "What to bring, skill level, how to find you", maxLength = SocialLimits.PLAN_NOTE_MAX, lines = 3)
