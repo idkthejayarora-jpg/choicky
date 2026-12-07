@@ -99,7 +99,7 @@ jobs:
             for i in $(seq 1 45); do curl -fsS "localhost:$port/healthz" >/dev/null && break; sleep 2; done
           done
           curl -fsS localhost:8081/ | grep -q "Choicky"
-          curl -fsS localhost:8081/delete.html | grep -q "Delete your Choicky Social account"
+          curl -fsS localhost:8081/delete.html | grep -q "<title>Delete your Choicky account</title>"
           curl -fsS -o /dev/null -w "%{content_type}\n" localhost:8081/fonts/inter_regular.otf | grep -q "font/otf"
           curl -fsS localhost:8081/api/health | grep -q '"database":"missing"'
           curl -fsS localhost:8082/api/health | grep -q '"database":"ok"'
