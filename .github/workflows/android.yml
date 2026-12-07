@@ -9,15 +9,18 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The social server baked into every APK this workflow builds: the Railway
+  # deployment, unless the CHOICKY_API_URL repository variable names another
+  # (Settings → Secrets and variables → Actions → Variables).
+  CHOICKY_API_URL: ${{ vars.CHOICKY_API_URL || 'https://choicky-production.up.railway.app' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
       CHOICKY_VERSION_CODE: ${{ github.run_number }}
-      # The social server baked into the APK. Set it under Settings → Secrets and
-      # variables → Actions → Variables, e.g. https://your-app.up.railway.app.
-      CHOICKY_API_URL: ${{ vars.CHOICKY_API_URL }}
     steps:
       - uses: actions/checkout@v4
 
@@ -234,5 +237,15 @@ jobs:
             cp out/apk/debug/*.apk choicky.apk
             NOTE="Debug build from ${GITHUB_SHA::7}. The signing secrets aren't set, so this APK is signed with a temporary CI key: uninstall the previous version before installing this one. Add the CHOICKY_KEYSTORE secrets (see README) for releases that update in place."
           fi
+          # Say in the notes which server the APK talks to, and whether it was up when it shipped.
+          HEALTH=$(curl -fsS -m 20 "$CHOICKY_API_URL/api/health" 2>&1 || true)
+          case "$HEALTH" in
+            *'"database":"ok"'*) SERVER="Server: $CHOICKY_API_URL (up, database connected, at release time)." ;;
+            *'"database"'*) SERVER="Server: $CHOICKY_API_URL. At release time it answered without a database, so accounts won't work until DATABASE_URL is set on Railway."
+              echo "::warning::$SERVER" ;;
+            *) SERVER="Server: $CHOICKY_API_URL. At release time it didn't answer."
+              echo "::warning::$SERVER $HEALTH" ;;
+          esac
+          NOTE="$NOTE $SERVER"
           gh release create "$TAG" choicky.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Choicky ${TAG#v}" --notes "$NOTE" --latest

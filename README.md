@@ -103,10 +103,12 @@ To deploy it:
    The server creates its tables when it starts.
 4. Open `https://<your-domain>/api/health` and check that it shows
    `"database":"ok"`.
-5. **Point the app at it**: add a repository variable `CHOICKY_API_URL` =
-   `https://<your-domain>` (*Settings → Secrets and variables → Actions →
-   Variables*). Every APK built after that talks to your server. Builds
-   made before it say "This build isn't connected to a Choicky server."
+5. **Point the app at it**: CI bakes `https://choicky-production.up.railway.app`
+   into every APK. For another domain, add a repository variable
+   `CHOICKY_API_URL` = `https://<your-domain>` (*Settings → Secrets and
+   variables → Actions → Variables*); builds after that talk to it. Each
+   release's notes say which server its APK talks to and whether that
+   server and its database were up when it shipped.
 
 | Variable | When | What it does |
 |---|---|---|
