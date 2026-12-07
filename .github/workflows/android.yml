@@ -208,6 +208,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: app/build.gradle.kts
+          sparse-checkout-cone-mode: false
+
       - uses: actions/download-artifact@v4
         with:
           name: choicky-apk
@@ -216,8 +221,11 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: v0.1.0-build.${{ github.run_number }}
         run: |
+          # The tag carries the app's versionName, so the landing page shows the version people install.
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          [ -n "$VERSION" ] || { echo "versionName not found in app/build.gradle.kts"; exit 1; }
+          TAG="v${VERSION}-build.${{ github.run_number }}"
           REL=$(ls out/apk/release/*.apk | head -1)
           if [[ "$REL" != *unsigned* ]]; then
             cp "$REL" choicky.apk
