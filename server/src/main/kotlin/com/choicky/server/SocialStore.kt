@@ -180,6 +180,12 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
     fun swipe(viewer: UUID, input: SwipeInput): SwipeReply = db.tx {
         val to = parseId(input.to)
         if (to == viewer) throw badRequest("That's you.")
+        // Two people liking each other at the same moment must still match. Without
+        // this, each transaction inserts its like, then looks for the other's, and
+        // neither can see the other's uncommitted row. The lock is per pair, so it
+        // only ever makes those two wait for each other, and is released at commit.
+        val (lo, hi) = if (viewer.toString() < to.toString()) viewer to to else to to viewer
+        one("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "swipe:$lo:$hi") { 1 }
         val me = completeRow(viewer) ?: throw profileRequired()
         val them = visibleRow(viewer, to)?.takeIf { it.complete } ?: throw notFound()
         // A retry of a swipe that already landed answers the same way instead of failing.

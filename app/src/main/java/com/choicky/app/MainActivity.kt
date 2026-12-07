@@ -10,8 +10,19 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,22 +32,33 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.max
 import androidx.lifecycle.lifecycleScope
+import com.choicky.app.platform.AndroidPhotos
 import com.choicky.app.platform.HazeGlass
 import com.choicky.app.platform.InstalledApp
 import com.choicky.app.platform.InstalledSocialApps
+import com.choicky.app.platform.Locator
 import com.choicky.app.platform.NudgePrefs
 import com.choicky.app.platform.Permissions
+import com.choicky.app.platform.PhotoPrep
 import com.choicky.app.platform.UsageReader
 import com.choicky.app.service.Nudger
+import com.choicky.app.ui.Device
 import com.choicky.app.ui.ScreenTime
 import com.choicky.app.ui.ScreenTimeActions
 import com.choicky.app.ui.TrackedApp
+import com.choicky.app.ui.components.Insets
 import com.choicky.app.ui.components.LocalGlassBackdrop
+import com.choicky.app.ui.components.LocalInsets
+import com.choicky.app.ui.components.LocalPhotos
 import com.choicky.app.ui.screens.ChoickyRoot
 import com.choicky.app.ui.theme.ChoickyTheme
 import com.choicky.core.Clock
+import com.choicky.core.social.LocationInput
+import com.choicky.core.social.SocialLimits
 import dev.chrisbanes.haze.HazeState
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -54,6 +76,81 @@ class MainActivity : ComponentActivity() {
         refreshScreenTime()
     }
 
+    /**
+     * Picked photos are scaled and re-encoded off the main thread, then uploaded.
+     * Free slots are counted when the result arrives, not when the picker opened,
+     * so a picker that outlives the activity still can't overfill the profile.
+     */
+    private val photoPicker = registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(SocialLimits.PHOTOS_MAX)) { uris ->
+        val social = choicky.social
+        val s = social.state.value
+        val free = SocialLimits.PHOTOS_MAX - s.photos.size - s.uploading
+        val picked = uris.take(free.coerceAtLeast(0))
+        if (picked.isEmpty()) return@registerForActivityResult
+        val resolver = applicationContext.contentResolver
+        choicky.scope.launch {
+            var small = 0
+            var unreadable = 0
+            for (uri in picked) {
+                when (val r = withContext(Dispatchers.IO) { PhotoPrep.prepare(resolver, uri) }) {
+                    is PhotoPrep.Result.Ok -> social.uploadPhoto(r.jpeg)
+                    PhotoPrep.Result.TooSmall -> small++
+                    PhotoPrep.Result.Unreadable -> unreadable++
+                }
+            }
+            when {
+                small > 0 -> social.tell("Photos need to be at least ${SocialLimits.PHOTO_EDGE_MIN} pixels on each side.")
+                unreadable > 0 -> social.tell("That photo couldn't be opened. Try another one.")
+            }
+        }
+    }
+
+    private var pendingLocate: ((LocationInput?) -> Unit)? = null
+
+    private val locationLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val callback = pendingLocate ?: return@registerForActivityResult
+        pendingLocate = null
+        if (granted) {
+            locateNow(callback)
+        } else {
+            choicky.social.tell("Location is off for Choicky, so distances use your city centre.")
+            callback(null)
+        }
+    }
+
+    private fun locateNow(callback: (LocationInput?) -> Unit) {
+        Locator.locate(this) { loc ->
+            if (loc == null) choicky.social.tell("Couldn't find your location. Check that location is on.")
+            callback(loc)
+        }
+    }
+
+    private val device = object : Device {
+        override fun pickPhotos(max: Int) {
+            if (max <= 0) return
+            try {
+                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            } catch (_: ActivityNotFoundException) {
+                choicky.social.tell("No photo picker on this phone.")
+            }
+        }
+
+        override fun locate(onResult: (LocationInput?) -> Unit) {
+            if (Locator.granted(this@MainActivity)) {
+                locateNow(onResult)
+            } else {
+                pendingLocate = onResult
+                locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+        }
+    }
+
+    private val photos by lazy {
+        AndroidPhotos(File(cacheDir, "photos")) { id -> choicky.social.photo(id) }.also { p ->
+            lifecycleScope.launch(Dispatchers.IO) { p.trim() }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Always dark UI: pin light status and navigation icons, whatever the system theme.
         enableEdgeToEdge(
@@ -62,10 +159,23 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val social = choicky.social
+        if (savedInstanceState == null) debugServer(intent)
         setContent {
             val haze = remember { HazeGlass(HazeState()) }
+            // Screens lay themselves out edge to edge and pad by these; bars draw under the system bars.
+            val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+            val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+            val insets = Insets(
+                top = bars.calculateTopPadding(),
+                bottom = bars.calculateBottomPadding(),
+                ime = max(bars.calculateBottomPadding(), keyboard),
+            )
             ChoickyTheme(fonts = ChoickyApp.fonts) {
-                CompositionLocalProvider(LocalGlassBackdrop provides haze) {
+                CompositionLocalProvider(
+                    LocalGlassBackdrop provides haze,
+                    LocalInsets provides insets,
+                    LocalPhotos provides photos,
+                ) {
                     val state by social.state.collectAsState()
                     val now by produceState(System.currentTimeMillis()) {
                         while (true) {
@@ -73,16 +183,18 @@ class MainActivity : ComponentActivity() {
                             value = System.currentTimeMillis()
                         }
                     }
-                    ChoickyRoot(
-                        social = state,
-                        socialActions = social,
-                        clock = Clock(now),
-                        contentModifier = Modifier.safeDrawingPadding(),
-                        back = { enabled, onBack -> BackHandler(enabled, onBack) },
-                        screenTime = screenTime.value,
-                        screenTimeActions = screenTimeActions,
-                        homeRequest = homeRequest.intValue,
-                    )
+                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+                        ChoickyRoot(
+                            social = state,
+                            actions = social,
+                            device = device,
+                            clock = Clock(now),
+                            back = { enabled, onBack -> BackHandler(enabled, onBack) },
+                            screenTime = screenTime.value,
+                            screenTimeActions = screenTimeActions,
+                            openPlans = homeRequest.intValue,
+                        )
+                    }
                 }
             }
         }
@@ -91,6 +203,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(Nudger.EXTRA_OPEN_PLANS, false)) homeRequest.intValue++
+        debugServer(intent)
+    }
+
+    /**
+     * Debug builds only: `am start ... --es server http://10.0.2.2:8080` points the
+     * app at another server (an empty value goes back to the built-in one). The
+     * emulator test uses it; release builds ignore the extra.
+     */
+    private fun debugServer(intent: Intent?) {
+        if (!BuildConfig.DEBUG || intent?.hasExtra(EXTRA_SERVER) != true) return
+        choicky.social.overrideServer(intent.getStringExtra(EXTRA_SERVER))
     }
 
     override fun onResume() {
@@ -131,6 +254,10 @@ class MainActivity : ComponentActivity() {
         } catch (_: ActivityNotFoundException) {
             runCatching { startActivity(Permissions.appDetailsIntent(this)) }
         }
+    }
+
+    private companion object {
+        const val EXTRA_SERVER = "server"
     }
 
     private val screenTimeActions = object : ScreenTimeActions {

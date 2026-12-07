@@ -30,7 +30,7 @@ class HazeGlass(private val state: HazeState) : GlassBackdrop {
             hazeEffect(
                 state,
                 HazeStyle(
-                    backgroundColor = Palette.Base,
+                    backgroundColor = Palette.Bg,
                     tint = HazeTint(tint),
                     blurRadius = radius,
                     noiseFactor = 0.06f,

@@ -1,0 +1,173 @@
+package com.choicky.app.ui.screens
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.choicky.app.net.SocialActions
+import com.choicky.app.net.SocialPhase
+import com.choicky.app.net.SocialState
+import com.choicky.app.ui.components.Button
+import com.choicky.app.ui.components.ButtonStyle
+import com.choicky.app.ui.components.Field
+import com.choicky.app.ui.components.Gap
+import com.choicky.app.ui.components.LocalInsets
+import com.choicky.app.ui.components.NavBar
+import com.choicky.app.ui.components.Spinner
+import com.choicky.app.ui.components.tap
+import com.choicky.app.ui.theme.Palette
+import com.choicky.app.ui.theme.Ty
+import com.choicky.core.social.Accounts
+import com.choicky.core.social.SocialLimits
+
+/** The two-ring mark: two people, one overlap. */
+@Composable
+fun Mark(size: Dp, color: Color = Palette.Label, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val r = this.size.minDimension * 0.3f
+        val stroke = Stroke(width = this.size.minDimension * 0.075f)
+        drawCircle(color, r, Offset(center.x - r * 0.55f, center.y), style = stroke)
+        drawCircle(color, r, Offset(center.x + r * 0.55f, center.y), style = stroke)
+    }
+}
+
+/**
+ * The first screen, and what shows when there's nothing else to show:
+ * starting up, no server in this build, or the server unreachable.
+ */
+@Composable
+fun WelcomeScreen(social: SocialState, actions: SocialActions, onCreate: () -> Unit, onSignIn: () -> Unit) {
+    val insets = LocalInsets.current
+    val rise = remember { Animatable(24f) }
+    LaunchedEffect(Unit) { rise.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 120f)) }
+    Box(Modifier.fillMaxSize().padding(top = insets.top, bottom = insets.bottom)) {
+        Column(
+            Modifier.align(Alignment.Center).padding(horizontal = 32.dp).padding(bottom = 120.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Mark(84.dp, modifier = Modifier.graphicsLayer { translationY = rise.value.dp.toPx() })
+            Gap(18.dp)
+            Text("Choicky", style = Ty.largeTitle, color = Palette.Label)
+            Gap(8.dp)
+            Text(
+                "Meet people through the things you love doing.",
+                style = Ty.body,
+                color = Palette.Label2,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            when (val phase = social.phase) {
+                SocialPhase.Loading -> Spinner(Modifier.padding(bottom = 40.dp))
+                SocialPhase.Unavailable -> Text(
+                    "This build isn't connected to a Choicky server.",
+                    style = Ty.footnote,
+                    color = Palette.Label2,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(bottom = 40.dp),
+                )
+                is SocialPhase.Offline -> {
+                    Text(phase.message, style = Ty.subhead, color = Palette.Label2, textAlign = TextAlign.Center)
+                    Gap(16.dp)
+                    Button("Try again", Modifier.fillMaxWidth(), loading = social.busy, onClick = actions::reconnect)
+                }
+                else -> {
+                    Button("Create account", Modifier.fillMaxWidth(), onClick = onCreate)
+                    Gap(4.dp)
+                    Button("I have an account", Modifier.fillMaxWidth(), style = ButtonStyle.Plain, onClick = onSignIn)
+                    Gap(10.dp)
+                    Text("For people ${SocialLimits.MIN_AGE} and over.", style = Ty.caption, color = Palette.Label3)
+                }
+            }
+        }
+    }
+}
+
+/** Email and password, for a new account or an existing one. */
+@Composable
+fun AccountScreen(creating: Boolean, social: SocialState, actions: SocialActions, onBack: () -> Unit, onSwitch: () -> Unit) {
+    val insets = LocalInsets.current
+    var email by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var tried by remember { mutableStateOf(false) }
+    val problem = Accounts.emailProblem(email)
+        ?: if (creating) Accounts.passwordProblem(password, email) else if (password.isEmpty()) "Enter your password." else null
+
+    fun submit() {
+        tried = true
+        if (problem != null) return
+        if (creating) actions.signUp(email.trim(), password) else actions.signIn(email.trim(), password)
+    }
+
+    Column(Modifier.fillMaxSize().padding(top = insets.top, bottom = insets.ime)) {
+        NavBar(onBack = onBack)
+        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal = 20.dp)) {
+            Gap(12.dp)
+            Text(if (creating) "Create your account" else "Welcome back", style = Ty.largeTitle, color = Palette.Label)
+            Gap(6.dp)
+            Text(
+                if (creating) "You'll use these to sign in. Your email is never shown to anyone." else "Sign in with your email and password.",
+                style = Ty.subhead,
+                color = Palette.Label2,
+            )
+            Gap(28.dp)
+            Field(
+                email,
+                { email = it },
+                "Email",
+                keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next, autoCorrect = false),
+                maxLength = SocialLimits.EMAIL_MAX,
+            )
+            Gap(10.dp)
+            Field(
+                password,
+                { password = it },
+                if (creating) "Password (at least ${SocialLimits.PASSWORD_MIN} characters)" else "Password",
+                keyboard = KeyboardOptions(imeAction = ImeAction.Done),
+                password = true,
+                maxLength = SocialLimits.PASSWORD_MAX,
+            )
+            if (tried && problem != null) {
+                Text(problem, style = Ty.footnote, color = Palette.Red, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
+            }
+            Gap(24.dp)
+            Button(if (creating) "Create account" else "Sign in", Modifier.fillMaxWidth(), loading = social.busy, onClick = ::submit)
+            Gap(8.dp)
+            Text(
+                if (creating) "I already have an account" else "Create a new account",
+                style = Ty.subhead,
+                color = Palette.Accent,
+                modifier = Modifier.align(Alignment.CenterHorizontally).tap(onClick = onSwitch).padding(12.dp),
+            )
+        }
+    }
+}

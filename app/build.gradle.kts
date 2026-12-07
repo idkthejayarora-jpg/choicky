@@ -20,9 +20,9 @@ android {
         targetSdk = 36
         // CI passes the run number so every published APK can update the last one.
         versionCode = System.getenv("CHOICKY_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "0.3.0"
+        versionName = "0.4.0"
         // The social server this build talks to (CHOICKY_API_URL, or the CHOICKY_API_URL
-        // repository variable in CI). Empty means none: people can still enter one in Settings.
+        // repository variable in CI). Empty means none, and the welcome screen says so.
         val apiUrl = System.getenv("CHOICKY_API_URL").orEmpty().trim().trimEnd('/')
         buildConfigField("String", "SOCIAL_API_URL", "\"$apiUrl\"")
     }

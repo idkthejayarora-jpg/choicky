@@ -93,7 +93,7 @@ jobs:
       - name: Image serves the page without a database, and the API with one
         run: |
           docker run -d --name landing -p 8081:8080 choicky-server
-          docker run -d --name api --network host -e PORT=8082 -e OTP_DEV_MODE=true \
+          docker run -d --name api --network host -e PORT=8082 \
             -e DATABASE_URL=postgresql://postgres:postgres@localhost:5432/choicky_test choicky-server
           for port in 8081 8082; do
             for i in $(seq 1 45); do curl -fsS "localhost:$port/healthz" >/dev/null && break; sleep 2; done
@@ -103,8 +103,8 @@ jobs:
           curl -fsS -o /dev/null -w "%{content_type}\n" localhost:8081/fonts/inter_regular.otf | grep -q "font/otf"
           curl -fsS localhost:8081/api/health | grep -q '"database":"missing"'
           curl -fsS localhost:8082/api/health | grep -q '"database":"ok"'
-          curl -fsS -X POST -H 'Content-Type: application/json' -d '{"phone":"+919800000099"}' \
-            localhost:8082/api/auth/start | grep -q devCode
+          curl -fsS -X POST -H 'Content-Type: application/json' -d '{"email":"image-check@example.com","password":"bouldering at 7"}' \
+            localhost:8082/api/auth/signup | grep -q '"token"'
           echo "Railway image OK"
 
       - name: Container logs

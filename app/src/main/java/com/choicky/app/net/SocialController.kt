@@ -142,6 +142,9 @@ class SocialController(
         if (_state.value.ready) run(busy = false) { api -> loadAll(api) }
     }
 
+    /** Shows a short notice, for things the platform layer finds out (a photo it couldn't read, location off). */
+    fun tell(text: String) = say(text)
+
     /** A photo's JPEG bytes. Blocking: call it off the main thread. */
     fun photo(id: String): ByteArray {
         val url = serverUrl ?: throw SocialException(0, "unavailable", "No server in this build.")

@@ -56,6 +56,10 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.UUID
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -362,6 +366,31 @@ class ServerTest {
         c.delete("/api/matches/${match.id}") { bearerAuth(b) }
         assertEquals(emptyList(), c.get("/api/matches") { bearerAuth(a) }.body<List<MatchSummary>>())
         assertEquals(emptyList(), c.deck(b).cards, "unmatched people don't come back")
+    }
+
+    @Test
+    fun liking_each_other_at_the_same_moment_still_matches() = run { c ->
+        val pairs = (1..8).map { i ->
+            val (_, man) = c.user("m$i@example.com", profile("M$i", gender = Gender.MAN))
+            val (_, woman) = c.user("w$i@example.com", profile("W$i"))
+            UUID.fromString(man) to UUID.fromString(woman)
+        }
+        val store = services.social!!
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            for ((man, woman) in pairs) {
+                // Both likes leave the gate together, so their transactions overlap.
+                val gate = CyclicBarrier(2)
+                val a = pool.submit<SwipeReply> { gate.await(); store.swipe(man, SwipeInput(woman.toString(), true)) }
+                val b = pool.submit<SwipeReply> { gate.await(); store.swipe(woman, SwipeInput(man.toString(), true)) }
+                val replies = listOf(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS))
+                assertTrue(replies.any { it.match != null }, "a mutual like made at the same moment must match")
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+        val matches = services.db!!.tx { one("SELECT count(*) FROM matches") { it.getInt(1) } }
+        assertEquals(pairs.size, matches)
     }
 
     @Test
