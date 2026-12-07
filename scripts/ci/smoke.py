@@ -3,28 +3,45 @@
 
     smoke.py <apk> <package> <out-dir>
 
-Acts like a first-time user, without needing a real server:
+Debug build, with SMOKE_SERVER set (the CI job runs the real server and
+Postgres on the host; the emulator reaches it as 10.0.2.2), acts out the
+whole first day of a new user:
 
-  1. the welcome screen appears;
-  2. with no server built in, the app accepts a server address (one where
-     nothing listens) and moves on to "Get started";
-  3. the phone step appears, and sending a code reports the unreachable
-     server instead of hanging or crashing;
-  4. after a force-stop, the saved server address loads;
-  5. debug build only: with the nudge on and a 1-minute limit, a minute of
-     YouTube makes the background check post the screen-time notification;
-  6. nothing crashed along the way.
+  1. pointed at an address where nothing listens, the welcome screen says
+     it can't reach Choicky instead of hanging or crashing;
+  2. pointed at the real server, creates an account with email and password;
+  3. builds a profile: name, birthday, gender, who to meet, looking for,
+     religion, city (and location, best effort), four photos through the
+     system photo picker (falling back to the API if the picker can't be
+     driven on this image), five hobbies and three prompts;
+  4. another person, made through the API, likes them first; their card
+     comes up in Discover, a drag to the right matches, and the match
+     screen appears;
+  5. "Send a message" opens the chat; a message goes out, the other
+     person sees it through the API, and their reply shows up in the app;
+  6. the Plans and Profile tabs open, and after a force-stop the app comes
+     back signed in;
+  7. with the nudge on and a 1-minute limit, a minute of YouTube makes the
+     background check post the screen-time notification;
+  8. nothing crashed along the way.
 
-If the build has a server address baked in, step 3 stops before sending a
-code, so the test never texts anyone. Screenshots and logcat go to
-<out-dir>. Exits non-zero on any failure.
+Release build: the welcome screen appears (saying the build has no server,
+if none is baked in), survives a restart, and nothing crashes. A release
+build never talks to a server here, so the test never creates real accounts.
+
+Screenshots and logcat go to <out-dir>. Exits non-zero on any failure.
 """
 from __future__ import annotations
 
+import io
+import json
+import os
 import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -279,31 +296,43 @@ def wait_text(pattern: str, timeout: float = 25) -> ET.Element:
     raise RuntimeError(f"on-screen text not found: {pattern}")
 
 
-def type_into_field(text: str) -> None:
+def adb_text(text: str) -> str:
+    """`input text` takes %s for a space; keep typed text to letters, digits, spaces, @ . and -."""
+    assert re.fullmatch(r"[A-Za-z0-9 @.\-]+", text), text
+    return text.replace(" ", "%s")
+
+
+def fields(root: ET.Element) -> list[ET.Element]:
+    return [n for n in root.iter("node") if n.get("class", "").endswith("EditText")]
+
+
+def type_into(text: str, index: int = 0, secret: bool = False) -> None:
     """
-    Types into the first text field on screen, checks the text landed (a dialog
-    that pops up mid-typing can swallow it), then hides the keyboard.
+    Types into the index-th text field on screen and checks the text landed (a
+    dialog that pops up mid-typing can swallow it), then hides the keyboard.
+    A secret field shows dots, so it is only checked for length.
     """
     deadline = time.time() + 40
     while time.time() < deadline:
         root = dump()
         if handle_anr_dialog(root):
             continue
-        fields = [n for n in root.iter("node") if n.get("class", "").endswith("EditText")]
-        if not fields:
+        fs = fields(root)
+        if len(fs) <= index:
             time.sleep(1)
             continue
-        tap(fields[0])
+        tap(fs[index])
         sh("input keyevent KEYCODE_MOVE_END")
         sh("input keyevent " + " ".join(["KEYCODE_DEL"] * 40))
-        sh(f"input text '{text}'")
+        sh(f"input text '{adb_text(text)}'")
         time.sleep(1.5)
         root = dump()
         if handle_anr_dialog(root):
             continue
-        typed = [n.get("text") or "" for n in root.iter("node") if n.get("class", "").endswith("EditText")]
-        if not any(text in t for t in typed):
-            log(f"the field shows {typed!r}, not '{text}'; typing again")
+        fs = fields(root)
+        typed = (fs[index].get("text") or "") if len(fs) > index else ""
+        if (len(typed) != len(text)) if secret else (text not in typed):
+            log(f"field {index} shows {typed!r}, not {'a secret' if secret else repr(text)}; typing again")
             continue
         if ime_shown():
             sh("input keyevent 4")  # hide the keyboard only
@@ -311,12 +340,251 @@ def type_into_field(text: str) -> None:
         return
     shot("missing_field")
     print_texts()
-    raise RuntimeError(f"could not type '{text}' into a text field")
+    raise RuntimeError(f"could not type into text field {index}")
 
 
-def launch() -> None:
-    sh(f"am start -W -n {MAIN}")
+def gone(pattern: str, timeout: float = 20) -> None:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if not find(pattern):
+            return
+        time.sleep(0.7)
+    raise RuntimeError(f"still on screen after {timeout}s: {pattern}")
+
+
+def launch(server: str | None = None) -> None:
+    extra = f" --es server {server}" if server else ""
+    sh(f"am start -W -n {MAIN}{extra}")
     time.sleep(3)
+
+
+# ---------------------------------------------------------------- server side
+
+SERVER = os.environ.get("SMOKE_SERVER", "").rstrip("/")
+APP_SERVER = os.environ.get("SMOKE_APP_SERVER", "http://10.0.2.2:8080")
+STAMP = str(int(time.time()))
+ME = {"name": "Sami", "email": f"sami.{STAMP}@example.com", "password": "kilnfire2026"}
+HER = {"name": "Riya", "email": f"riya.{STAMP}@example.com", "password": "glazeday2026"}
+
+
+def api(method: str, path: str, token: str | None = None, body=None, jpeg: bytes | None = None):
+    data, headers = None, {}
+    if body is not None:
+        data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
+    if jpeg is not None:
+        data, headers["Content-Type"] = jpeg, "image/jpeg"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(SERVER + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            raw = r.read()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"{method} {path} -> {e.code}: {e.read().decode(errors='replace')}") from None
+    return json.loads(raw) if raw else None
+
+
+def jpeg(seed: int) -> bytes:
+    """A plain 900x1200 photo-sized image, a different colour per seed."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", (900, 1200), ((60 + seed * 47) % 256, (110 + seed * 29) % 256, (170 + seed * 61) % 256))
+    d = ImageDraw.Draw(img)
+    d.ellipse((300, 300, 600, 600), fill=(240, 220, 200))
+    d.rectangle((220, 700, 680, 1200), fill=(240, 220, 200))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=85)
+    return buf.getvalue()
+
+
+def make_partner() -> str:
+    """Riya: a complete profile in Pune who wants to meet men. Returns her token."""
+    token = api("POST", "/api/auth/signup", body={"email": HER["email"], "password": HER["password"]})["token"]
+    for i in range(4):
+        api("POST", "/api/me/photos", token, jpeg=jpeg(10 + i))
+    me = api("PUT", "/api/me/profile", token, body={
+        "name": HER["name"], "birthDate": "1997-06-02", "gender": "WOMAN", "lookingFor": "RELATIONSHIP",
+        "city": "pune", "hobbies": ["chess", "books", "running", "pottery", "cooking"],
+        "answers": [
+            {"prompt": "host", "text": "Sunday chess at a cafe on FC Road, then dosa."},
+            {"prompt": "swap", "text": "I will teach you to throw a bowl if you teach me openings."},
+            {"prompt": "offline", "text": "A slow 5k at Vetal hill before the city wakes up."},
+        ],
+    })
+    api("PUT", "/api/me/filters", token, body={**me["filters"], "genders": ["MAN"]})
+    return token
+
+
+def app_token() -> str:
+    """The debug app's session token, read from its private preferences."""
+    xml = sh(f"run-as {PKG} cat shared_prefs/social.xml", check=False)
+    m = re.search(r'<string name="token">([^<]+)</string>', xml)
+    if not m:
+        raise RuntimeError(f"no session token in the app's preferences: {xml[:300]!r}")
+    return m.group(1)
+
+
+# ---------------------------------------------------------------- app flow
+
+def next_step(title: str) -> None:
+    tap_text(r"Continue")
+    wait_text(title)
+
+
+def profile_until_photos() -> None:
+    """Onboarding from the name step up to the photos step."""
+    wait_text(r"What.s your first name\?")
+    shot("03_name")
+    type_into(ME["name"])
+    next_step(r"When.s your birthday\?")
+    type_into("14", 0)
+    type_into("03", 1)
+    type_into("1997", 2)
+    wait_text(r"You.re \d+\.")
+    next_step(r"Which best describes you\?")
+    tap_text(r"Man")
+    next_step(r"Who would you like to meet\?")
+    tap_text(r"Women")
+    next_step(r"What are you looking for\?")
+    tap_text(r"A relationship")
+    next_step(r"Religion")
+    tap_text(r"Prefer not to say")
+    next_step(r"Where do you live\?")
+    # Best effort: the emulator's location service varies by image.
+    adb("emu", "geo", "fix", "73.8567", "18.5204", check=False)
+    tap_text(r"Use my location for distance")
+    try:
+        wait_text(r"On\. Rounded to about 1 km\.", timeout=15)
+        log("location: on")
+    except RuntimeError:
+        log("location: none on this emulator; distance falls back to the city centre")
+    tap_text(r"Pune")
+    shot("04_city")
+    next_step(r"Add your photos")
+
+
+def pick_photos() -> bool:
+    """Four photos through the system photo picker. False if the picker can't be driven here."""
+    for i in range(4):
+        path = OUT / f"pick{i}.jpg"
+        path.write_bytes(jpeg(i))
+        adb("push", str(path), f"/sdcard/Pictures/choicky_smoke_{i}.jpg")
+        sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/choicky_smoke_{i}.jpg", check=False)
+    time.sleep(3)
+    tap_text(r"Add photo")
+    deadline = time.time() + 25
+    items: list[ET.Element] = []
+    while time.time() < deadline:
+        root = dump()
+        items = find(r"Photo taken.*|Photo.*\d{4}.*", root)
+        if len(items) >= 4:
+            break
+        time.sleep(1)
+    if len(items) < 4:
+        log(f"photo picker: found {len(items)} photos to pick; falling back to the API")
+        shot("05_picker_missing")
+        print_texts()
+        sh("input keyevent 4")
+        time.sleep(2)
+        return False
+    shot("05_picker")
+    for n in items[:4]:
+        tap(n, settle=0.8)
+    try:
+        tap_text(r"Add.*|Done|Select", timeout=10)
+    except RuntimeError:
+        log("photo picker: no button to confirm the selection; falling back to the API")
+        sh("input keyevent 4")
+        time.sleep(1)
+        if not find(r"Add your photos"):
+            sh("input keyevent 4")
+        time.sleep(2)
+        return False
+    return True
+
+
+def build_profile() -> None:
+    profile_until_photos()
+    if not pick_photos():
+        token = app_token()
+        for i in range(4):
+            api("POST", "/api/me/photos", token, jpeg=jpeg(i))
+        log("photos uploaded through the API; restarting so the app loads them")
+        sh(f"am force-stop {PKG}")
+        launch()
+        profile_until_photos()
+    wait_text(r"4 added", timeout=90)
+    shot("06_photos")
+    next_step(r"What do you love doing\?")
+    for h in ("Chess", "Coding", "Books", "Running", "Bouldering"):
+        tap_text(h, timeout=10)
+    wait_text(r"5 picked")
+    shot("07_hobbies")
+    next_step(r"Three prompts")
+    answers = [
+        ("A plan I.d host this weekend", "Bouldering at Baner then breakfast"),
+        ("I.ll teach you this if you teach me that", "Chess openings for pottery lessons"),
+        ("My best phone-free hour looks like", "A long run up Vetal hill"),
+    ]
+    for prompt, answer in answers:
+        tap_text(r"Choose a prompt")
+        tap_text(prompt)
+        type_into(answer)
+        tap_text(r"Done")
+        wait_text(answer)
+    shot("08_prompts")
+    tap_text(r"Finish")
+    wait_text(r"Discover", timeout=40)
+    shot("09_discover")
+
+
+def match_and_chat(partner: str) -> None:
+    me = api("GET", "/api/discover", partner)
+    card = next((c for c in me["cards"] if c["name"] == ME["name"]), None)
+    if card is None:
+        raise RuntimeError(f"{HER['name']} can't see {ME['name']} in her deck: {[c['name'] for c in me['cards']]}")
+    api("POST", "/api/swipes", partner, body={"to": card["id"], "like": True})
+    log(f"{HER['name']} liked {ME['name']}; bringing the app back so the deck refreshes")
+    sh("input keyevent 3")
+    time.sleep(2)
+    launch()
+    name = wait_text(HER["name"], timeout=40)
+    shot("10_card")
+    x, y = center(name)
+    w = int(re.search(r"(\d+)x\d+", sh("wm size")).group(1))
+    log("dragging the card to the right")
+    sh(f"input swipe {w // 2} {y - 300} {w - 20} {y - 280} 180")
+    wait_text(r"It.s a match", timeout=20)
+    time.sleep(1.2)  # let the faces settle for the screenshot
+    shot("11_match")
+    tap_text(r"Send a message")
+    wait_text(rf"You matched with {HER['name']}")
+    type_into("Hi Riya chess on Sunday")
+    tap_text(r"Send")
+    wait_text(r"Hi Riya chess on Sunday")
+
+    matches = api("GET", "/api/matches", partner)
+    if not matches:
+        raise RuntimeError("the server has no match for the partner")
+    mid = matches[0]["id"]
+    got = [m["body"] for m in api("GET", f"/api/matches/{mid}/messages", partner)]
+    if "Hi Riya chess on Sunday" not in got:
+        raise RuntimeError(f"the message didn't reach the server: {got}")
+    api("POST", f"/api/matches/{mid}/messages", partner, body={"body": "Sunday works. Vaishali at 10?"})
+    wait_text(r"Sunday works\. Vaishali at 10\?", timeout=30)
+    shot("12_thread")
+    log("chat: sent and received")
+
+
+def tabs() -> None:
+    sh("input keyevent 4")  # back from the chat to Matches
+    wait_text(r"Matches")
+    tap_text(r"Plans")
+    wait_text(r"Plans")
+    shot("13_plans")
+    tap_text(r"Profile")
+    wait_text(r"Edit profile")
+    shot("14_profile")
 
 
 def nudge_check() -> None:
@@ -390,6 +658,50 @@ def nudge_check() -> None:
         log(f"  {l.split('ChoickyNudge', 1)[-1].lstrip(': ').strip()}")
 
 
+def full_run() -> None:
+    """Debug build against the real server."""
+    log("an address where nothing listens")
+    launch(server="http://10.0.2.2:9")
+    wait_text(r"Can.t reach Choicky.*", timeout=40)
+    shot("01_unreachable")
+
+    partner = make_partner()
+    log(f"the real server at {APP_SERVER}")
+    launch(server=APP_SERVER)
+    tap_text(r"Create account", timeout=40)
+    wait_text(r"Create your account")
+    type_into(ME["email"], 0)
+    type_into(ME["password"], 1, secret=True)
+    shot("02_account")
+    tap_text(r"Create account")
+    build_profile()
+    match_and_chat(partner)
+    tabs()
+
+    log("restarting: the session should survive")
+    sh(f"am force-stop {PKG}")
+    launch()
+    wait_text(r"Discover", timeout=40)
+    shot("15_relaunch")
+
+
+# A release build may have a server baked in (then it offers an account, or says
+# it can't reach it), or none (then it says so).
+WELCOME = r"Create account|This build isn.t connected to a Choicky server\.|Can.t reach Choicky.*"
+
+
+def welcome_only() -> None:
+    """Release build (or no server to test against): the welcome screen and a restart."""
+    launch()
+    first = wait_text(WELCOME, timeout=40)
+    shot("01_welcome")
+    log(f"welcome shows: {(first.get('text') or first.get('content-desc') or '').strip()!r}")
+    sh(f"am force-stop {PKG}")
+    launch()
+    wait_text(WELCOME, timeout=40)
+    shot("02_relaunch")
+
+
 def run() -> None:
     log(f"installing {APK}")
     adb("uninstall", PKG, check=False)
@@ -399,39 +711,15 @@ def run() -> None:
     adb("logcat", "-c", check=False)
     adb("logcat", "-b", "crash", "-c", check=False)
 
-    log("launching")
-    launch()
-    first = wait_text(r"Get started|Connect to a server")
-    shot("01_welcome")
-    baked = (first.get("text") or first.get("content-desc") or "").lower().startswith("get started")
-
-    if not baked:
-        log("no server built in: pointing the app at an address where nothing listens")
-        type_into_field("https://10.0.2.2:9")
-        tap_text(r"Connect")
-        wait_text(r"Get started")
-        shot("02_server_set")
-
-    tap_text(r"Get started")
-    wait_text(r"Your number")
-    shot("03_phone")
-    if baked:
-        log("server built in: stopping before sending a code, so nobody gets a text")
+    debug = PKG.endswith(".debug")
+    if debug and SERVER:
+        full_run()
     else:
-        type_into_field("9876543210")
-        tap_text(r"Send code")
-        wait_text(r"Can.t reach Choicky.*", timeout=40)
-        shot("04_unreachable")
-    sh("input keyevent 4")  # back to the welcome
-    wait_text(r"Get started")
+        if debug:
+            log("SMOKE_SERVER isn't set: only checking the welcome screen")
+        welcome_only()
 
-    log("restarting to check the saved server address loads")
-    sh(f"am force-stop {PKG}")
-    launch()
-    wait_text(r"Get started")  # without the saved address this would ask for a server again
-    shot("05_relaunch")
-
-    if PKG.endswith(".debug"):
+    if debug:
         nudge_check()
 
     trace = crashed()

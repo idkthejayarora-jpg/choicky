@@ -111,17 +111,44 @@ jobs:
         if: failure()
         run: docker logs landing; docker logs api
 
-  # Installs both APKs on an Android 14 emulator, walks the welcome and
-  # sign-in screens against an unreachable server, and (debug) checks that
-  # the screen-time nudge posts its notification. Screenshots are uploaded
-  # as the `smoke-screens` artifact.
+  # Installs both APKs on an Android 14 emulator. The debug build runs against
+  # the real server and Postgres on this machine (10.0.2.2 from the emulator):
+  # sign up, build a profile, match by swiping, chat; then the screen-time
+  # nudge. The release build only checks its welcome screen. Screenshots are
+  # uploaded as the `smoke-screens` artifact.
   smoke:
     name: Emulator smoke test
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: choicky_smoke
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Start the server for the app to talk to
+        run: |
+          ./gradlew -p server installDist --stacktrace
+          mkdir -p smoke
+          PORT=8080 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/choicky_smoke \
+            nohup server/build/install/choicky-server/bin/choicky-server > smoke/server.log 2>&1 &
+          for i in $(seq 1 45); do curl -fsS localhost:8080/api/health | grep -q '"database":"ok"' && break; sleep 2; done
+          curl -fsS localhost:8080/api/health
 
       - uses: actions/download-artifact@v4
         with:
@@ -161,7 +188,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: ./scripts/ci/smoke-all.sh
+          script: SMOKE_SERVER=http://localhost:8080 ./scripts/ci/smoke-all.sh
 
       - uses: actions/upload-artifact@v4
         if: always()
