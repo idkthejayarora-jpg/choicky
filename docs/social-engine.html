@@ -193,10 +193,29 @@ footer{color:var(--dim);font-size:14px}
 </header>
 
 <nav class="nav scroll" aria-label="Sections"><div class="row">
-  <a href="#principles">Principles</a><a href="#profiles">Profiles</a><a href="#plans">Plans</a><a href="#people">Picks and likes</a><a href="#matching">Matching</a><a href="#chats">Chats</a><a href="#safety">Safety</a><a href="#engine">Engine</a><a href="#api">API</a><a href="#data">Data</a><a href="#nudge">Nudge</a><a href="#roadmap">Roadmap</a>
+  <a href="#changed">What changed</a><a href="#principles">Principles</a><a href="#profiles">Profiles</a><a href="#plans">Plans</a><a href="#people">Picks and likes</a><a href="#matching">Matching</a><a href="#chats">Chats</a><a href="#safety">Safety</a><a href="#engine">Engine</a><a href="#api">API</a><a href="#data">Data</a><a href="#nudge">Nudge</a><a href="#roadmap">Roadmap</a>
 </div></nav>
 
 <main>
+<section class="band" id="changed" style="border-bottom:1px solid rgba(255,159,10,.35)"><div class="wrap">
+  <h2>December 2026: what changed since this was written</h2>
+  <p class="sub">The current build replaced the picks-and-likes model below with a photo swipe deck. The plans, chats, safety, engine and nudge sections still hold; the profile, picks, matching, API and data sections describe the earlier design and will be rewritten once the link between Plans and Discover is settled.</p>
+  <div class="grid2">
+    <ul class="clean panel">
+      <li><b>Accounts:</b> email and password (PBKDF2-SHA256), not a phone code. No email verification or password reset yet.</li>
+      <li><b>Profile:</b> name, birthday, gender, who to meet, looking for (a relationship, something casual, new friends, still figuring it out), optional religion, city, <b>4 to 6 photos</b>, <b>5 to 10 hobbies</b>, <b>3 prompts</b>.</li>
+      <li><b>Photos:</b> re-encoded on the phone and again on the server, so no camera or GPS tags survive.</li>
+      <li><b>Location:</b> optional, rounded to about 1 km on the phone; distances are shown in whole kilometres.</li>
+    </ul>
+    <ul class="clean panel">
+      <li><b>Discover:</b> a swipe deck of 20 at a time. Shared hobbies rank first, each weighted by how rare it is in the pool (inverse document frequency); prompts that mention your hobbies add a little; people who already liked you are lifted.</li>
+      <li><b>Filters, both ways:</b> genders, age range, distance, looking for, religion. You only see people whose own filters include you. Friends-only never meets dating-only.</li>
+      <li><b>Likes:</b> 30 a day; passing is unlimited. A mutual like matches at once, even when both land in the same instant (a per-pair Postgres advisory lock).</li>
+      <li><b>Match:</b> an animated moment in the app, then straight into the chat.</li>
+    </ul>
+  </div>
+</div></section>
+
 <section class="band" id="principles"><div class="wrap">
   <h2>It is a social app, not social media</h2>
   <p class="sub">Choicky exists to get people off their phones and into rooms with other people. If it rebuilt Instagram on the way, it would argue with itself, and its own nudge would end up warning about it. So every screen is held to one rule.</p>
