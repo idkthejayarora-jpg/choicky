@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Notification icon: the two overlapping rings, white on transparent. -->
+<!-- Notification icon: the logo in one colour. Made by brand/make.js: edit that, not this. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M9,12m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.2" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M15,12m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2.2" />
+    <group
+        android:scaleX="0.278"
+        android:scaleY="0.278"
+        android:translateX="-4.709"
+        android:translateY="0.861">
+        <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.28" android:pathData="M60 18.646A25 25 0 0 0 60 61.354A25 25 0 0 0 60 18.646Z" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeAlpha="0.55" android:strokeWidth="7.182" android:pathData="M72 40a25 25 0 1 0 -50 0a25 25 0 1 0 50 0Z" />
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="7.182" android:pathData="M98 40a25 25 0 1 0 -50 0a25 25 0 1 0 50 0Z" />
+    </group>
 </vector>

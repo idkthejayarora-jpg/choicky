@@ -17,7 +17,7 @@ const opt = (name, d) => { const i = args.indexOf("--" + name); return i >= 0 ? 
 const which = ["h", "v", "both", "audio"].includes(args[0]) ? args[0] : "both";
 const FPS = Number(opt("fps", 30));
 const stills = opt("stills", null);
-const TYPES = { ".html": "text/html", ".webp": "image/webp", ".otf": "font/otf", ".woff2": "font/woff2", ".js": "text/javascript" };
+const TYPES = { ".html": "text/html", ".webp": "image/webp", ".otf": "font/otf", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".js": "text/javascript" };
 
 const server = http.createServer((req, res) => {
   const p = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));

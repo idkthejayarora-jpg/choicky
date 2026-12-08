@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#000000">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
   <link rel="manifest" href="/admin.webmanifest">
   <style>
     @font-face { font-family: "Inter"; src: url("/fonts/inter_regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
@@ -58,7 +58,7 @@
     .app { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
     aside { position: sticky; top: 0; height: 100vh; padding: 22px 14px; border-right: 1px solid var(--hair); display: flex; flex-direction: column; gap: 4px; }
     .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 20px; font: 700 18px var(--display); letter-spacing: -.02em; }
-    .brand img { width: 26px; height: 26px; }
+    .brand img { width: 37px; height: 26px; }
     nav button { width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px; border: 0; background: none; color: var(--ink2); cursor: pointer; font-weight: 500; }
     nav button:hover { background: rgba(255,255,255,.05); color: var(--ink); }
     nav button[aria-current="page"] { background: rgba(255,255,255,.09); color: var(--ink); }
@@ -173,7 +173,7 @@
 
 <div class="app" id="app" hidden>
   <aside>
-    <div class="brand"><img src="/favicon.svg" alt="">Choicky Admin</div>
+    <div class="brand"><img src="/mark.svg" alt="">Choicky Admin</div>
     <nav aria-label="Sections">
       <button data-view="overview" aria-current="page">Overview</button>
       <button data-view="people">People</button>

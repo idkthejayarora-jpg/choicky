@@ -338,20 +338,21 @@ bloom(21.5, 1.2, lift=0.7)
 air(1.6, 0.3, 22.0, 380, 2800)
 fx(whoosh(1.0, 1800, 220, peak=0.3, bw=1.4), 25.3, 0.1, room=0.6)
 
-# 6. The mark draws itself in light; the name is lit
-for at, f0, f1, p in ((26.35, midi(69), midi(74), -0.4), (26.55, midi(73), midi(78), 0.4)):
-    t = tt(1.3)
-    fr = f0 * (f1 / f0) ** np.clip(t / 1.2, 0, 1)
-    s = np.sin(2 * np.pi * np.cumsum(fr) / SR) * np.sin(np.pi * np.clip(t / 1.3, 0, 1)) ** 2 * (1 + 0.15 * np.sin(2 * np.pi * 5 * t))
-    fx(s, at, 0.05, p, room=0.9)
-    fx(shimmer(1.2, 5000, 11000, 10), at, 0.03, p, room=0.7)
-bloom(27.9, 0.75, lift=0.5)
-for i, n in enumerate([62, 66, 69, 73, 76, 81]):                 # Dmaj9, spread
-    fx(bell(midi(n), 4.0, 0.55), 27.9 + i * 0.045, 0.09, (i - 2.5) * 0.25, room=1.0)
-    place(music, piano(midi(n), 5.5, 0.42), 27.9 + i * 0.045, 0.14)
-softpad(27.7, [50, 57, 61, 64, 66], 6.3, g=0.16, att=0.5, rel=3.6)
-softbass(27.9, 38 + 12, 5.8, g=0.15)
-air(1.0, 0.14, 28.0)
+# 6. The lit ring draws itself in light, blooms as it closes, and casts its shadow,
+#    which slides out to make the second ring; the overlap fills; the name is lit
+t = tt(1.4)
+fr = midi(69) * (midi(76) / midi(69)) ** np.clip(t / 1.25, 0, 1)
+s = np.sin(2 * np.pi * np.cumsum(fr) / SR) * np.sin(np.pi * np.clip(t / 1.4, 0, 1)) ** 2 * (1 + 0.15 * np.sin(2 * np.pi * 5 * t))
+fx(s, 26.35, 0.06, 0.3, room=0.9)
+fx(shimmer(1.3, 5000, 11000, 12), 26.35, 0.035, 0.3, room=0.7)
+bloom(27.6, 0.7, lift=0.5)
+fx(whoosh(1.1, 900, 220, peak=0.35, bw=1.3, pan0=0.5, pan1=-0.5), 27.45, 0.14, room=0.6)   # the shadow, sliding left
+for i, n in enumerate([62, 66, 69, 73, 76, 81]):                 # Dmaj9, spread, as the overlap fills
+    fx(bell(midi(n), 4.0, 0.55), 28.0 + i * 0.045, 0.09, (i - 2.5) * 0.25, room=1.0)
+    place(music, piano(midi(n), 5.5, 0.42), 28.0 + i * 0.045, 0.14)
+softpad(27.8, [50, 57, 61, 64, 66], 6.2, g=0.16, att=0.5, rel=3.6)
+softbass(28.0, 38 + 12, 5.7, g=0.15)
+air(1.0, 0.14, 28.7)
 
 
 # ---------------------------------------------------------------- mix

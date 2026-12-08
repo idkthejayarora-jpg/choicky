@@ -52,7 +52,7 @@ def page(path, file, title, desc, body, ld=False):
   <meta property="og:description" content="{desc}">
   <meta property="og:image" content="{SITE}/video/choicky-film.jpg">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
   <link rel="preload" href="/type/instrument_serif.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/type/inter_regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/site.css?v=1">
@@ -60,19 +60,10 @@ def page(path, file, title, desc, body, ld=False):
 {JSONLD if ld else ""}</head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <defs>
-      <symbol id="rings" viewBox="0 0 120 80">
-        <circle cx="46" cy="40" r="30" fill="none" stroke="currentColor" stroke-width="1.2"/>
-        <circle cx="74" cy="40" r="30" fill="none" stroke="currentColor" stroke-width="1.2"/>
-        <path d="M60 13.47a30 30 0 0 1 0 53.06 30 30 0 0 1 0-53.06z" fill="currentColor" fill-opacity=".18"/>
-      </symbol>
-    </defs>
-  </svg>
 
   <header class="top">
     <div class="wrap bar">
-      <a class="brand" href="/" aria-label="Choicky, home"><img src="/favicon.svg" alt="" width="32" height="32">Choicky</a>
+      <a class="brand" href="/" aria-label="Choicky, home"><img src="/mark.svg" alt="" width="46" height="32">Choicky</a>
       <nav class="pages" aria-label="Pages">
         {links}
       </nav>
@@ -84,7 +75,7 @@ def page(path, file, title, desc, body, ld=False):
   <div class="sheet" id="menu" role="dialog" aria-modal="true" aria-label="Menu" hidden>
     <div class="wrap">
       <div class="head">
-        <a class="brand" href="/"><img src="/favicon.svg" alt="" width="32" height="32">Choicky</a>
+        <a class="brand" href="/"><img src="/mark.svg" alt="" width="46" height="32">Choicky</a>
         <button class="menu-btn menu-close" type="button">{CLOSE_ICON}Close</button>
       </div>
       <nav aria-label="Menu">
@@ -119,11 +110,16 @@ def page(path, file, title, desc, body, ld=False):
     (OUT / file).write_text(html)
 
 
-def close(line="Somewhere this week, there's a seat <em>saved for you</em>.", cta=True):
+# The glowing mark, drawn by brand/make.js; site.css animates it when it comes into view.
+GLOWMARK = (Path(__file__).parent / "glowmark.html").read_text().strip()
+
+
+def close(line="Somewhere this week, there's a seat <em>saved for you</em>.", cta=True, mark=False):
     button = '<div class="ctas reveal"><a class="btn sand" href="/get.html">Find your people</a></div>' if cta else ""
+    glow = f'<div class="glowmark-wrap reveal">{GLOWMARK}</div>\n        ' if mark else ""
     return f"""    <section class="close">
       <div class="wrap">
-        <h2 class="reveal">{line}</h2>
+        {glow}<h2 class="reveal">{line}</h2>
         {button}
       </div>
     </section>"""
@@ -151,7 +147,7 @@ home = f"""    <section class="hero">
           <div class="halo" aria-hidden="true"></div>
           {phone("people.webp", "Choicky's Discover screen: Kabir, 28, here for friends, who shares bouldering, chess and coding", eager=True)}
           <div class="note glass" aria-hidden="true">
-            <div class="row1"><img src="/favicon.svg" alt="" width="18" height="18"><b>Choicky</b><span>now</span></div>
+            <div class="row1"><img src="/favicon.svg?v=2" alt="" width="18" height="18"><b>Choicky</b><span>now</span></div>
             <p><b>Kabir</b>: Same time next Thursday? I'll save you a spot.</p>
           </div>
         </div>
@@ -198,7 +194,7 @@ home = f"""    <section class="hero">
       </div>
     </section>
 
-{close()}"""
+{close(mark=True)}"""
 page("/", "index.html", "Choicky · Find your people", "Small plans around the things you love, with people who love them too. Free on Android, in testing in 14 cities in India.", home, ld=True)
 
 # ------------------------------------------------------------------ how it works

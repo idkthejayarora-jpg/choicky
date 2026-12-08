@@ -60,7 +60,7 @@ fun sharedLine(name: String, shared: List<String>): String {
 
 /**
  * The match moment. Two faces swing in from either side and come to rest
- * overlapping, like the two rings of the logo; a heart pops where they meet,
+ * overlapping, like the two circles of the logo; a heart pops where they meet,
  * one ring pulses out, then the words and the two choices fade up.
  */
 @Composable

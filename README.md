@@ -94,6 +94,8 @@ web/site/           the site: four pages (Home, How it works, Safety, Get the ap
 web/pages/make.py   writes the four pages, which share one header, menu and footer
 web/film/           the 34-second film on the home page; node web/film/render.js
                     re-renders it (render.js audio re-makes only the sound)
+brand/              the mark: node brand/make.js draws every version of it, for the
+                    app, the site, the film and the stores (see docs/brand.md)
 ```
 
 To deploy it:
