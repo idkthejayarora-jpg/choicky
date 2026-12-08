@@ -126,9 +126,13 @@ def close(line="Somewhere this week, there's a seat <em>saved for you</em>.", ct
     </section>"""
 
 
+# Images are cached for 30 days, so a redrawn screenshot needs a new address: bump this when they change.
+IMG_V = 2
+
+
 def phone(src, alt, h=1214, eager=False):
     load = 'fetchpriority="high"' if eager else 'loading="lazy" decoding="async"'
-    return f'<div class="phone"><img src="/img/{src}" alt="{alt}" width="560" height="{h}" {load}></div>'
+    return f'<div class="phone"><img src="/img/{src}?v={IMG_V}" alt="{alt}" width="560" height="{h}" {load}></div>'
 
 
 # ------------------------------------------------------------------ home
@@ -145,7 +149,7 @@ home = f"""    <section class="hero">
           <p class="small" style="margin-top:22px">Free on Android · In testing in 14 cities in India</p>
         </div>
         <div class="hero-art stage">
-          <div class="bezel" data-glass><img src="/img/people.webp" alt="Choicky's Discover screen: Kabir, 28, here for friends, who shares bouldering, chess and coding" width="560" height="1214" fetchpriority="high"></div>
+          <div class="bezel" data-glass><img src="/img/people.webp?v={IMG_V}" alt="Choicky's Discover screen: Kabir, 28, here for friends, who shares bouldering, chess and coding" width="560" height="1214" fetchpriority="high"></div>
           <div class="note" data-glass aria-hidden="true">
             <div class="row1"><img src="/favicon.svg?v=2" alt="" width="18" height="18"><b>Choicky</b><span>now</span></div>
             <p><b>Kabir</b>: Same time next Thursday? I'll save you a spot.</p>
