@@ -82,7 +82,9 @@ if (which === "audio") {
     const name = NAMES[fmt];
     execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", path.join(dir, "f%05d.jpg"),
       "-ss", String(from), "-t", String(to - from), "-i", wav,
-      "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-tune", "animation",
+      "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "slow",
+      // The grain is lovely and expensive: smooth it a touch and cap the rate, so the film stays about 10 MB
+      "-vf", "hqdn3d=1.2:1.2:5:5", "-crf", "23", "-maxrate", "2800k", "-bufsize", "5600k",
       "-pix_fmt", "yuv420p", ...AAC, "-shortest", "-movflags", "+faststart",
       path.join(OUT, name + ".mp4")], { stdio: "inherit" });
     // Poster: plans near you, in the warm light.
