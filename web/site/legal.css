@@ -1,8 +1,8 @@
 /* The legal and safety pages: the landing page's black, white and glass, set for reading. */
-@font-face { font-family: "Inter"; src: url("/fonts/inter_regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Inter"; src: url("/fonts/inter_medium.otf") format("opentype"); font-weight: 500; font-display: swap; }
-@font-face { font-family: "Inter"; src: url("/fonts/inter_semibold.otf") format("opentype"); font-weight: 600; font-display: swap; }
-@font-face { font-family: "Inter Display"; src: url("/fonts/inter_display_bold.otf") format("opentype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/type/inter_regular.woff2") format("woff2"), url("/fonts/inter_regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/type/inter_medium.woff2") format("woff2"), url("/fonts/inter_medium.otf") format("opentype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/type/inter_semibold.woff2") format("woff2"), url("/fonts/inter_semibold.otf") format("opentype"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Inter Display"; src: url("/type/inter_display_bold.woff2") format("woff2"), url("/fonts/inter_display_bold.otf") format("opentype"); font-weight: 700; font-display: swap; }
 
 :root {
   --ink: #fff; --ink2: rgba(255,255,255,.70); --ink3: rgba(255,255,255,.45); --hair: rgba(255,255,255,.10);

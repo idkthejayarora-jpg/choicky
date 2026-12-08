@@ -88,7 +88,9 @@ railway.json        build server/Dockerfile, health check /healthz
 server/             Ktor + Postgres API; also serves the download page
 web/site/           the page; its buttons resolve to the latest release APK. Also the
                     privacy policy, terms, community guidelines, safety, grievances and
-                    licences pages, which the app links to from Profile and sign-up
+                    licences pages, which the app links to from Profile and sign-up.
+                    Photo slots (data-photo-slot) and the founder's note
+                    (data-placeholder) wait for real photos and words: see below
 web/film/           the 35-second film on the page; node web/film/render.js re-renders it
                     (render.js audio re-makes only the sound)
 ```
@@ -117,6 +119,14 @@ To deploy it:
 | `DATABASE_URL` | for the API | The Railway reference to Postgres |
 | `APP_TIMEZONE` | optional | When "today" starts for the daily like limit. Default `Asia/Kolkata` |
 | `ADMIN_TOKEN` | optional | Opens the admin console at `/admin` (at least 24 characters). Without it the console stays off |
+
+**Filling the landing page's placeholders.** The page never shows invented
+people or stories. Each `<figure class="slot" data-photo-slot="…">` holds
+a designed placeholder: replace its `.slot-art` with an `<img>` of a real plan
+(with the people's permission) and drop the caption's "to come" tag. The
+founder's note (`data-placeholder="founder-note"`) is an outline until the
+founder writes it. Fonts load as WOFF2 from `web/site/type/` (converted from
+the app's OTFs, which stay as the fallback).
 
 **Admin console.** Open `https://<your-domain>/admin` on a computer and paste
 `ADMIN_TOKEN`. It shows the server's and database's health, sign-ups,
