@@ -22,3 +22,6 @@ keystore.properties
 # Python
 __pycache__/
 *.pyc
+
+# Film stills from render.js --stills
+web/film/still-*.png

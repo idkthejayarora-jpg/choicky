@@ -1,7 +1,12 @@
 """
-The film's soundtrack: every effect and the music bed are synthesised here,
-cued to the same timeline as film.html, so there are no samples to license
+The film's soundtrack: every sound and the score are synthesised here, cued to
+the same timeline as film.html (its CUES), so there are no samples to license
 and the sound re-renders with the picture.
+
+The score follows the light: near silence while the room is dark, a chord
+that opens with the first bloom, a soft pulse once you're going, a held chord
+at "Find your people", and a resolution on the mark. Every light sweep gets a
+breath of air that travels left to right with it.
 
     python3 web/film/sound.py out.wav
 
@@ -14,13 +19,13 @@ from scipy import signal
 from scipy.io import wavfile
 
 SR = 48_000
-DUR = 35.0
+DUR = 34.0
 N = int(SR * DUR)
 rng = np.random.default_rng(20261207)
 
 dry = np.zeros((N, 2))    # effects, straight
 send = np.zeros((N, 2))   # effects into the room
-music = np.zeros((N, 2))  # pad, bass and drums; ducked by the kick
+music = np.zeros((N, 2))  # piano, pad, bass and the pulse; ducked by the pulse
 kicks = []
 
 
@@ -111,35 +116,10 @@ def click(f=2600, d=0.07):
     return norm(tone + 0.6 * tick)
 
 
-def pop(f, d=0.22):
-    """A bubble: the pitch springs up into the note, then rings briefly."""
-    t = tt(d)
-    fr = f * (0.5 + 0.5 * (1 - np.exp(-t / 0.011)))
-    ph = 2 * np.pi * np.cumsum(fr) / SR
-    s = np.sin(ph) * np.exp(-t / 0.055) * (1 - np.exp(-t / 0.0015))
-    s += 0.22 * np.sin(2 * ph) * np.exp(-t / 0.03)
-    return norm(s)
 
 
-def boom(d=2.0, f0=110, f1=36, tail=0.55):
-    """A hit: a falling sub for big speakers, and a saturated body at 100 to 400 Hz
-    so the hit still lands on a phone, which plays nothing below about 200 Hz."""
-    t = tt(d)
-    fr = f1 + (f0 - f1) * np.exp(-t / 0.07)
-    s = np.sin(2 * np.pi * np.cumsum(fr) / SR) * np.exp(-t / tail)
-    thump = filt(rng.standard_normal(len(t)), "lowpass", 160) * np.exp(-t / 0.07)
-    sub = np.tanh(1.6 * norm(s + 0.5 * norm(thump)))
-    bf = 2.2 * f0 * (0.55 + 0.45 * np.exp(-t / 0.05))
-    body = np.tanh(3.0 * np.sin(2 * np.pi * np.cumsum(bf) / SR)) * np.exp(-t / 0.16)
-    body = filt(body, "lowpass", 2400)
-    return norm(0.55 * norm(sub) + 0.45 * norm(body))
 
 
-def snap(d=0.25):
-    """The crack on top of a hit."""
-    t = tt(d)
-    n = filt(rng.standard_normal(len(t)), "bandpass", [900, 6000]) * np.exp(-t / 0.035)
-    return norm(n)
 
 
 def shimmer(d, lo=2400, hi=9500, k=30):
@@ -154,217 +134,225 @@ def shimmer(d, lo=2400, hi=9500, k=30):
     return norm(out)
 
 
-def riser(d, f0=250, f1=7000):
-    y = whoosh(d, f0, f1, peak=0.985, bw=0.55, rise=2.6, fall=0.4)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+def piano(f, d=3.2, vel=0.6):
+    """A felt piano note: slightly stretched partials, two strings a hair apart,
+    a soft hammer, and upper partials that die first."""
     t = tt(d)
-    fr = 160 * (900 / 160) ** (t / d)
-    tone = np.sin(2 * np.pi * np.cumsum(fr) / SR) * (t / d) ** 3
-    return norm(y + 0.25 * stereo(tone))
+    L = np.zeros_like(t)
+    R = np.zeros_like(t)
+    att = 1 - np.exp(-t / 0.0025)
+    for h in range(1, 11):
+        fh = f * h * np.sqrt(1 + 0.00035 * h * h)
+        if fh > 9000:
+            break
+        a = (1 / h ** 1.25) * np.exp(-(h - 1) * (1.15 - vel) * 0.55)
+        tau = d * 0.42 / (1 + 0.38 * (h - 1))
+        env = a * (0.6 * np.exp(-t / (tau * 0.22)) + 0.4 * np.exp(-t / tau)) * att
+        ph = rng.uniform(0, 6)
+        L += env * np.sin(2 * np.pi * fh * (1 - 0.0005) * t + ph)
+        R += env * np.sin(2 * np.pi * fh * (1 + 0.0005) * t + ph + 0.4)
+    hammer = filt(rng.standard_normal(len(t)), "lowpass", 2200) * np.exp(-t / 0.006) * 0.12
+    x = np.stack([L + hammer, R + hammer], 1)
+    x = filt(x, "lowpass", 1800 + 3600 * vel)
+    x *= np.clip((d - t) / 0.25, 0, 1)[:, None]
+    return norm(x) * vel
 
 
-def zip_(d=0.14, f0=1300, f1=2800):
+def mallet(f, d=1.2):
+    """A soft wooden mallet: the fundamental and the marimba's fourth-partial ring."""
     t = tt(d)
-    fr = f0 * (f1 / f0) ** (t / d)
-    return norm(np.sin(2 * np.pi * np.cumsum(fr) / SR) * np.sin(np.pi * t / d) ** 2)
+    s = np.sin(2 * np.pi * f * t) * np.exp(-t / 0.32) + 0.22 * np.sin(2 * np.pi * f * 3.93 * t) * np.exp(-t / 0.06)
+    s += 0.05 * np.sin(2 * np.pi * f * 9.2 * t) * np.exp(-t / 0.015)
+    return norm(s * (1 - np.exp(-t / 0.0015)))
 
 
-def kick(t0, g=0.9):
-    t = tt(0.45)
-    fr = 48 + 110 * np.exp(-t / 0.028)
-    s = np.sin(2 * np.pi * np.cumsum(fr) / SR) * np.exp(-t / 0.13)
-    # Driven hard so its overtones (the "knock" at 150 to 400 Hz) carry on small speakers
-    s = np.tanh(2.4 * s) * 0.8
-    s += 0.3 * filt(rng.standard_normal(len(t)), "bandpass", [2500, 7000]) * np.exp(-t / 0.0025)
+def air(d, g, t0, lo=450, hi=3200):
+    """The sound of a sweep of light: air that swells and travels left to right."""
+    fx(whoosh(d + 0.25, lo, hi, peak=0.55, bw=1.3, rise=1.4, fall=1.7, pan0=-0.6, pan1=0.6), t0 - 0.05, g, room=0.5)
+    fx(shimmer(d + 0.2, 6000, 12000, 10), t0, g * 0.18, room=0.6)
+
+
+def bloom(t0, g=1.0, lift=0.6):
+    """Light flooding the frame: a breath drawn in, then a warm, soft bloom."""
+    fx(whoosh(lift, 220, 5200, peak=0.97, bw=0.9, rise=2.4, fall=0.5), t0 - lift, 0.32 * g, room=0.4)
+    t = tt(2.2)
+    body = filt(rng.standard_normal(len(t)), "bandpass", [180, 1400]) * np.exp(-t / 0.35) * (1 - np.exp(-t / 0.01))
+    sub = np.sin(2 * np.pi * np.cumsum(40 + 30 * np.exp(-t / 0.08)) / SR) * np.exp(-t / 0.7) * (1 - np.exp(-t / 0.006))
+    warm = np.sin(2 * np.pi * 98 * t) * np.exp(-t / 0.3) + 0.5 * np.sin(2 * np.pi * 147 * t) * np.exp(-t / 0.25)
+    fx(norm(0.5 * norm(body) + 0.6 * sub + 0.25 * warm), t0, 0.42 * g, room=0.7)
+    fx(shimmer(2.2, 3000, 11000, 26), t0 - 0.05, 0.08 * g, room=0.8)
+
+
+def softkick(t0, g=0.4):
+    t = tt(0.5)
+    s = np.sin(2 * np.pi * np.cumsum(46 + 74 * np.exp(-t / 0.032)) / SR) * np.exp(-t / 0.2)
+    s += 0.22 * np.sin(2 * np.pi * 168 * t) * np.exp(-t / 0.035)   # the knock a phone can play
     place(music, s, t0, g)
     kicks.append(t0)
 
 
-def hat(t0, g=0.12, open_=False):
-    t = tt(0.25 if open_ else 0.06)
-    s = filt(rng.standard_normal(len(t)), "highpass", 7500) * np.exp(-t / (0.09 if open_ else 0.014))
-    place(music, s, t0, g, pan=0.25)
+def shaker(t0, g=0.05):
+    t = tt(0.12)
+    s = filt(rng.standard_normal(len(t)), "bandpass", [4500, 11000]) * (1 - np.exp(-t / 0.008)) * np.exp(-t / 0.045)
+    place(music, norm(s), t0, g, pan=0.2)
 
 
-def clap(t0, g=0.32):
-    t = tt(0.3)
-    burst = sum(np.exp(-np.maximum(t - o, 0) / 0.006) * (t >= o) for o in (0, 0.011, 0.023))
-    s = filt(rng.standard_normal(len(t)), "bandpass", [900, 3500]) * (burst + 0.6 * np.exp(-t / 0.07))
-    place(music, norm(s), t0, g)
-    place(send, norm(s), t0, g * 0.6)
+def softbass(t0, m, d, g=0.2):
+    t = tt(d)
+    f = midi(m)
+    s = np.sin(2 * np.pi * f * t) + 0.3 * np.sin(4 * np.pi * f * t) + 0.12 * np.sin(6 * np.pi * f * t)
+    env = (1 - np.exp(-t / 0.02)) * np.clip((d - t) / 0.3, 0, 1) * (0.75 + 0.25 * np.exp(-t / 0.6))
+    place(music, filt(s * env, "lowpass", 900), t0, g)
 
 
-def pad(t0, notes, d, g=0.16, att=0.9, rel=1.2):
+def softpad(t0, notes, d, g=0.12, att=1.2, rel=1.6, bright=2400):
     t = tt(d)
     out = np.zeros((len(t), 2))
     for m in notes:
         f = midi(m)
-        for cents, p in ((-7, -0.7), (0, 0.0), (7, 0.7)):
+        for cents, p in ((-6, -0.75), (0, 0.0), (6, 0.75)):
             ff = f * 2 ** (cents / 1200)
-            v = sum((1 / h ** 1.8) * np.sin(2 * np.pi * ff * h * t + rng.uniform(0, 6)) for h in range(1, 7))
+            v = sum((1 / h ** 1.9) * np.sin(2 * np.pi * ff * h * t + rng.uniform(0, 6)) for h in range(1, 7))
             out += stereo(v, p)
-    env = np.minimum(1, t / att) * np.clip((d - t) / rel, 0, 1)
-    out *= (env * (1 + 0.04 * np.sin(2 * np.pi * 0.25 * t)))[:, None]
-    place(music, norm(out), t0, g)
+    env = np.minimum(1, t / att) ** 2 * np.clip((d - t) / rel, 0, 1)
+    out *= (env * (1 + 0.05 * np.sin(2 * np.pi * 0.2 * t)))[:, None]
+    place(music, filt(norm(out), "lowpass", bright), t0, g)
 
 
-def bass(t0, m, d, g=0.34):
-    t = tt(d)
-    f = midi(m)
-    env = (1 - np.exp(-t / 0.004)) * np.exp(-t / (d * 0.55))
-    s = np.sin(2 * np.pi * f * t) + 0.35 * np.sin(4 * np.pi * f * t) * np.exp(-t / 0.08)
-    # Saturation adds the upper harmonics that let a phone speaker imply the note
-    s = np.tanh(2.0 * s) + 0.3 * np.sin(4 * np.pi * f * t) * np.exp(-t / 0.12)
-    s = filt(s, "lowpass", 1400)
-    place(music, s * env, t0, g)
-
-
-# ---------------------------------------------------------------- cues
 def fx(x, t, g, pan=0.0, room=0.35):
     place(dry, x, t, g, pan)
     place(send, x, t, g * room, pan)
 
 
-# 1. The counter: a quiet drone, minutes rolling over, a rise and a hit
-t = tt(3.6)
-shape = np.minimum(1, t / 1.0) * np.clip((3.6 - t) / 0.5, 0, 1)
-# A low hum with overtones, its filter opening as the minutes pile up
-hum = sum(np.sin(2 * np.pi * midi(50) * h * t * (1 + 0.0015 * (h % 3 - 1))) / h for h in range(1, 12))
-hum = signal.sosfilt(sos("lowpass", 900), hum) * (0.6 + 0.4 * (t / 3.6)) * shape
-place(dry, stereo(norm(hum), 0.0), 0.0, 0.07)
-place(dry, np.sin(2 * np.pi * midi(38) * t) * shape, 0.0, 0.05)
-air = filt(rng.standard_normal(len(t)), "bandpass", [300, 1800]) * np.minimum(1, t / 1.2) * np.clip((3.6 - t) / 0.4, 0, 1)
-place(dry, norm(air), 0.0, 0.035)
-last, prev = -1.0, 0
-for ms in range(350, 2500):
-    s = ms / 1000
-    m = round(72 * (1 - 2 ** (-10 * min(1, (s - 0.35) / 2.1))))
-    if m != prev and s - last >= 0.022:
-        fx(click(3200 + 6 * m, 0.04), s, 0.26 + 0.1 * (m / 72), rng.uniform(-0.2, 0.2), room=0.2)
-        last, prev = s, m
-fx(riser(1.15), 2.15, 0.42)
-fx(boom(1.6, 95, 40, 0.35), 3.3, 0.55, room=0.5)
-fx(snap(), 3.3, 0.18)
+# ---------------------------------------------------------------- cues
+# Times match film.html: the sweeps in GROUPS, FLASHES, TAPS, TICKS, the wipe and the mark.
 
-# 2. The nudge
-fx(whoosh(0.95, 180, 2600, peak=0.45), 3.0, 0.5)
-fx(bell(midi(88), 1.4), 4.18, 0.34, 0.1, room=0.6)          # E6
-fx(bell(midi(95), 1.6), 4.28, 0.30, -0.1, room=0.6)         # B6
-fx(whoosh(0.95, 110, 900, peak=0.55, bw=1.1), 4.6, 0.5)
-fx(boom(1.2, 70, 36, 0.45), 5.45, 0.22, room=0.4)
-fx(click(), 6.15, 0.42, room=0.25)
-fx(whoosh(0.32, 1400, 5200, peak=0.3), 6.28, 0.3)
-fx(pop(midi(74), 0.3), 6.48, 0.3, room=0.5)
-fx(whoosh(0.75, 1000, 150, peak=0.45), 6.3, 0.45)
+# 1. Dark: a quiet room, a phone's glow, a feed going by
+t = tt(5.0)
+shape = np.minimum(1, t / 0.8) * np.clip((5.0 - t) / 0.5, 0, 1)
+rumble = filt(rng.standard_normal(len(t)), "lowpass", 180) * shape
+place(dry, stereo(norm(rumble), 0.0), 0.0, 0.018)
+drone = sum(np.sin(2 * np.pi * midi(38) * h * t * (1 + 0.002 * (h % 3 - 1))) / h ** 1.4 for h in range(1, 8))
+place(dry, stereo(norm(filt(drone, "lowpass", 500) * shape)), 0.0, 0.022)
+glow = (np.sin(2 * np.pi * midi(81) * t) + np.sin(2 * np.pi * midi(81) * 1.003 * t)) * shape * np.clip(1 - (t - 2.9) / 0.5, 0, 1)
+place(send, stereo(norm(glow)), 0.0, 0.012)
+for at in (0.25, 1.55, 2.4):
+    fx(whoosh(0.32, 1400, 3800, peak=0.3, bw=0.8), at, 0.035, 0.3, room=0.2)
+air(0.85, 0.07, 0.55)
+air(1.2, 0.11, 0.95)
 
-# 3. "Put the feed down." / "Find your people."
-fx(whoosh(0.9, 700, 120, peak=0.45), 7.4, 0.45, -0.3, 0.3)
-fx(boom(2.4, 120, 34, 0.7), 7.45, 0.75, room=0.7)
-fx(snap(), 7.45, 0.22, room=0.6)
-for i in range(4):
-    fx(click(4200 - 300 * i, 0.03), 7.45 + i * 0.09, 0.07, (i - 1.5) * 0.3, room=0.3)
-fx(whoosh(0.5, 300, 3200, peak=0.95, rise=3), 8.1, 0.35)
-pad(8.5, [50, 54, 57, 61, 64], 2.0, g=0.22, att=0.5, rel=0.6)
-fx(bell(midi(74), 2.4, 0.8), 8.6, 0.32, room=0.8)          # D5
-fx(shimmer(1.5), 8.45, 0.10, room=0.6)
-fx(riser(0.6, 400, 8000), 9.6, 0.4)
-fx(whoosh(0.6, 200, 1400, peak=0.5), 9.7, 0.3)
+# The nudge lands, and the light starts to warm
+fx(bell(midi(81), 1.8, 0.5), 3.04, 0.11, 0.15, room=0.8)       # A5
+fx(bell(midi(88), 2.0, 0.5), 3.16, 0.08, 0.15, room=0.8)       # E6
+fx(whoosh(1.4, 120, 900, peak=0.9, bw=1.4, rise=2.0, fall=1.0), 3.4, 0.1, room=0.5)
+fx(click(1900, 0.05), 4.2, 0.14, 0.15, room=0.3)
 
-# 4. Plans: the beat comes in
-BEAT = 0.6
-CHORDS = [([50, 54, 57, 61, 64], 38), ([47, 50, 54, 57, 61], 35), ([43, 47, 50, 54, 57], 31), ([45, 50, 52, 55, 59], 33)]
-bar_t = 10.2
-bar = 0
-while bar_t < 31.4:
-    notes, root = CHORDS[bar % 4]
-    pad(bar_t, [n + 12 for n in notes], 2.4 + 0.5, g=0.13, att=0.25, rel=0.45)
-    for off, octv, d in ((0, 0, 0.34), (0.45, 0, 0.16), (0.9, 12, 0.2), (1.2, 0, 0.3), (1.65, 7, 0.16), (2.1, 12, 0.22)):
-        if bar_t + off < 31.4:
-            bass(bar_t + off, root + octv, d, g=0.26)
-    for b in range(4):
-        tb = bar_t + b * BEAT
-        if tb < 31.25:
-            kick(tb, 0.5 if b in (0, 2) else 0.36)
-            hat(tb + BEAT / 2, 0.11)
-            if bar_t >= 15.0 and b in (1, 3):
-                clap(tb, 0.26)
-            if bar_t >= 19.8:
-                hat(tb + BEAT / 4, 0.04)
-                hat(tb + 3 * BEAT / 4, 0.04)
-    bar_t += 2.4
-    bar += 1
-hat(15.0, 0.2, open_=True)
-hat(19.8, 0.16, open_=True)
+# 2. The first bloom: the light comes on, and the music with it
+bloom(4.8, 1.25, lift=0.7)
+BAR = 16.7 / 6                      # six bars from the first bloom to the second
+BEAT = BAR / 4
+CH = {
+    "D": (38, [57, 61, 64, 66], [62, 66, 69, 73, 76]),
+    "Bm": (35, [57, 61, 62, 66], [59, 62, 66, 69, 73]),
+    "G": (43, [54, 57, 59, 62], [55, 59, 62, 66, 69]),
+    "A": (45, [57, 62, 64, 69], [57, 62, 64, 69, 71]),
+}
+PLAN = ["D", "Bm", "G", "A", "D", "Bm", "G", "A"]
+ARP = [(0, 0, 0.55), (1.5, 2, 0.4), (2, 1, 0.45), (3, 3, 0.4)]   # (beat, chord tone, velocity)
+for i, name in enumerate(PLAN):
+    t0 = 4.8 + i * BAR
+    bass_m, pad_n, arp = CH[name]
+    if t0 > 26.0:
+        break
+    softpad(t0 - 0.2, pad_n, BAR + 1.4, g=0.11 if i < 6 else 0.14, att=0.9)
+    for beat, tone, vel in ARP:
+        at = t0 + beat * BEAT
+        if 10.5 < at < 15.0:
+            vel *= 0.8
+        if at < 25.4:
+            place(music, piano(midi(arp[tone] + 12), 3.0, vel), at, 0.22)
+    if i >= 4:                       # once you're going: bass and a soft pulse
+        softbass(t0, bass_m + 12, BAR * 0.98, g=0.17)
+    if i in (4, 5):
+        for b in range(4):
+            softkick(t0 + b * BEAT, 0.32 if b % 2 == 0 else 0.22)
+            for e in range(2):
+                shaker(t0 + b * BEAT + e * BEAT / 2, 0.045 if e else 0.03)
+# A held chord for "Find your people": the melody steps down over it
+for j, (n, dt) in enumerate([(78, 0.0), (76, 0.7), (74, 1.4), (73, 2.3)]):
+    place(music, piano(midi(n), 3.6, 0.5 - j * 0.05), 21.5 + 0.55 + dt, 0.2)
 
-for i, (n, p) in enumerate(zip([74, 76, 78, 81, 83, 86], [-0.5, 0.5, -0.5, 0.5, -0.5, 0.5])):
-    fx(pop(midi(n)), 10.22 + i * 0.12, 0.26, p, room=0.45)
-fx(click(), 11.62, 0.4, room=0.25)
-fx(whoosh(0.45, 900, 4200, peak=0.45), 11.8, 0.32, 0.7, -0.7)
-fx(whoosh(0.55, 1800, 6500, peak=0.4, bw=0.7), 12.0, 0.22, -0.9, 0.9)
-fx(whoosh(0.85, 140, 1100, peak=0.5), 11.5, 0.42)
-fx(click(), 13.55, 0.42, room=0.25)
-for i, n in enumerate([81, 86, 90]):                       # A5 D6 F#6
-    fx(bell(midi(n), 1.3), 13.86 + i * 0.065, 0.24, (i - 1) * 0.35, room=0.6)
-fx(whoosh(0.65, 900, 300, peak=0.45), 13.75, 0.25)
+fx(shimmer(0.9, 6000, 12000, 12), 5.1, 0.045, room=0.5)        # the sheen across the glass
+air(0.7, 0.12, 5.4)
+air(1.0, 0.2, 5.75)
+fx(click(1900, 0.05), 7.3, 0.2, -0.1, room=0.3)
+fx(whoosh(0.45, 700, 2600, peak=0.4, pan0=0.4, pan1=-0.4), 7.38, 0.12, room=0.3)
+fx(whoosh(1.0, 300, 1200, peak=0.6, bw=1.4), 8.0, 0.07, room=0.4)
 
-# 5. "Then go." and the people arriving
-fx(whoosh(0.5, 300, 2600, peak=0.85, rise=2.5), 14.7, 0.42)
-fx(boom(1.8, 120, 36, 0.5), 15.05, 0.62, room=0.6)
-fx(snap(), 15.05, 0.25, room=0.6)
-fx(pop(midi(69), 0.3), 15.75, 0.24, room=0.5)
-for i, n in enumerate([67, 71, 74, 78, 81]):               # G4 B4 D5 F#5 A5
-    ang = -np.pi / 2 + i * 2 * np.pi / 5
-    p = float(np.cos(ang)) * 0.8
-    fx(whoosh(0.45, 2500, 600, peak=0.7, bw=0.8), 15.72 + i * 0.13, 0.2, p * 1.2, p)
-    fx(pop(midi(n)), 16.22 + i * 0.13, 0.22, p, room=0.5)
-for i in range(5):
-    fx(zip_(), 17.1 + i * 0.1, 0.05, (i - 2) * 0.3, room=0.6)
-fx(whoosh(0.7, 2400, 280, peak=0.5), 19.0, 0.42)
+# You're in: the button gives off light
+fx(click(1900, 0.05), 9.2, 0.22, 0.1, room=0.3)
+for i, n in enumerate([86, 90, 93]):                             # D6 F#6 A6
+    fx(bell(midi(n), 2.2, 0.45), 9.24 + i * 0.07, 0.1, (i - 1) * 0.3, room=0.9)
+air(0.85, 0.2, 9.5)
 
-# 6. Who came
-s = 19.9
-while s < 21.0:
-    rate = 34 - 26 * (s - 19.9) / 1.1
-    fx(click(3600, 0.02), s, 0.05, room=0.1)
-    s += 1 / rate * rng.uniform(0.85, 1.15)
-for i, n in enumerate([86, 90, 93]):                       # D6 F#6 A6
-    at = (20.9, 21.35, 21.8)[i]
-    fx(click(2900, 0.05), at, 0.28, -0.3, room=0.2)
-    fx(bell(midi(n), 1.1), at + 0.01, 0.2, -0.3, room=0.6)
+# 3. Thursday, 7 pm: everything goes soft, lights in the distance
+fx(whoosh(1.3, 2400, 260, peak=0.35, bw=1.3), 10.8, 0.12, room=0.5)
+for at, n, p in ((11.35, 93, -0.6), (11.8, 90, 0.5), (12.4, 98, -0.2), (13.1, 93, 0.7), (13.7, 86, -0.5)):
+    fx(bell(midi(n), 2.4, 0.3), at, 0.05, p, room=1.0)
+air(1.15, 0.22, 11.8)
+air(0.8, 0.12, 12.85)
+fx(whoosh(1.0, 260, 2600, peak=0.75, bw=1.3, rise=1.8), 14.25, 0.13, room=0.5)
 
-# 7. The people you met come first
-fx(whoosh(0.45, 900, 4200, peak=0.45), 23.55, 0.32, 0.7, -0.7)
-s = 24.0
-while s < 25.2:
-    u = (s - 24.0) / 1.2
-    rate = 46 * (1 - u) ** 2 + 5
-    fx(click(3600, 0.02), s, 0.05, room=0.1)
-    s += 1 / rate * rng.uniform(0.85, 1.15)
-fx(whoosh(0.6, 150, 1100, peak=0.5), 25.0, 0.4)
-fx(shimmer(1.0, 3000, 10000, 22), 25.2, 0.12, room=0.5)
-fx(pop(midi(83)), 25.52, 0.26, 0.2, room=0.5)
-fx(whoosh(0.45, 900, 4200, peak=0.45), 26.3, 0.32, 0.7, -0.7)
+# 4. Who came, and the thread
+fx(shimmer(0.9, 6000, 12000, 12), 15.0, 0.045, room=0.5)
+air(0.7, 0.12, 15.4)
+air(1.0, 0.2, 15.75)
+for at, n in zip((16.9, 17.3, 17.7), (81, 86, 90)):             # A5 D6 F#6
+    fx(click(2400, 0.03), at, 0.1, -0.25, room=0.2)
+    fx(mallet(midi(n)), at + 0.005, 0.17, -0.25, room=0.6)
+fx(whoosh(0.75, 900, 6000, peak=0.5, bw=1.0, pan0=-0.7, pan1=0.7), 18.45, 0.2, room=0.4)
+fx(shimmer(0.7, 5000, 12000, 14), 18.5, 0.06, room=0.6)
+air(0.7, 0.12, 19.2)
+air(1.0, 0.2, 19.55)
+fx(mallet(midi(93), 1.4), 19.56, 0.09, 0.35, room=0.8)          # "Same time?"
+fx(mallet(midi(86), 1.4), 20.01, 0.08, -0.35, room=0.8)         # "Neel and Zoya are in"
+fx(mallet(midi(90), 1.4), 20.08, 0.07, -0.35, room=0.8)
 
-# 8. The circle
-fx(whoosh(0.85, 1900, 180, peak=0.47, bw=1.1), 28.1, 0.48, -0.4, 0.4)
-fx(shimmer(0.8, 2000, 7000, 16), 28.4, 0.08, room=0.5)
-for i in range(5):
-    fx(zip_(0.12, 1500, 3000), 28.72 + i * 0.08, 0.045, (i - 2) * 0.35, room=0.6)
-for j, n in enumerate([81, 83, 86, 88, 90, 93]):           # A5 B5 D6 E6 F#6 A6
-    ang = -np.pi / 2 + (j + 0.5) * 2 * np.pi / 6
-    fx(pop(midi(n)), 29.08 + j * 0.1, 0.22, float(np.cos(ang)) * 0.8, room=0.5)
-fx(shimmer(1.4), 29.0, 0.11, room=0.6)
-fx(bell(midi(62), 2.2, 0.6), 29.05, 0.18, room=0.8)
-for i in range(6):
-    fx(zip_(0.12, 1700, 3400), 30.0 + i * 0.09, 0.04, (2.5 - i) * 0.3, room=0.6)
+# 5. The second bloom: Find your people
+fx(whoosh(0.6, 900, 300, peak=0.4), 20.95, 0.1, room=0.4)
+bloom(21.5, 1.2, lift=0.7)
+air(1.6, 0.3, 22.0, 380, 2800)
+fx(whoosh(1.0, 1800, 220, peak=0.3, bw=1.4), 25.3, 0.1, room=0.6)
 
-# 9. The end card
-fx(riser(0.55, 300, 6000), 31.08, 0.32)
-fx(boom(3.0, 120, 34, 0.9), 31.62, 0.7, room=0.8)
-for i, n in enumerate([62, 66, 69, 73, 76, 81]):           # Dmaj9 spread
-    fx(bell(midi(n), 3.0, 0.7), 31.62 + i * 0.03, 0.16, (i - 2.5) * 0.25, room=0.9)
-pad(31.55, [50, 54, 57, 61, 64, 69], 3.45, g=0.26, att=0.2, rel=2.4)
-fx(shimmer(2.6), 31.6, 0.12, room=0.7)
-fx(bell(midi(93), 1.8, 0.6), 32.22, 0.12, 0.2, room=0.8)
+# 6. The mark draws itself in light; the name is lit
+for at, f0, f1, p in ((26.35, midi(69), midi(74), -0.4), (26.55, midi(73), midi(78), 0.4)):
+    t = tt(1.3)
+    fr = f0 * (f1 / f0) ** np.clip(t / 1.2, 0, 1)
+    s = np.sin(2 * np.pi * np.cumsum(fr) / SR) * np.sin(np.pi * np.clip(t / 1.3, 0, 1)) ** 2 * (1 + 0.15 * np.sin(2 * np.pi * 5 * t))
+    fx(s, at, 0.05, p, room=0.9)
+    fx(shimmer(1.2, 5000, 11000, 10), at, 0.03, p, room=0.7)
+bloom(27.9, 0.75, lift=0.5)
+for i, n in enumerate([62, 66, 69, 73, 76, 81]):                 # Dmaj9, spread
+    fx(bell(midi(n), 4.0, 0.55), 27.9 + i * 0.045, 0.09, (i - 2.5) * 0.25, room=1.0)
+    place(music, piano(midi(n), 5.5, 0.42), 27.9 + i * 0.045, 0.14)
+softpad(27.7, [50, 57, 61, 64, 66], 6.3, g=0.16, att=0.5, rel=3.6)
+softbass(27.9, 38 + 12, 5.8, g=0.15)
+air(1.0, 0.14, 28.0)
+
 
 # ---------------------------------------------------------------- mix
 # The kick pumps the music: pad and bass dip for a moment on every hit.
@@ -373,8 +361,11 @@ tn = np.arange(N) / SR
 for k in kicks:
     i = int(k * SR)
     j = min(N, i + int(0.5 * SR))
-    duck[i:j] -= 0.45 * np.exp(-(tn[i:j] - k) / 0.13)
-music *= np.clip(duck, 0.4, 1)[:, None]
+    duck[i:j] -= 0.22 * np.exp(-(tn[i:j] - k) / 0.15)
+music *= np.clip(duck, 0.6, 1)[:, None]
+# When the picture goes out of focus, so does the music: through a low-pass and back.
+soft = np.interp(tn, [10.8, 11.9, 14.25, 15.25, 25.2, 26.1], [0, 0.85, 0.85, 0, 0, 1])
+music = music * (1 - soft)[:, None] + filt(music, "lowpass", 650, 4) * soft[:, None] * 1.25
 
 
 def room(x, rt=2.4):
@@ -390,10 +381,10 @@ def room(x, rt=2.4):
 
 
 # Low end stays out of the reverb, or the booms turn to mud.
-mix = dry + 0.55 * room(filt(send, "highpass", 220)) + 0.62 * music + 0.12 * room(filt(music, "highpass", 220), 1.8)
+mix = dry + 0.6 * room(filt(send, "highpass", 220), 3.0) + 0.7 * music + 0.2 * room(filt(music, "highpass", 220), 2.6)
 mix = filt(mix, "highpass", 32)
 # Fade with the picture: in from black, out to black.
-fade = np.minimum(1, tn / 0.3) * np.clip((DUR - tn) / 0.6, 0, 1)
+fade = np.minimum(1, tn / 0.4) * np.clip((DUR - tn) / 0.9, 0, 1)
 mix *= fade[:, None]
 
 

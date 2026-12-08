@@ -4,67 +4,70 @@
 <meta charset="utf-8">
 <title>Choicky: the film</title>
 <!--
-  The Choicky film. Every frame is a pure function of time: seek(t) lays the
-  whole scene out for second t, so render.js can step through it frame by
-  frame and get the same video every time. ?fmt=v gives the 9:16 cut,
-  ?t=12.5 freezes on a moment, ?play runs it live in a browser.
-  The phone screens are real renders of the app (web/film/screens).
+  The Choicky film, lit like a scene. It starts in the dark with only a phone's
+  glow; a warm light comes into the room when there's a plan to go to, and it is
+  full and golden by "Find your people". Lines arrive under a sweep of light,
+  scenes change through blooms of light and pulls of focus.
+
+  Every frame is a pure function of time: seek(t) lays out second t, so
+  render.js can step through it frame by frame and get the same video each
+  time. ?fmt=v gives the 9:16 cut, ?t=12.5 freezes on a moment, ?play runs it
+  live. The phone screens are real renders of the app (web/film/screens).
+  The cue times sound.py scores to are listed in CUES, near the end.
 -->
 <style>
   @font-face { font-family: "Inter"; src: url("../../app/src/main/res/font/inter_regular.otf"); font-weight: 400; }
   @font-face { font-family: "Inter"; src: url("../../app/src/main/res/font/inter_medium.otf"); font-weight: 500; }
   @font-face { font-family: "Inter"; src: url("../../app/src/main/res/font/inter_semibold.otf"); font-weight: 600; }
-  @font-face { font-family: "Inter"; src: url("../../app/src/main/res/font/inter_bold.otf"); font-weight: 700; }
-  @font-face { font-family: "Inter Display"; src: url("../../app/src/main/res/font/inter_display_semibold.otf"); font-weight: 600; }
   @font-face { font-family: "Inter Display"; src: url("../../app/src/main/res/font/inter_display_bold.otf"); font-weight: 700; }
+  @font-face { font-family: "Instrument Serif"; src: url("../site/type/instrument_serif.woff2") format("woff2"); font-weight: 400; font-style: normal; }
+  @font-face { font-family: "Instrument Serif"; src: url("../site/type/instrument_serif_italic.woff2") format("woff2"); font-weight: 400; font-style: italic; }
   * { box-sizing: border-box; margin: 0; }
   html, body { background: #0c0b0a; overflow: hidden; }
-  body { font-family: "Inter", system-ui, sans-serif; color: #f1e6d5; -webkit-font-smoothing: antialiased; letter-spacing: -0.011em; }
+  body { font-family: "Inter", system-ui, sans-serif; color: #f1e6d5; -webkit-font-smoothing: antialiased; }
   #stage { position: relative; overflow: hidden; background: #0c0b0a; }
-  .abs { position: absolute; left: 0; top: 0; }
+  .fill { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 
-  /* Light */
-  #spot { position: absolute; inset: -20% -20% auto; height: 90%;
-    background: radial-gradient(50% 55% at 50% 0%, rgba(241,230,213,.16), rgba(241,230,213,.04) 45%, transparent 72%); }
-  .beam { position: absolute; top: -40%; width: 18%; height: 180%; filter: blur(60px); opacity: .09;
-    background: linear-gradient(180deg, #f1e6d5, transparent 75%); transform-origin: top center; }
+  /* The room */
+  #beam { position: absolute; left: 0; top: 0; transform-origin: 0 50%; mix-blend-mode: screen; pointer-events: none; }
+  #beam > div { position: absolute; inset: 0; }
+  #beam > div > i { position: absolute; inset: 0; display: block; }
+  #beam .soft { filter: blur(48px); }
+  #beam .soft i { clip-path: polygon(0 47%, 100% 4%, 100% 96%, 0 53%);
+    background: linear-gradient(90deg, rgba(255,240,218,.34), rgba(205,182,154,.13) 50%, rgba(154,128,104,.04) 80%, transparent); }
+  #beam .core { filter: blur(20px); }
+  #beam .core i { clip-path: polygon(0 49.2%, 100% 31%, 100% 69%, 0 50.8%);
+    background: linear-gradient(90deg, rgba(255,246,230,.42), rgba(241,230,213,.12) 55%, transparent 88%); }
+  #dim { background: #000; }
+  #vig { background: radial-gradient(125% 95% at 50% 46%, transparent 48%, rgba(0,0,0,.62) 100%); }
+  #grain { mix-blend-mode: overlay; }
+  #scrim { display: none; background: linear-gradient(180deg, rgba(12,11,10,.88), rgba(12,11,10,.55) 60%, transparent); }
 
-  /* Glass */
-  .glass { position: absolute; isolation: isolate; border-radius: 28px;
-    background: linear-gradient(160deg, rgba(241,230,213,.13), rgba(241,230,213,.035) 60%);
-    -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
-    box-shadow: inset 0 1px 0 rgba(241,230,213,.16), 0 40px 80px -30px rgba(0,0,0,.95); }
-  .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.2px; pointer-events: none;
-    background: linear-gradient(150deg, rgba(241,230,213,.55), rgba(241,230,213,.08) 40%, rgba(241,230,213,.22));
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
-
-  /* World: everything the camera moves over */
-  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-  #net { position: absolute; left: 0; top: 0; overflow: visible; }
-  .av { position: absolute; width: 0; height: 0; }
-  .av .face { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-radius: 50%; overflow: hidden;
-    box-shadow: 0 0 0 2px rgba(241,230,213,.75), 0 0 40px rgba(241,230,213,.18); }
-  .av .face svg { display: block; width: 100%; height: 100%; }
-  .av .nm { position: absolute; left: 50%; translate: -50% 0; white-space: nowrap; font-weight: 600; color: rgba(241,230,213,.9); }
-  #plancard { padding: 22px 26px; width: 330px; translate: -50% -50%; }
-  #plancard .when { font-size: 14px; font-weight: 600; letter-spacing: .16em; color: #cdb69a; }
-  #plancard .t { font: 700 30px/1.1 "Inter Display"; letter-spacing: -.03em; margin: 6px 0 6px; }
-  #plancard .s { font-size: 17px; color: rgba(241,230,213,.62); }
-  #centerRings { position: absolute; overflow: visible; }
-
-  /* Phone */
+  /* Camera: the phone and everything that moves with it */
+  #world { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; }
+  #halo { position: absolute; border-radius: 50%; pointer-events: none; }
   #phone { position: absolute; transform-origin: 50% 50%; }
-  #frame { position: absolute; inset: 0; border-radius: 74px;
-    background: linear-gradient(160deg, rgba(241,230,213,.22), rgba(241,230,213,.04) 45%, rgba(241,230,213,.12));
-    box-shadow: inset 0 0 0 1.5px rgba(241,230,213,.35), 0 60px 120px -30px rgba(0,0,0,1), 0 0 90px rgba(241,230,213,.07); }
+  #frame { position: absolute; inset: 0;
+    background: linear-gradient(150deg, #4a4038 0%, #1d1916 16%, #100e0c 52%, #231e1a 86%, #3a322b 100%);
+    box-shadow: inset 0 0 0 1.5px rgba(241,230,213,.12), inset 0 0 0 4px #0b0a09, 0 80px 140px -40px #000, 0 30px 60px -24px rgba(0,0,0,.85); }
+  #rim { position: absolute; inset: 0; border-radius: inherit; padding: 1.6px; pointer-events: none;
+    background: linear-gradient(135deg, rgba(255,246,230,1), rgba(241,230,213,.3) 20%, transparent 42%, transparent 72%, rgba(205,182,154,.45));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
   #screen { position: absolute; overflow: hidden; background: #0c0b0a; }
-  .layer { position: absolute; left: 0; top: 0; width: 100%; will-change: transform; }
+  .layer { position: absolute; left: 0; top: 0; width: 100%; }
   .layer img { display: block; width: 100%; }
   .dp { position: absolute; left: 0; top: 0; width: 393px; transform-origin: 0 0; }
   #island { position: absolute; left: 50%; top: 14px; width: 13px; height: 13px; translate: -50% 0; background: #0a0908; border-radius: 50%; z-index: 7;
-    box-shadow: inset 0 0 0 2px #1d1a17, 0 0 0 1px rgba(241,230,213,.05); }
+    box-shadow: inset 0 0 0 2px #1d1a17; }
+  #glass { position: absolute; inset: 0; pointer-events: none; z-index: 9; mix-blend-mode: screen;
+    background: linear-gradient(125deg, rgba(255,246,230,.07), transparent 30%); }
+  #sheen { position: absolute; inset: -10% 0; pointer-events: none; z-index: 9; mix-blend-mode: screen;
+    background: linear-gradient(112deg, transparent 0 38%, rgba(255,246,232,.22) 46%, rgba(255,246,232,.06) 51%, transparent 60%) no-repeat;
+    background-size: 260% 100%; }
+  #wipebar { position: absolute; top: -5%; height: 110%; width: 3px; margin-left: -1.5px; z-index: 8; pointer-events: none;
+    background: #fff6ea; box-shadow: 0 0 16px 4px rgba(255,240,215,.9), 0 0 80px 30px rgba(205,182,154,.45); }
 
-  /* A made-up feed: grey posts, no real app */
+  /* A made-up feed: no real app */
   .post { margin: 0 0 18px; padding: 0 14px; }
   .post .hd { display: flex; align-items: center; gap: 10px; height: 44px; }
   .post .pf { width: 32px; height: 32px; border-radius: 50%; background: #26221f; }
@@ -74,8 +77,7 @@
   .post .act i { width: 22px; height: 22px; border-radius: 6px; background: #26221f; display: block; }
 
   #notif { position: absolute; left: 10px; top: 0; width: 373px; padding: 13px 15px 14px; border-radius: 24px; z-index: 6;
-    background: rgba(56,49,43,.72); -webkit-backdrop-filter: blur(26px) saturate(170%); backdrop-filter: blur(26px) saturate(170%);
-    box-shadow: inset 0 0 0 .6px rgba(241,230,213,.18), 0 20px 40px -10px rgba(0,0,0,.7); }
+    background: rgba(56,49,43,.78); -webkit-backdrop-filter: blur(26px) saturate(160%); backdrop-filter: blur(26px) saturate(160%); }
   #notif .top { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: rgba(241,230,213,.7); }
   #notif .top b { font-weight: 600; color: rgba(241,230,213,.9); flex: 1; }
   #notif .ic { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center;
@@ -85,188 +87,120 @@
 
   .tap { position: absolute; width: 0; height: 0; z-index: 8; }
   .tap i { position: absolute; left: 0; top: 0; translate: -50% -50%; border-radius: 50%; display: block; }
-  .tap .dot { width: 44px; height: 44px; background: rgba(241,230,213,.55); box-shadow: 0 0 24px rgba(241,230,213,.6); }
-  .tap .ring { width: 44px; height: 44px; border: 2px solid rgba(241,230,213,.8); }
-
+  .tap .dot { width: 40px; height: 40px; background: radial-gradient(closest-side, rgba(255,246,230,.85), rgba(241,230,213,.35) 60%, transparent); }
+  .tap .ring { width: 44px; height: 44px; box-shadow: 0 0 0 1.5px rgba(255,246,230,.8), 0 0 18px rgba(255,240,215,.5); }
+  .burst { position: absolute; width: 0; height: 0; z-index: 7; pointer-events: none; }
+  .burst i { position: absolute; left: 0; top: 0; translate: -50% -50%; border-radius: 50%; display: block;
+    background: radial-gradient(closest-side, rgba(255,244,226,.9), rgba(205,182,154,.35) 45%, transparent); mix-blend-mode: screen; }
   .tick { position: absolute; width: 24px; height: 24px; translate: -50% -50%; border-radius: 50%; }
   .tick .off { position: absolute; inset: 0; border-radius: 50%; background: #38312b; }
   .tick .on { position: absolute; inset: 0; border-radius: 50%; background: #cdb69a; display: grid; place-items: center; }
   .tick .on svg { width: 14px; height: 14px; fill: none; stroke: #171615; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-  .cover { position: absolute; background: #171615; }
-  #glow { position: absolute; border-radius: 12px; box-shadow: 0 0 0 2px #f1e6d5, 0 0 30px 6px rgba(241,230,213,.45); }
+  .halo2 { position: absolute; border-radius: 20px; pointer-events: none;
+    box-shadow: 0 0 0 1.5px rgba(255,244,226,.75), 0 0 26px 4px rgba(241,230,213,.35); }
 
-  .chip { position: absolute; translate: -50% -50%; padding: 14px 22px; border-radius: 999px; white-space: nowrap;
-    font-size: 22px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
-  .chip .d { width: 8px; height: 8px; border-radius: 50%; background: #f1e6d5; box-shadow: 0 0 10px #f1e6d5; }
-  .chip .ok { width: 26px; height: 26px; border-radius: 50%; background: #f1e6d5; display: grid; place-items: center; }
-  .chip .ok svg { width: 15px; height: 15px; fill: none; stroke: #171615; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  /* Type, lit by a passing sweep of light */
+  .grp { position: absolute; display: flex; flex-direction: column; gap: 14px; }
+  .sw { position: relative; width: fit-content; white-space: nowrap; }
+  .sw .tx { display: block; }
+  .sw .gl { position: absolute; left: 0; top: 0; color: #fff7ea; filter: blur(6px); text-shadow: 0 0 22px rgba(255,238,210,.95); pointer-events: none; }
+  .sw .gl em { color: #fff3e0; }
+  .sw .edge { position: absolute; top: -28%; height: 156%; width: 3px; margin-left: -1.5px; border-radius: 3px; pointer-events: none;
+    background: linear-gradient(180deg, transparent, #fff8ee 20%, #fff8ee 80%, transparent);
+    box-shadow: 0 0 14px 3px rgba(255,240,215,.85), 0 0 70px 22px rgba(205,182,154,.42); transform: rotate(8deg); }
+  .sw .fan { position: absolute; top: -110%; height: 320%; filter: blur(30px); pointer-events: none; mix-blend-mode: screen; }
+  .sw .fan b { position: absolute; inset: 0; display: block; clip-path: polygon(0 20%, 100% 45%, 100% 55%, 0 80%);
+    background: linear-gradient(90deg, transparent 10%, rgba(241,230,213,.07) 60%, rgba(255,240,218,.16)); }
+  .sm { font: 400 var(--sm)/1.2 "Inter"; letter-spacing: -.008em; color: rgba(241,230,213,.76); }
+  .bg { font: 400 var(--bg)/1.0 "Instrument Serif"; letter-spacing: -.018em; color: #f1e6d5; padding-bottom: .06em; }
+  .bg em { font-style: italic; color: #cdb69a; }
 
-  /* HUD: type that sits over the camera */
-  #hud { position: absolute; inset: 0; pointer-events: none; }
-  #feedbg { position: absolute; inset: -10%; display: flex; gap: 26px; justify-content: center;
-    -webkit-mask: radial-gradient(60% 60% at 50% 50%, #000, transparent); mask: radial-gradient(60% 60% at 50% 50%, #000, transparent); }
-  #feedbg .col { width: 200px; display: flex; flex-direction: column; gap: 22px; }
-  #feedbg .blk { border-radius: 22px; background: linear-gradient(160deg, #1d1a17, #110f0d); box-shadow: inset 0 0 0 1px rgba(241,230,213,.07); }
-  .big { position: absolute; left: 0; right: 0; padding-left: 70px !important; padding-right: 70px !important; text-align: center; font: 700 var(--fs)/1 "Inter Display"; letter-spacing: -.055em;
-    background: linear-gradient(180deg, #f1e6d5 35%, rgba(241,230,213,.55)); -webkit-background-clip: text; background-clip: text; color: transparent;
-    padding: 0 0 .08em; }
-  .sub { position: absolute; left: 0; right: 0; text-align: center; color: rgba(241,230,213,.66); font-weight: 500; }
-  .words { background: none !important; color: #f1e6d5 !important; }
-  .words .w { display: inline-block; background: linear-gradient(180deg, #f1e6d5 35%, rgba(241,230,213,.55)); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: .08em; }
-  .cap { position: absolute; }
-  .cap .eb { display: inline-flex; align-items: center; gap: 12px; font-size: var(--eb); font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: rgba(241,230,213,.5); }
-  .cap .eb::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #f1e6d5; box-shadow: 0 0 14px #f1e6d5; }
-  .cap h2 { font: 700 var(--h)/1.02 "Inter Display"; letter-spacing: -.05em; margin-top: 18px;
-    background: linear-gradient(180deg, #f1e6d5 40%, rgba(241,230,213,.6)); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: .06em; }
-  .cap p { font-size: var(--p); line-height: 1.38; color: rgba(241,230,213,.62); margin-top: 18px; }
-  #mark { position: absolute; overflow: visible; }
-  #endcard { position: absolute; left: 0; right: 0; text-align: center; }
-  #endcard .wm { font: 700 var(--wm)/1 "Inter Display"; letter-spacing: -.05em; }
-  #endcard .tl { font: 600 var(--tl)/1.1 "Inter Display"; letter-spacing: -.035em; color: rgba(241,230,213,.78); margin-top: .5em; }
-  #endcard .ft { font-size: var(--ft); color: rgba(241,230,213,.45); margin-top: 1.4em; letter-spacing: .02em; }
-  #scrim { position: absolute; left: 0; right: 0; top: 0; height: 680px; background: linear-gradient(180deg, rgba(0,0,0,.92) 0, rgba(0,0,0,.85) 62%, transparent); display: none; }
-  #fade { position: absolute; inset: 0; background: #0c0b0a; pointer-events: none; }
+  /* End */
+  #end { position: absolute; left: 0; width: 100%; display: flex; flex-direction: column; align-items: center; }
+  #mk { overflow: visible; }
+  #wm { font: 700 var(--wm)/1 "Inter Display"; letter-spacing: -.045em; }
+  #ft { font: 400 var(--ft)/1.2 "Inter"; color: rgba(241,230,213,.6); letter-spacing: .01em; }
+
+  /* Light over everything */
+  #flash { mix-blend-mode: screen; }
+  #streak { position: absolute; left: -20%; width: 140%; height: 4px; margin-top: -2px; pointer-events: none; mix-blend-mode: screen; border-radius: 4px;
+    background: linear-gradient(90deg, transparent, rgba(255,246,232,.95) 50%, transparent);
+    box-shadow: 0 0 22px 6px rgba(241,230,213,.45), 0 0 90px 26px rgba(205,182,154,.22); }
+  #fade { background: #0c0b0a; }
 </style>
 </head>
 <body>
 <div id="stage">
-  <div id="spot"></div>
-  <div class="beam" id="beamA"></div>
-  <div class="beam" id="beamB"></div>
+  <div class="fill" id="field"></div>
+  <canvas class="fill" id="bokeh"></canvas>
+  <div id="beam"><div class="soft"><i></i></div><div class="core"><i></i></div></div>
+  <canvas class="fill" id="dust"></canvas>
 
   <div id="world">
-    <svg id="net"></svg>
-    <svg id="centerRings" viewBox="0 0 120 80" width="360" height="240">
-      <circle id="crA" cx="46" cy="40" r="30" fill="none" stroke="#f1e6d5" stroke-width="1.2" pathLength="1" stroke-dasharray="1 1"/>
-      <circle id="crB" cx="74" cy="40" r="30" fill="none" stroke="#cdb69a" stroke-width="1.2" pathLength="1" stroke-dasharray="1 1"/>
-    </svg>
-    <div id="avatars"></div>
-    <div id="plancard" class="glass">
-      <div class="when">THU 3 DEC · 7:00 PM</div>
-      <div class="t">Thursday bouldering</div>
-      <div class="s">Baner · 5 going</div>
-    </div>
-
+    <div id="halo"></div>
     <div id="phone">
-      <div id="frame"></div>
+      <div id="frame"><div id="rim"></div></div>
       <div id="screen">
         <div class="layer" id="L-feed"><div class="dp" id="feed"></div></div>
         <div class="layer" id="L-plans"><img src="screens/plans.webp" alt=""></div>
         <div class="layer" id="L-plan"><img src="screens/plan.webp" alt=""></div>
         <div class="layer" id="L-joined"><img src="screens/joined.webp" alt=""></div>
-        <div class="layer" id="L-checkin"><img src="screens/checkin.webp" alt="">
-          <div class="dp" id="ticks"></div>
-        </div>
-        <div class="layer" id="L-person"><img src="screens/person.webp" alt="">
-          <div class="dp"><div id="glow"></div></div>
-        </div>
-        <div class="layer" id="L-thread"><img src="screens/thread.webp" alt=""></div>
+        <div class="layer" id="L-checkin"><img src="screens/checkin.webp" alt=""><div class="dp" id="ticks"></div></div>
+        <div class="layer" id="L-thread"><img src="screens/thread.webp" alt=""><div class="dp" id="bubbles"></div></div>
         <div class="dp" id="over">
           <div id="notif">
-            <div class="top"><span class="ic"><svg width="16" height="11" viewBox="0 0 120 80"><circle cx="46" cy="40" r="28" fill="none" stroke="#f1e6d5" stroke-width="9"/><circle cx="74" cy="40" r="28" fill="none" stroke="#cdb69a" stroke-width="9"/></svg></span><b>Choicky</b><span>now</span></div>
+            <div class="top"><span class="ic"><svg width="16" height="11" viewBox="0 0 120 80"><circle cx="43.6" cy="40" r="28" fill="none" stroke="#f1e6d5" stroke-width="9"/><circle cx="76.4" cy="40" r="28" fill="none" stroke="#cdb69a" stroke-width="9"/></svg></span><b>Choicky</b><span>now</span></div>
             <h4>1h 12m on social media today</h4>
-            <p>You've reached your 1h limit: Instagram 42m, YouTube 21m, Reddit 9m. See what's on near you this week.</p>
+            <p>You've reached your 1h limit. See what's on near you this week.</p>
           </div>
+          <div class="burst" id="joinBurst"><i></i></div>
           <div class="tap" id="tap"><i class="ring"></i><i class="dot"></i></div>
         </div>
+        <div id="wipebar"></div>
+        <div id="glass"></div>
+        <div id="sheen"></div>
         <div id="island"></div>
       </div>
     </div>
-
-    <div id="chips"></div>
-    <div class="glass chip" id="going"><span class="ok"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>You're going · Thu 7:00 pm</div>
-    <div class="glass chip" id="metchip"><span class="d"></span>Met at Thursday bouldering</div>
   </div>
 
-  <div id="hud">
-    <div id="scrim"></div>
-    <div id="feedbg"></div>
-    <div class="big" id="counter">0m</div>
-    <div class="sub" id="counterSub">on social media today.</div>
-    <div class="big words" id="st1"><span class="w">Put</span> <span class="w">the</span> <span class="w">feed</span> <span class="w">down.</span></div>
-    <svg id="mark" viewBox="0 0 120 80">
-      <circle id="mA" cx="46" cy="40" r="30" fill="none" stroke="#f1e6d5" stroke-width="1.6" pathLength="1" stroke-dasharray="1 1"/>
-      <circle id="mB" cx="74" cy="40" r="30" fill="none" stroke="#cdb69a" stroke-width="1.6" pathLength="1" stroke-dasharray="1 1"/>
-      <path id="mL" d="M60 13.47a30 30 0 0 1 0 53.06 30 30 0 0 1 0-53.06z" fill="#cdb69a" fill-opacity=".35"/>
+  <div class="fill" id="scrim"></div>
+  <div class="fill" id="type"></div>
+
+  <div id="end">
+    <svg id="mk" viewBox="0 0 120 80">
+      <defs><filter id="soften" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4"/></filter></defs>
+      <path id="lens" d="M60 14.85A30 30 0 0 1 60 65.15 30 30 0 0 1 60 14.85z" fill="#cdb69a"/>
+      <g filter="url(#soften)" id="mkGlow">
+        <circle id="gA" cx="43.6" cy="40" r="30" fill="none" stroke="#fff1dc" stroke-width="3" pathLength="1" transform="rotate(180 43.6 40)"/>
+        <circle id="gB" cx="76.4" cy="40" r="30" fill="none" stroke="#e9d3b3" stroke-width="3" pathLength="1"/>
+      </g>
+      <circle id="rA" cx="43.6" cy="40" r="30" fill="none" stroke="#f1e6d5" stroke-width="2.4" pathLength="1" transform="rotate(180 43.6 40)"/>
+      <circle id="rB" cx="76.4" cy="40" r="30" fill="none" stroke="#cdb69a" stroke-width="2.4" pathLength="1"/>
+      <circle id="hA" r="2.6" fill="#fff8ee" filter="url(#soften)"/><circle id="hA2" r="1.3" fill="#fff"/>
+      <circle id="hB" r="2.6" fill="#fff8ee" filter="url(#soften)"/><circle id="hB2" r="1.3" fill="#fff"/>
     </svg>
-    <div class="big words" id="st2"><span class="w">Find</span> <span class="w">your</span> <span class="w">people.</span></div>
-    <div class="big words" id="st3"><span class="w">Then</span> <span class="w">go.</span></div>
-
-    <div class="cap" id="cNudge"><div class="eb">Screen-time nudge</div><h2>Scrolling again?</h2><p>Choicky taps you once when social apps pass the limit you set.</p></div>
-    <div class="cap" id="cPlans"><div class="eb">This week, near you</div><h2>Small plans.<br>Real people.</h2><p>Bouldering, board games, an easy 5k. Two to twenty people, hosted by someone like you.</p></div>
-    <div class="cap" id="cJoin"><div class="eb">One tap</div><h2>Say you're in.</h2><p>The venue shows once you're going.</p></div>
-    <div class="cap low" id="cMeet"><h2>Meet them in person.</h2></div>
-    <div class="cap" id="cWho"><div class="eb">Afterwards</div><h2>Say who came.</h2><p>Tick the people you met. Nobody sees who ticked whom.</p></div>
-    <div class="cap" id="cFirst"><div class="eb">Discover</div><h2>The people you met come first.</h2><p>They show up at the top, with the plan you shared.</p></div>
-    <div class="cap" id="cNext"><div class="eb">Chats</div><h2>Then plan the next one.</h2><p>No read receipts. No typing dots. Just the next plan.</p></div>
-    <div class="cap low" id="cCircle"><h2>Your circle, built offline.</h2></div>
-
-    <div id="endcard">
-      <div class="wm">Choicky</div>
-      <div class="tl">Find your people.</div>
-      <div class="ft">Free on Android · Open to everyone, 18+</div>
-    </div>
+    <div class="sw" id="wm"><span class="tx">Choicky</span></div>
+    <div id="ft">Free on Android · Open to everyone, 18+</div>
   </div>
-  <div id="fade"></div>
+
+  <div class="fill" id="flash"></div>
+  <div id="streak"></div>
+  <div class="fill" id="dim"></div>
+  <div class="fill" id="vig"></div>
+  <canvas class="fill" id="grain"></canvas>
+  <div class="fill" id="fade"></div>
 </div>
 
 <script>
 const Q = new URLSearchParams(location.search);
 const V = Q.get("fmt") === "v";
 const W = V ? 1080 : 1920, H = V ? 1920 : 1080;
-const DUR = 35;
+const DUR = 34;
 const $ = (id) => document.getElementById(id);
 const stage = $("stage");
 stage.style.width = W + "px"; stage.style.height = H + "px";
-
-// ---------------------------------------------------------------- layout
-const L = V ? {
-  phone: { x: 540, y: 1200, sw: 520 }, anchorY: 1200,
-  cap: { x: 80, y: 170, w: 920, align: "center", h: 92, p: 30, eb: 20 },
-  low: { y: 250 },
-  meet: { x: 540, y: 1060, r: 300, rOut: 430, av: 128 },
-  big: 136, sub: 40, counterY: 760, stY: 790, markW: 520,
-  chipR: 1.0,
-} : {
-  phone: { x: 1330, y: 540, sw: 400 }, anchorY: 540,
-  cap: { x: 150, y: 540, w: 760, align: "left", h: 104, p: 30, eb: 19 },
-  low: { y: 950 },
-  meet: { x: 960, y: 500, r: 250, rOut: 440, av: 120 },
-  big: 190, sub: 44, counterY: 360, stY: 420, markW: 560,
-  chipR: 1.0,
-};
-const k = L.phone.sw / 393;          // px per app dp
-const SH = 852 * k;                  // screen height
-const BEZ = 12;
-const phone = $("phone"), screen = $("screen"), frameEl = $("frame");
-phone.style.width = (L.phone.sw + BEZ * 2) + "px"; phone.style.height = (SH + BEZ * 2) + "px";
-phone.style.left = (L.phone.x - L.phone.sw / 2 - BEZ) + "px"; phone.style.top = (L.phone.y - SH / 2 - BEZ) + "px";
-screen.style.left = BEZ + "px"; screen.style.top = BEZ + "px";
-screen.style.width = L.phone.sw + "px"; screen.style.height = SH + "px"; screen.style.borderRadius = (56 * k) + "px";
-frameEl.style.borderRadius = (56 * k + BEZ) + "px";
-document.querySelectorAll(".dp").forEach((d) => { d.style.transform = `scale(${k})`; });
-$("island").style.transform = `scale(${k})`; $("island").style.transformOrigin = "50% 0";
-
-// Captions
-for (const c of document.querySelectorAll(".cap")) {
-  c.style.setProperty("--h", L.cap.h + "px"); c.style.setProperty("--p", L.cap.p + "px"); c.style.setProperty("--eb", L.cap.eb + "px");
-  c.style.width = L.cap.w + "px"; c.style.left = L.cap.x + "px"; c.style.textAlign = L.cap.align;
-  if (c.classList.contains("low")) {
-    c.style.left = "0px"; c.style.width = W + "px"; c.style.textAlign = "center";
-    c.style.top = L.low.y + "px"; c.style.setProperty("--h", (V ? 84 : 72) + "px");
-  } else if (V) { c.style.top = L.cap.y + "px"; }
-  else { c.style.top = L.cap.y + "px"; c.dataset.center = "1"; }
-}
-for (const id of ["counter", "st1", "st2", "st3"]) $(id).style.setProperty("--fs", (id === "counter" ? L.big * 1.25 : L.big) + "px");
-$("counter").style.top = L.counterY + "px";
-$("counterSub").style.top = (L.counterY + L.big * 1.25 + 24) + "px"; $("counterSub").style.fontSize = L.sub + "px";
-for (const id of ["st1", "st2", "st3"]) $(id).style.top = (L.stY) + "px";
-const mark = $("mark"); mark.style.width = L.markW + "px"; mark.style.height = (L.markW * 2 / 3) + "px";
-mark.style.left = (W / 2 - L.markW / 2) + "px"; mark.style.top = (L.stY + L.big / 2 - L.markW / 3) + "px";
-if (V) $("scrim").style.display = "block";
-const end = $("endcard");
-end.style.setProperty("--wm", (V ? 150 : 150) + "px"); end.style.setProperty("--tl", (V ? 64 : 60) + "px"); end.style.setProperty("--ft", (V ? 28 : 24) + "px");
-end.style.top = (V ? 1010 : 520) + "px";
+for (const c of document.querySelectorAll("canvas")) { c.width = W; c.height = H; }
 
 // ---------------------------------------------------------------- helpers
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -275,11 +209,12 @@ const E = {
   out: (x) => 1 - Math.pow(1 - x, 3),
   in: (x) => x * x * x,
   io: (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
+  sine: (x) => -(Math.cos(Math.PI * x) - 1) / 2,
   expo: (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x)),
-  back: (x) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); },
   quint: (x) => (x < .5 ? 16 * x ** 5 : 1 - Math.pow(-2 * x + 2, 5) / 2),
+  soft: (x) => { const c1 = .9, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); },
 };
-/** Keyframes: [[t, value, ease], ...]; the ease shapes the segment that ends at that key. Values are numbers or arrays. */
+/** Keyframes [[t, value, ease]]: the ease shapes the segment that ends at that key. Values are numbers or arrays. */
 function kf(t, keys) {
   if (t <= keys[0][0]) return keys[0][1];
   for (let i = 1; i < keys.length; i++) {
@@ -292,376 +227,418 @@ function kf(t, keys) {
   return keys[keys.length - 1][1];
 }
 const seg = (t, a, b, e = "io") => (E[e] || E.io)(clamp((t - a) / (b - a)));
-/** In at a, out by d: opacity, rise and blur. */
-function show(el, t, a, d, o = {}) {
-  const dy = o.dy ?? 46, din = o.din ?? .6, dout = o.dout ?? .45, bl = o.blur ?? 14;
-  const i = seg(t, a, a + din, "out"), u = seg(t, d - dout, d, "in");
-  const op = i * (1 - u);
-  el.style.opacity = op;
-  el.style.visibility = op <= 0.001 ? "hidden" : "visible";
-  const base = el.dataset.center ? " translateY(-50%)" : "";
-  el.style.transform = `translateY(${(1 - i) * dy - u * dy * .6}px) scale(${1 + (o.grow ?? 0) * u})` + base;
-  el.style.filter = (1 - i) * bl + u * bl > .1 ? `blur(${(1 - i) * bl + u * bl}px)` : "none";
-  return op;
-}
-/** Word-by-word rise for the big statements, out with a push toward the camera. */
-function words(el, t, a, d, o = {}) {
-  const ws = el.querySelectorAll(".w");
-  const u = seg(t, d - .45, d, "in");
-  el.style.visibility = t < a - .1 || t > d + .05 ? "hidden" : "visible";
-  el.style.transform = `scale(${1 + u * (o.push ?? .35)})`;
-  el.style.filter = u > .01 ? `blur(${u * 18}px)` : "none";
-  el.style.opacity = 1 - u;
-  ws.forEach((w, i) => {
-    const p = seg(t, a + i * .09, a + i * .09 + .55, "back");
-    const q = seg(t, a + i * .09, a + i * .09 + .35, "out");
-    w.style.opacity = q;
-    w.style.transform = `translateY(${(1 - p) * 0.6}em) skewY(${(1 - p) * 6}deg)`;
-  });
-}
+const bump = (t, a, peak, b) => (t <= a || t >= b ? 0 : t < peak ? E.sine((t - a) / (peak - a)) : 1 - E.sine((t - peak) / (b - peak)));
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-const dur = (m) => (m < 60 ? `${m}m` : m % 60 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h ${m % 60}m`);
+const vis = (el, on) => { el.style.visibility = on ? "visible" : "hidden"; return on; };
 
-/** A point on the phone screen, in app dp, as world coordinates. */
-const onScreen = (dx, dy) => [L.phone.x - L.phone.sw / 2 + dx * k, L.phone.y - SH / 2 + dy * k];
-/** Camera that puts screen point (dx, dy) where the phone normally sits, at zoom z. */
-function camOn(dx, dy, z, centre = false, r = 0) {
-  const [x, y] = onScreen(dx, dy);
-  const ax = centre ? W / 2 : L.phone.x, ay = centre ? H / 2 : L.anchorY;
-  return [x - (ax - W / 2) / z, y - (ay - H / 2) / z, z, r];
-}
-const HOME = [W / 2, H / 2, 1, 0];
-const M = L.meet;
+// ---------------------------------------------------------------- the phone
+const P = V ? { x: 540, y: 1236, sw: 500 } : { x: 1330, y: 540, sw: 400 };
+const k = P.sw / 393, SH = 852 * k, BEZ = V ? 14 : 12;
+const phone = $("phone"), screen = $("screen");
+phone.style.width = (P.sw + BEZ * 2) + "px"; phone.style.height = (SH + BEZ * 2) + "px";
+phone.style.left = (P.x - P.sw / 2 - BEZ) + "px"; phone.style.top = (P.y - SH / 2 - BEZ) + "px";
+screen.style.left = BEZ + "px"; screen.style.top = BEZ + "px";
+screen.style.width = P.sw + "px"; screen.style.height = SH + "px"; screen.style.borderRadius = (56 * k) + "px";
+$("frame").style.borderRadius = (56 * k + BEZ) + "px";
+document.querySelectorAll(".dp").forEach((d) => { d.style.transform = `scale(${k})`; });
+$("island").style.transform = `scale(${k})`; $("island").style.transformOrigin = "50% 0";
+const halo = $("halo"), HW = P.sw * 3.2;
+halo.style.width = HW + "px"; halo.style.height = HW + "px"; halo.style.left = (P.x - HW / 2) + "px"; halo.style.top = (P.y - HW / 2) + "px";
+/** A point on the phone screen, in app dp, as stage coordinates before the camera. */
+const onScreen = (dx, dy) => [P.x - P.sw / 2 + dx * k, P.y - SH / 2 + dy * k];
 
-// ---------------------------------------------------------------- build
-// Background feed of grey cards (scene 1)
-{
-  const fb = $("feedbg"), r = rng(7);
-  for (let c = 0; c < 9; c++) {
-    const col = document.createElement("div"); col.className = "col";
-    for (let i = 0; i < 16; i++) { const b = document.createElement("div"); b.className = "blk"; b.style.height = (120 + r() * 220) + "px"; col.appendChild(b); }
-    fb.appendChild(col);
-  }
-}
-// In-phone feed (scene 2)
+// The made-up feed in the opening
 {
   const f = $("feed"), r = rng(11);
-  const tones = [["#3d3530", "#1a1714"], ["#4a3b36", "#211a17"], ["#433a2f", "#1c1813"], ["#4a3a33", "#201915"], ["#3f3832", "#1b1815"]];
+  const tones = [["#3a3430", "#181513"], ["#433834", "#1d1816"], ["#3d362e", "#191612"], ["#423631", "#1c1714"], ["#39342f", "#181614"]];
   f.style.paddingTop = "62px";
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 16; i++) {
     const [a, b] = tones[i % tones.length];
     f.insertAdjacentHTML("beforeend", `<div class="post"><div class="hd"><div class="pf"></div><div style="flex:1"><div class="ln" style="width:${90 + r() * 60}px"></div><div class="ln" style="width:${50 + r() * 40}px;margin-top:6px;opacity:.6"></div></div></div>
       <div class="img" style="background:linear-gradient(${120 + r() * 90}deg, ${a}, ${b})"></div>
       <div class="act"><i></i><i></i><i></i></div><div class="ln" style="width:${180 + r() * 120}px;margin-top:10px"></div></div>`);
   }
 }
-// Who-came ticks: cover the real ticks, then tick them on screen
-{
-  const t = $("ticks");
-  [860, 907, 953].forEach((y, i) => {
-    t.insertAdjacentHTML("beforeend", `<div class="tick" id="tk${i}" style="left:43px;top:${y}px"><div class="off"></div><div class="on"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div></div>`);
-  });
-}
-// Avatars: placeholder portraits like the app's previews, no real faces
-const PEOPLE = [
-  ["Meera", "#b9826b", "#4a3029"], ["Kabir", "#9a8068", "#2b231d"], ["Neel", "#8c7a6a", "#26201b"], ["Zoya", "#a8786a", "#3a2521"], ["You", "#c9a66b", "#4d3b1f"],
-  ["Sana", "#7d7262", "#221e19"], ["Ira", "#b9826b", "#4a3029"], ["Dev", "#9a8068", "#2b231d"], ["Priya", "#c9a66b", "#4d3b1f"], ["Arjun", "#8c7a6a", "#26201b"], ["Tara", "#a8786a", "#3a2521"],
-];
-const avs = PEOPLE.map(([name, a, b], i) => {
-  const el = document.createElement("div"); el.className = "av";
-  const s = L.meet.av * (i < 5 ? 1 : .78);
-  el.innerHTML = `<div class="face" style="width:${s}px;height:${s}px"><svg viewBox="0 0 100 100"><defs><linearGradient id="g${i}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="100" height="100" fill="url(#g${i})"/><circle cx="50" cy="40" r="17" fill="rgba(0,0,0,.28)"/><ellipse cx="50" cy="96" rx="34" ry="30" fill="rgba(0,0,0,.28)"/></svg></div><div class="nm" style="top:${s / 2 + 12}px;font-size:${i < 5 ? 22 : 18}px">${name}</div>`;
-  $("avatars").appendChild(el);
-  return el;
+// Who came: cover the real ticks, then tick them on screen, each with a little light
+const TICK_Y = [860, 907, 953];
+TICK_Y.forEach((y, i) => {
+  $("ticks").insertAdjacentHTML("beforeend", `<div class="burst" id="tb${i}" style="left:43px;top:${y}px"><i></i></div>
+    <div class="tick" id="tk${i}" style="left:43px;top:${y}px"><div class="off"></div><div class="on"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div></div>`);
 });
-const net = $("net"); net.setAttribute("width", W); net.setAttribute("height", H);
-const PAIRS = [];
-for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) PAIRS.push([i, j, 0]);
-for (let o = 5; o < 11; o++) { const a = (o - 5) % 5, b = (o - 4) % 5; PAIRS.push([o, a, 1], [o, b, 1]); }
-PAIRS.push([5, 6, 2], [7, 8, 2], [9, 10, 2], [6, 7, 2]);
-const lines = PAIRS.map(() => { const l = document.createElementNS("http://www.w3.org/2000/svg", "line"); l.setAttribute("stroke", "white"); l.setAttribute("stroke-linecap", "round"); net.appendChild(l); return l; });
-// Hobby chips around the phone (scene 4)
-const CHIPS = V
-  ? [["Bouldering", -250, -620], ["Board games", 250, -560], ["Running", -300, -120], ["Pottery", 300, -40], ["Chess", -280, 380], ["Quizzing", 280, 460]]
-  : [["Bouldering", -290, -330], ["Board games", 300, -250], ["Running", -310, 20], ["Pottery", 320, 110], ["Chess", -280, 330], ["Quizzing", 290, 360]];
-const chips = CHIPS.map(([label]) => { const c = document.createElement("div"); c.className = "glass chip"; c.innerHTML = `<span class="d"></span>${label}`; $("chips").appendChild(c); return c; });
+// The thread: "Same time?" and "Neel and Zoya are in" light up
+const BUBBLES = [[261, 395, 118, 36], [12, 436, 290, 58]];
+BUBBLES.forEach(([x, y, w, h], i) => {
+  $("bubbles").insertAdjacentHTML("beforeend", `<div class="halo2" id="bh${i}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"></div>`);
+});
+
+// ---------------------------------------------------------------- the light
+// One beam, from above left, aimed past the phone. Dust lives in its coordinates.
+const BEAM = V ? { o: [-160, -240], aim: [780, 1240] } : { o: [-180, -300], aim: [1200, 820] };
+{
+  const [ox, oy] = BEAM.o, [ax, ay] = BEAM.aim;
+  BEAM.len = Math.hypot(ax - ox, ay - oy) * 1.5;
+  BEAM.ang = Math.atan2(ay - oy, ax - ox);
+  BEAM.spread = BEAM.len * .34;
+  const b = $("beam");
+  b.style.width = BEAM.len + "px"; b.style.height = (BEAM.spread * 2) + "px";
+  b.style.left = ox + "px"; b.style.top = (oy - BEAM.spread) + "px";
+  b.style.transform = `rotate(${BEAM.ang}rad)`;
+}
+const DUST = (() => {
+  const r = rng(29), out = [];
+  for (let i = 0; i < (V ? 130 : 150); i++) {
+    const near = r() < .12;
+    const g = (r() + r() + r() - 1.5) / 1.5; // roughly normal, -1..1
+    out.push({ u: .04 + r() * .96, v: g, su: .006 + r() * .012, ph: r() * 6.3, ph2: r() * 6.3, rad: near ? 3 + r() * 5 : .55 + r() * 1.3, near });
+  }
+  return out;
+})();
+const ORBS = (() => {
+  const r = rng(43), out = [];
+  const cols = [[255, 196, 140], [255, 214, 170], [241, 222, 196], [232, 168, 103], [255, 186, 120]];
+  const words = V ? [W / 2, 930, 520, 200] : [W / 2, 540, 560, 150];
+  while (out.length < (V ? 24 : 26)) {
+    const near = r() < .35;
+    const x = r() * W, y = near ? H * (.55 + r() * .5) : H * (.18 + r() * .5);
+    if (Math.abs(x - words[0]) < words[2] && Math.abs(y - words[1]) < words[3] && r() < .85) continue;
+    const rad = near ? (V ? 90 : 80) + r() * (V ? 110 : 90) : (V ? 18 : 14) + r() * 26;
+    out.push({ x, y, r: rad, a: near ? .05 + r() * .09 : .16 + r() * .22, c: cols[Math.floor(r() * cols.length)], ph: r() * 6.3, sp: (near ? 14 : 5) * (.6 + r() * .8) });
+  }
+  return out;
+})();
+const grainTiles = (() => {
+  const r = rng(5), tiles = [];
+  for (let n = 0; n < 4; n++) {
+    const c = document.createElement("canvas"); c.width = c.height = 256;
+    const x = c.getContext("2d"), d = x.createImageData(256, 256);
+    for (let i = 0; i < d.data.length; i += 4) { const g = 128 + ((r() + r() + r() - 1.5) * 70); d.data[i] = d.data[i + 1] = d.data[i + 2] = g; d.data[i + 3] = 255; }
+    x.putImageData(d, 0, 0); tiles.push(c);
+  }
+  return tiles;
+})();
+
+// ---------------------------------------------------------------- type
+const TY = V
+  ? { sm: 40, bg: 118, big: 150, side: { y: 410 }, center: { y: 930 } }
+  : { sm: 34, bg: 136, big: 176, side: { x: 150, y: 540 }, center: { y: 540 } };
+// [kind, html, sweep starts, sweep lasts]; out is when the group lets go.
+const GROUPS = {
+  g1: { at: "side", rows: [["sm", "Another evening,", .55, .85], ["bg", "<em>on your phone.</em>", .95, 1.2]], out: 2.75 },
+  g2: { at: "side", rows: [["sm", "Small plans,", 5.4, .7], ["bg", "<em>near you.</em>", 5.75, 1.0]], out: 7.85 },
+  g3: { at: "side", rows: [["bg", "You're <em>in.</em>", 9.5, .85]], out: 10.7 },
+  g4: { at: "center", rows: [["bg", "Thursday, 7 pm.", 11.8, 1.15], ["sm", "Your seat's saved.", 12.85, .8]], out: 14.3 },
+  g5: { at: "side", rows: [["sm", "Say who came.", 15.4, .7], ["bg", "See them <em>again.</em>", 15.75, 1.0]], out: 18.25 },
+  g6: { at: "side", rows: [["sm", "From strangers", 19.2, .7], ["bg", "to <em>regulars.</em>", 19.55, 1.0]], out: 20.95 },
+  g7: { at: "center", big: true, out: 25.3, od: .85,
+        rows: V ? [["bg", "Find your", 22.0, 1.1], ["bg", "<em>people.</em>", 22.5, 1.15]] : [["bg", "Find your <em>people.</em>", 22.0, 1.55]] },
+};
+function sweepable(el, html) {
+  el.innerHTML = `<span class="tx">${html}</span><span class="gl" aria-hidden="true">${html}</span><i class="fan"><b></b></i><i class="edge"></i>`;
+  return el;
+}
+for (const [id, g] of Object.entries(GROUPS)) {
+  const el = document.createElement("div"); el.className = "grp"; el.id = id; g.el = el;
+  const side = g.at === "side";
+  if (side && !V) { el.style.left = TY.side.x + "px"; el.style.alignItems = "flex-start"; el.style.top = TY.side.y + "px"; }
+  else { el.style.left = "0px"; el.style.width = W + "px"; el.style.alignItems = "center"; el.style.top = (side ? TY.side.y : TY.center.y) + "px"; }
+  g.rows.forEach(([kind, html]) => {
+    const r = sweepable(document.createElement("div"), html);
+    r.className = "sw " + kind;
+    r.style.setProperty("--sm", TY.sm + "px"); r.style.setProperty("--bg", (g.big ? TY.big : TY.bg) + "px");
+    el.appendChild(r);
+  });
+  $("type").appendChild(el);
+}
+const wm = $("wm"); sweepable(wm, "Choicky");
+const END = V ? { y: 760, mk: 360, wm: 132, ft: 30, gap: 46 } : { y: 300, mk: 300, wm: 124, ft: 26, gap: 38 };
+{
+  const e = $("end"); e.style.top = END.y + "px"; e.style.gap = END.gap + "px";
+  $("mk").setAttribute("width", END.mk); $("mk").setAttribute("height", END.mk * 2 / 3);
+  e.style.setProperty("--wm", END.wm + "px"); e.style.setProperty("--ft", END.ft + "px");
+}
+
+/** Lights a line from left to right: a bright edge, a fan of light behind it, a glow that fades. */
+function sweep(el, t, a, d, ease = "sine") {
+  if (!el._w) { el._w = el.offsetWidth; el._h = el.offsetHeight; el._p = el.querySelectorAll(":scope > *"); }
+  const [tx, gl, fan, edge] = el._p, w = el._w, pad = Math.max(120, el._h);
+  const p = seg(t, a, a + d, ease);
+  const X = -pad + (w + 2 * pad) * p, soft = Math.min(150, w * .32);
+  const m = `linear-gradient(90deg, #000 ${X - soft}px, transparent ${X}px)`;
+  tx.style.webkitMaskImage = tx.style.maskImage = m;
+  const e = p <= 0 || p >= 1 ? 0 : Math.pow(Math.sin(Math.PI * p), .6);
+  gl.style.webkitMaskImage = gl.style.maskImage = `linear-gradient(90deg, transparent ${X - 260}px, #000 ${X - 30}px, transparent ${X - 4}px)`;
+  gl.style.opacity = e * .95;
+  edge.style.left = X + "px"; edge.style.opacity = e;
+  const fw = Math.max(260, el._h * 3.2);
+  fan.style.left = (X - fw) + "px"; fan.style.width = fw + "px"; fan.style.opacity = e * .9;
+  return p;
+}
+function group(g, t) {
+  const first = g.rows[0][2];
+  const od = g.od ?? .5;
+  const u = seg(t, g.out, g.out + od, "in");
+  if (!vis(g.el, t >= first - .05 && t <= g.out + od + .02)) return;
+  g.rows.forEach(([, , a, d], i) => sweep(g.el.children[i], t, a, d));
+  const drift = (t - first) * (g.big ? 3 : 5);
+  g.el.style.opacity = 1 - u;
+  g.el.style.filter = u > .005 ? `blur(${u * 16}px)` : "none";
+  g.el.style.transform = `translateY(-50%) translateX(${V ? 0 : drift}px) translateY(${-u * 12 - (V ? drift * .4 : 0)}px) scale(${1 + (g.big ? .035 : .012) * seg(t, first, g.out + od, "lin")})`;
+}
 
 // ---------------------------------------------------------------- timeline
+const PH = [P.x, P.y, 1, P.x, P.y];
+/** Camera on screen point (dx, dy) at zoom z, put at stage point `at` (or left where it is). Phones zoom less. */
+const zoomTo = (dx, dy, z, at) => {
+  const [x, y] = onScreen(dx, dy);
+  const zz = V ? 1 + (z - 1) * .5 : z;
+  const [ax, ay] = at ? (V ? at.v : at.h) : [x, y];
+  return [x, y, zz, ax, ay];
+};
+const NOTIF_AT = { h: [1300, 410], v: [540, 1010] };
+// Camera: [focus x, focus y, zoom, anchor x, anchor y]: the focus point sits at the anchor. Cuts are two keys a hair apart.
 const CAM = [
-  [0, HOME], [3.0, HOME],
-  [4.6, HOME],
-  [5.5, camOn(196, 100, V ? 1.9 : 2.1, true), "quint"], [6.25, camOn(196, 104, V ? 1.95 : 2.16, true), "lin"],
-  [7.0, HOME, "quint"],
-  [7.4, HOME], [8.2, [L.phone.x, L.phone.y, .62, -4], "quint"], [9.7, [L.phone.x, L.phone.y, .56, -6], "lin"], [10.3, HOME, "quint"],
-  [11.5, [W / 2 + 8, H / 2 - 6, 1.03, 0], "lin"],
-  [12.35, camOn(196, 600, 1.5), "quint"], [13.7, camOn(196, 640, 1.56), "lin"], [14.4, camOn(196, 560, 1.32), "io"],
-  [15.15, [M.x, M.y, V ? 1.12 : 1.08, -4], "quint"], [19.0, [M.x, M.y, V ? .96 : .92, 3], "lin"],
-  [19.7, HOME, "quint"], [21.0, HOME], [23.2, camOn(196, 470, 1.18), "lin"],
-  [23.6, HOME, "io"], [25.0, HOME], [25.6, camOn(196, 426, 1.5), "quint"], [26.15, camOn(196, 426, 1.56), "lin"],
-  [26.6, camOn(196, 392, 1.5), "io"], [28.1, camOn(196, 392, 1.62), "lin"],
-  [28.9, [M.x, M.y, V ? .86 : .8, 0], "quint"], [31.6, [M.x, M.y, V ? .78 : .72, -3], "lin"],
-  [DUR, [M.x, M.y, .7, -4], "lin"],
+  [0, [P.x, P.y + 60, .9, P.x, P.y + 60]], [2.7, PH, "sine"], [3.0, PH],
+  [4.2, zoomTo(196, 112, 1.62, NOTIF_AT), "io"], [4.8, zoomTo(196, 112, 1.7, NOTIF_AT), "lin"],
+  [4.801, PH], [7.3, [P.x, P.y, 1.05, P.x, P.y], "lin"],
+  [8.95, zoomTo(196, 700, 1.26), "io"], [9.6, zoomTo(196, 700, 1.29), "lin"],
+  [10.9, [P.x, P.y, 1.06, P.x, P.y], "io"], [12.0, [P.x, P.y, 1.13, P.x, P.y], "io"],
+  [14.3, PH], [15.3, [P.x, P.y, 1.02, P.x, P.y], "out"],
+  [16.7, zoomTo(150, 505, 1.3), "io"], [18.25, zoomTo(150, 505, 1.34), "lin"],
+  [19.2, zoomTo(250, 440, 1.28), "io"], [20.9, zoomTo(250, 440, 1.33), "lin"],
+  [21.6, PH, "in"], [DUR, PH],
 ];
-
-// Screen layers: [id, from, to, how it arrives]
-const SCREENS = [
-  ["feed", 2.9, 6.55, "none"],
-  ["plans", 6.45, 12.15, "open"],
-  ["plan", 11.8, 13.95, "push"],
-  ["joined", 13.75, 15.3, "fade"],
-  ["checkin", 19.0, 23.9, "none"],
-  ["person", 23.55, 26.65, "push"],
-  ["thread", 26.3, 29, "push"],
-];
+// Light in the room, 0..1
+const BEAM_I = [[0, .05], [4.55, .05], [4.85, .9, "out"], [6.4, .72], [10.8, .72], [11.9, .32], [14.3, .32], [15.3, .86], [20.9, .86], [21.6, 1.08], [25.3, 1.08], [26.1, .2], [27.9, .55], [DUR, .5]];
+// Blooms: [peak, rise, fall, strength, where]
+const FLASHES = [[4.8, .5, .85, .95, "focus"], [9.22, .12, .75, .26, "join"], [21.5, .5, 1.0, .95, "center"], [27.9, .3, 1.2, .42, "mark"]];
+// Screens: [id, from, to]
+const SCREENS = [["feed", 0, 4.8], ["plans", 4.8, 7.9], ["plan", 7.4, 9.5], ["joined", 9.3, 12.3], ["checkin", 14.2, 19.15], ["thread", 18.5, 21.7]];
+const TAPS = [[4.2, 196, 112], [7.3, 190, 236], [9.2, 196, 751]];
+const TICKS = [16.9, 17.3, 17.7];
+const SHEENS = [5.1, 15.0, 19.2];
 
 function frame(t) {
-  // Light
-  $("beamA").style.left = (18 + 8 * Math.sin(t * .18)) + "%"; $("beamA").style.transform = `rotate(${18 + 4 * Math.sin(t * .23)}deg)`;
-  $("beamB").style.left = (66 + 6 * Math.sin(t * .15 + 2)) + "%"; $("beamB").style.transform = `rotate(${-22 + 4 * Math.sin(t * .2)}deg)`;
+  // ---- Camera
+  const [fx, fy, z, ax, ay] = kf(t, CAM);
+  const world = $("world");
+  world.style.transform = `translate(${ax}px, ${ay}px) scale(${z}) translate(${-fx}px, ${-fy}px)`;
+  const toStage = (x, y) => [ax + (x - fx) * z, ay + (y - fy) * z];
 
-  // Camera
-  const [cx, cy, z0, r] = kf(t, CAM);
-  const punch = [6.15, 11.62, 13.55].reduce((a, at) => a + (t > at && t < at + .5 ? Math.sin(Math.PI * (t - at) / .5) * .022 : 0), 0);
-  const z = z0 * (1 + punch);
-  $("world").style.transform = `translate(${W / 2}px, ${H / 2}px) scale(${z}) rotate(${r}deg) translate(${-cx}px, ${-cy}px)`;
-  $("world").style.opacity = 1 - seg(t, 31.2, 31.9, "in");
+  // ---- Bloom
+  let fl = 0, fxy = [W / 2, H / 2], big = false;
+  for (const [pk, ri, fa, s, where] of FLASHES) {
+    const f = bump(t, pk - ri, pk, pk + fa) * s;
+    if (f > fl) {
+      fl = f; big = s > .5;
+      fxy = where === "focus" ? toStage(...onScreen(196, 112)) : where === "join" ? toStage(...onScreen(196, 751))
+        : where === "mark" ? [W / 2, END.y + END.mk / 3] : [W / 2, H / 2];
+    }
+  }
+  $("flash").style.opacity = fl;
+  $("flash").style.background = `radial-gradient(circle at ${fxy[0]}px ${fxy[1]}px, rgba(255,248,236,1) 0, rgba(241,230,213,.8) ${V ? 12 : 9}%, rgba(205,182,154,.38) ${V ? 32 : 26}%, rgba(154,128,104,.12) 50%, transparent 72%)`;
+  const sk = $("streak");
+  sk.style.top = fxy[1] + "px"; sk.style.opacity = big ? clamp(fl * 1.15) : 0;
+  sk.style.transform = `scaleX(${.25 + .75 * fl}) scaleY(${.6 + fl})`;
+  const bloomF = fl > .01 ? `brightness(${1 + fl * .9}) blur(${fl * 7}px)` : "";
 
-  // ---- 1. The counter
+  // ---- The room
+  const bi = kf(t, BEAM_I);
+  $("beam").style.opacity = clamp(bi);
+  const warm = kf(t, [[0, .03], [4.6, .05], [5.2, .17], [10.8, .17], [11.9, .24], [14.3, .24], [15.3, .19], [21.0, .19], [21.8, .28], [25.3, .28], [26.2, .1], [28.0, .16], [DUR, .14]]);
+  const fpos = kf(t, [[0, V ? [50, 62] : [70, 50]], [10.8, V ? [50, 62] : [68, 50]], [11.9, [50, 55]], [14.3, [50, 55]], [15.3, V ? [50, 62] : [68, 50]], [21.0, V ? [50, 62] : [68, 50]], [21.8, [50, 50]], [DUR, [50, V ? 42 : 45]]]);
+  $("field").style.background = `radial-gradient(${V ? "90% 55%" : "60% 85%"} at ${fpos[0]}% ${fpos[1]}%, rgba(101,84,71,${warm * 1.6}), rgba(56,49,43,${warm}) 40%, transparent 72%),
+    radial-gradient(70% 60% at 12% 0%, rgba(154,128,104,${clamp(bi) * .14}), transparent 70%)`;
+  $("dim").style.opacity = bump(t, 25.2, 26.0, 26.9) * .4;
+
+  // Dust in the beam
   {
-    const fb = $("feedbg");
-    const off = 1150 * t - 120 * t * t;
-    fb.style.transform = `translateY(${-off}px)`;
-    fb.style.opacity = .55 * (1 - seg(t, 2.6, 3.3)) * seg(t, 0, .4);
-    fb.style.visibility = t > 3.4 ? "hidden" : "visible";
-    const m = Math.round(72 * E.expo(clamp((t - .35) / 2.1)));
-    $("counter").textContent = dur(m);
-    const push = seg(t, 2.85, 3.35, "in");
-    const c = $("counter");
-    c.style.opacity = seg(t, .05, .4, "out") * (1 - push);
-    c.style.transform = `scale(${1 + .06 * seg(t, 0, 2.8, "lin") + push * 2.2})`;
-    c.style.filter = push > .01 ? `blur(${push * 22}px)` : "none";
-    c.style.visibility = t > 3.4 ? "hidden" : "visible";
-    show($("counterSub"), t, .7, 3.0, { dy: 24 });
+    const c = $("dust").getContext("2d");
+    c.clearRect(0, 0, W, H);
+    c.globalCompositeOperation = "lighter";
+    const ca = Math.cos(BEAM.ang), sa = Math.sin(BEAM.ang), [ox, oy] = BEAM.o;
+    for (const d of DUST) {
+      let u = (d.u + d.su * t) % 1; if (u < .04) u += .04;
+      const v = d.v + .05 * Math.sin(t * .4 + d.ph);
+      const along = u * BEAM.len, across = v * BEAM.spread * (.06 + .94 * u) * .8;
+      const x = ox + ca * along - sa * across, y = oy + sa * along + ca * across;
+      const fall = clamp(u / .14) * (1 - clamp((u - .5) / .45));
+      const tw = .55 + .45 * Math.sin(t * 1.6 + d.ph2);
+      const b = clamp(bi) * Math.exp(-v * v * 2.4) * fall * tw;
+      if (b < .01) continue;
+      if (d.near) {
+        const g = c.createRadialGradient(x, y, 0, x, y, d.rad * 2.2);
+        g.addColorStop(0, `rgba(255,236,210,${b * .22})`); g.addColorStop(1, "rgba(255,236,210,0)");
+        c.fillStyle = g; c.beginPath(); c.arc(x, y, d.rad * 2.2, 0, 6.283); c.fill();
+      } else {
+        c.fillStyle = `rgba(255,242,222,${b * .85})`; c.beginPath(); c.arc(x, y, d.rad, 0, 6.283); c.fill();
+      }
+    }
+  }
+  // Bokeh: Thursday evening, out of focus
+  {
+    const c = $("bokeh").getContext("2d");
+    const g = seg(t, 11.0, 12.3, "out") * (1 - seg(t, 14.25, 15.25, "in"));
+    c.clearRect(0, 0, W, H);
+    if (vis($("bokeh"), g > .002)) {
+      c.globalCompositeOperation = "lighter";
+      for (const o of ORBS) {
+        const r = o.r * (.2 + .8 * g) * (1 + .05 * Math.sin(t * .7 + o.ph));
+        const x = o.x - (t - 11) * o.sp, y = o.y + Math.sin(t * .3 + o.ph) * 6;
+        const a = o.a * g * (.85 + .15 * Math.sin(t * 1.3 + o.ph));
+        const [R, G, B] = o.c;
+        const gr = c.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, `rgba(${R},${G},${B},${a * .85})`); gr.addColorStop(.78, `rgba(${R},${G},${B},${a})`); gr.addColorStop(1, `rgba(${R},${G},${B},0)`);
+        c.fillStyle = gr; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill();
+      }
+    }
   }
 
-  // ---- Phone presence
-  const pOp = kf(t, [[2.95, 0], [3.25, 1, "out"], [7.25, 1], [7.9, .3], [9.8, .3], [10.3, 1], [14.85, 1], [15.25, 0, "in"], [19.05, 0], [19.45, 1, "out"], [28.2, 1], [28.75, 0, "in"]]);
-  const pY = kf(t, [[2.95, H * .75], [3.95, 0, "expo"], [14.85, 0], [15.25, -60, "in"], [19.05, 90], [19.6, 0, "out"], [28.2, 0], [28.75, -80, "in"]]);
-  const pRX = kf(t, [[2.95, 34], [4.0, 0, "out"]]);
-  const pRY = kf(t, [[3.0, -18], [4.2, 0, "out"], [9.9, -16], [11.2, 0, "out"], [19.1, 14], [20.2, 0, "out"], [23.5, 0], [24.0, -7, "out"], [25.0, 0, "io"]]);
-  const pBlur = kf(t, [[7.3, 0], [7.9, 7], [9.7, 7], [10.2, 0]]);
-  phone.style.opacity = pOp;
-  phone.style.visibility = pOp < .002 ? "hidden" : "visible";
-  phone.style.transform = `perspective(2200px) translateY(${pY}px) rotateX(${pRX}deg) rotateY(${pRY}deg)`;
-  phone.style.filter = pBlur > .05 ? `blur(${pBlur}px)` : "none";
-
-  // ---- Screens
-  for (const [id, a, b, how] of SCREENS) {
+  // ---- The phone
+  {
+    const op = kf(t, [[0, 1], [11.15, 1], [12.0, 0, "in"], [14.25, 0], [15.0, 1, "out"], [20.95, 1], [21.55, 0, "in"]]);
+    const blur = kf(t, [[10.8, 0], [11.9, 24, "in"], [14.25, 24], [15.25, 0, "out"]]) + 12 * seg(t, 20.95, 21.55, "in");
+    const ry = kf(t, [[0, -20], [3.1, -7, "sine"], [4.8, -6], [4.801, 7], [6.2, 0, "out"], [10.8, 0], [12.0, -7], [14.25, 9], [15.6, 0, "out"], [18.4, 0], [19.4, -4], [20.9, -2], [21.55, 6, "in"]]);
+    const rx = kf(t, [[0, 12], [3.1, 3, "sine"], [4.8, 2], [4.801, 0], [20.95, 0], [21.55, 14, "in"]]);
+    const y = Math.sin(t * .55) * (V ? 8 : 6) - kf(t, [[20.95, 0], [21.6, H * .3, "in"]]);
+    phone.style.opacity = op;
+    vis(phone, op > .002);
+    phone.style.transform = `perspective(2400px) translateY(${y}px) rotateX(${rx}deg) rotateY(${ry}deg)`;
+    phone.style.filter = blur > .05 ? `blur(${blur}px)` : "none";
+    $("rim").style.opacity = clamp(bi * 1.0 + .08);
+    // The phone's own glow: cool and lonely in the dark, warmer once there's somewhere to be
+    const hs = kf(t, [[0, .5], [2.95, .55], [3.4, .9, "out"], [4.6, .9], [4.85, .45], [21.0, .45], [21.5, 0]]) * op;
+    const hw = seg(t, 3.0, 3.6);
+    halo.style.background = `radial-gradient(closest-side, rgba(${Math.round(200 + 41 * hw)},${Math.round(205 + 25 * hw)},${Math.round(215 - 2 * hw)},${.3 * hs}), rgba(154,128,104,${.1 * hs}) 40%, transparent)`;
+  }
+  // Screens
+  for (const [id, a, b] of SCREENS) {
     const el = $("L-" + id);
-    const on = t >= a && t < b;
-    el.style.visibility = on ? "visible" : "hidden";
-    if (!on) continue;
-    let x = 0, op = 1, sc = 1;
-    const d = how === "fade" ? .2 : .42;
-    const p = seg(t, a, a + d, how === "push" ? "quint" : "out");
-    if (how === "push") x = (1 - p) * L.phone.sw;
-    if (how === "fade") op = p;
-    if (how === "open") { sc = .9 + .1 * p; op = p; }
-    // Covered by the next screen pushing in: slide a little left and dim
-    const next = SCREENS.find((s) => s[1] > a && s[1] < b && s[3] === "push");
-    let dim = 0;
-    if (next) { const q = seg(t, next[1], next[1] + .42, "quint"); x -= q * L.phone.sw * .3; dim = q * .5; }
-    let scroll = 0;
-    if (id === "feed") scroll = 90 * (t - 2.9) + 140 * seg(t, 3.0, 4.2, "out");
-    if (id === "checkin") scroll = 398 * seg(t, 19.9, 21.0, "io");
-    if (id === "person") scroll = 991 * seg(t, 24.0, 25.2, "quint");
-    el.style.transform = `translateX(${x}px) translateY(${-scroll * k}px) scale(${sc})`;
-    el.style.transformOrigin = `50% ${(scroll * k + SH / 2)}px`;
+    if (!vis(el, t >= a && t < b)) continue;
+    let x = 0, op = 1, scroll = 0, dim = 0, mask = "";
+    if (id === "feed") scroll = 60 * t + 160 * seg(t, .2, 1.6, "out") + 90 * seg(t, 1.6, 3.4, "out");
+    if (id === "plans") { const q = seg(t, 7.4, 7.85, "quint"); x = -q * P.sw * .3; dim = q * .5; }
+    if (id === "plan") { const p = seg(t, 7.4, 7.85, "quint"); x = (1 - p) * P.sw; }
+    if (id === "joined") op = seg(t, 9.3, 9.55, "out");
+    if (id === "checkin") scroll = 398 - 120 * (1 - seg(t, 14.4, 16.2, "out"));
+    if (id === "thread") {
+      const p = seg(t, 18.5, 19.1, "sine"), X = -60 + (P.sw + 120) * p;
+      mask = p < 1 ? `linear-gradient(90deg, #000 ${X - 70}px, transparent ${X}px)` : "";
+    }
+    el.style.transform = `translateX(${x}px) translateY(${-scroll * k}px)`;
     el.style.opacity = op;
     el.style.filter = dim > .01 ? `brightness(${1 - dim})` : "none";
+    el.style.webkitMaskImage = el.style.maskImage = mask;
   }
-
-  // Notification
+  {
+    const wb = $("wipebar"), p = seg(t, 18.5, 19.1, "sine");
+    const X = -60 + (P.sw + 120) * p;
+    wb.style.left = X + "px"; wb.style.opacity = p > 0 && p < 1 ? Math.pow(Math.sin(Math.PI * p), .5) : 0;
+    vis(wb, p > 0 && p < 1);
+  }
+  // Sheen across the glass
+  {
+    let s = -1;
+    for (const a of SHEENS) if (t >= a && t < a + 1.3) s = seg(t, a, a + 1.3, "sine");
+    const sh = $("sheen");
+    sh.style.backgroundPosition = `${s < 0 ? -200 : 130 - 160 * s}% 0`;
+    sh.style.opacity = s < 0 ? 0 : 1;
+  }
+  // Notification: lands softly, glows warm, is tapped
   {
     const n = $("notif");
-    const inn = seg(t, 4.15, 4.75, "back"), out = seg(t, 6.3, 6.6, "in");
-    n.style.transform = `translateY(${-150 + 188 * inn - 190 * out}px) scale(${1 - out * .06})`;
-    n.style.opacity = clamp(inn * 3) * (1 - out);
-    n.style.visibility = t > 4.1 && t < 6.7 ? "visible" : "hidden";
+    const inn = seg(t, 3.0, 3.6, "soft"), g = bump(t, 3.2, 3.6, 4.6);
+    n.style.transform = `translateY(${-150 + 194 * inn}px)`;
+    n.style.opacity = clamp(inn * 2.5);
+    n.style.boxShadow = `inset 0 0 0 .6px rgba(241,230,213,${.18 + .3 * g}), 0 20px 40px -10px rgba(0,0,0,.7), 0 0 ${30 + 30 * g}px rgba(232,200,160,${.32 * g})`;
+    vis(n, t > 2.95 && t < 4.8);
   }
-  // Taps (screen dp, not scrolled)
+  // Taps
   {
-    const TAPS = [[6.15, 196, 104], [11.62, 190, 240], [13.55, 196, 752]];
-    const tp = $("tap");
-    let shown = false;
+    const tp = $("tap"); let on = false;
     for (const [at, x, y] of TAPS) {
-      if (t > at - .3 && t < at + .5 && x) {
-        shown = true;
+      if (t > at - .35 && t < at + .55) {
+        on = true;
         tp.style.left = x + "px"; tp.style.top = y + "px";
-        const pre = seg(t, at - .3, at, "out"), post = seg(t, at, at + .5, "out");
+        const pre = seg(t, at - .35, at, "out"), post = seg(t, at, at + .55, "out");
         const dot = tp.querySelector(".dot"), ring = tp.querySelector(".ring");
-        dot.style.opacity = pre * (1 - post); dot.style.transform = `scale(${.6 + .4 * pre - .25 * post})`;
-        ring.style.opacity = t > at ? (1 - post) : 0; ring.style.transform = `scale(${1 + post * 1.8})`;
+        dot.style.opacity = pre * (1 - post); dot.style.transform = `scale(${.7 + .3 * pre - .2 * post})`;
+        ring.style.opacity = t > at ? (1 - post) * .9 : 0; ring.style.transform = `scale(${1 + post * 1.6})`;
       }
     }
-    tp.style.visibility = shown ? "visible" : "hidden";
+    vis(tp, on);
   }
-  // Who came: ticks land one by one
-  [20.9, 21.35, 21.8].forEach((at, i) => {
-    const tk = $("tk" + i), p = seg(t, at, at + .4, "back");
-    tk.querySelector(".on").style.transform = `scale(${p})`;
-    tk.querySelector(".on").style.opacity = clamp(p * 2);
+  // Join: the button gives off light
+  {
+    const jb = $("joinBurst"), p = seg(t, 9.2, 10.3, "out");
+    jb.style.left = "196px"; jb.style.top = "751px";
+    const i = jb.firstElementChild, s = 60 + 640 * p;
+    i.style.width = s + "px"; i.style.height = s * .55 + "px"; i.style.opacity = (1 - p) * .9;
+    vis(jb, t > 9.2 && t < 10.3);
+  }
+  // Ticks land, each with a little light
+  TICKS.forEach((at, i) => {
+    const on = $("tk" + i).querySelector(".on"), p = seg(t, at, at + .45, "soft");
+    on.style.transform = `scale(${p})`; on.style.opacity = clamp(p * 2);
+    const b = $("tb" + i), q = seg(t, at, at + .9, "out");
+    const s = 20 + 160 * q, bi2 = b.firstElementChild;
+    bi2.style.width = bi2.style.height = s + "px"; bi2.style.opacity = (1 - q) * .95;
+    vis(b, t > at && t < at + .9);
   });
-  // Met-at glow on the profile row
-  {
-    const g = $("glow"), p = seg(t, 25.25, 25.7, "out"), u = seg(t, 26.2, 26.5);
-    g.style.left = "14px"; g.style.width = "365px"; g.style.top = "1397px"; g.style.height = "42px";
-    g.style.opacity = p * (1 - u) * (.75 + .25 * Math.sin(t * 9));
-  }
-
-  // Hobby chips
-  chips.forEach((c, i) => {
-    const [, dx, dy] = CHIPS[i];
-    const a = 10.15 + i * .12;
-    const p = seg(t, a, a + .6, "back"), u = seg(t, 12.0 + i * .05, 12.45 + i * .05, "in");
-    const fl = Math.sin(t * 1.3 + i) * 10;
-    const away = 1 + u * .35;
-    c.style.left = (L.phone.x + dx * away) + "px"; c.style.top = (L.phone.y + dy * away + fl) + "px";
-    c.style.opacity = clamp(p) * (1 - u);
-    c.style.transform = `scale(${.6 + .4 * p}) rotate(${(1 - p) * (i % 2 ? 8 : -8)}deg)`;
-    c.style.visibility = t > a - .05 && t < 12.6 ? "visible" : "hidden";
+  // The thread: two bubbles light up
+  [[19.55, 20.9], [20.0, 21.2]].forEach(([a, b], i) => {
+    const h = $("bh" + i), p = bump(t, a, a + .35, b);
+    h.style.opacity = p; vis(h, p > .002);
   });
-  // "You're going"
-  {
-    const g = $("going");
-    const [gx, gy] = onScreen(196, 690);
-    const p = seg(t, 13.85, 14.35, "back"), u = seg(t, 14.75, 15.05, "in");
-    g.style.left = gx + "px"; g.style.top = gy + "px";
-    g.style.opacity = clamp(p * 2) * (1 - u); g.style.transform = `scale(${.7 + .3 * p})`;
-    g.style.visibility = t > 13.8 && t < 15.1 ? "visible" : "hidden";
-  }
-  // "Met at" chip beside the zoomed row
-  {
-    const g = $("metchip");
-    const [rx, ry] = onScreen(196, 500);
-    const p = seg(t, 25.5, 26.0, "back"), u = seg(t, 26.2, 26.5, "in");
-    g.style.left = rx + "px"; g.style.top = ry + "px";
-    g.style.opacity = clamp(p * 2) * (1 - u); g.style.transform = `scale(${.75 + .25 * p})`;
-    g.style.visibility = t > 25.45 && t < 26.55 ? "visible" : "hidden";
-  }
-
-  // ---- 5 and 8. People and the circle
-  {
-    const pc = $("plancard");
-    const p = seg(t, 15.7, 16.3, "back"), u = seg(t, 18.9, 19.3, "in");
-    pc.style.left = M.x + "px"; pc.style.top = M.y + "px";
-    pc.style.opacity = clamp(p * 2) * (1 - u);
-    pc.style.transform = `scale(${.8 + .2 * p - .1 * u})`;
-    pc.style.visibility = t > 15.6 && t < 19.4 ? "visible" : "hidden";
-
-    const pos = [];
-    avs.forEach((el, i) => {
-      let x = M.x, y = M.y, op = 0, s = 1;
-      if (i < 5) {
-        const ang = -Math.PI / 2 + i * 2 * Math.PI / 5 + t * .05;
-        const a = 16.0 + i * .13;
-        const fly = seg(t, a, a + .9, "expo");
-        const rIn = kf(t, [[28.5, M.r], [29.4, M.r * .92, "io"]]);
-        const far = 1500;
-        const rr = rIn + (1 - fly) * far;
-        x = M.x + Math.cos(ang) * rr; y = M.y + Math.sin(ang) * rr * (V ? 1 : .82);
-        const inMeet = t >= 15.9 && t < 19.35, inCircle = t >= 28.4;
-        op = inMeet ? fly * (1 - seg(t, 18.95, 19.3, "in")) : inCircle ? seg(t, 28.4, 28.9) : 0;
-        if (inCircle) { const rr2 = rIn; x = M.x + Math.cos(ang) * rr2; y = M.y + Math.sin(ang) * rr2 * (V ? 1 : .82); }
-        s = .9 + .1 * fly;
-      } else {
-        const j = i - 5;
-        const ang = -Math.PI / 2 + (j + .5) * 2 * Math.PI / 6 - t * .03;
-        const a = 29.0 + j * .1;
-        const p = seg(t, a, a + .7, "back");
-        const rr = M.rOut * (.6 + .4 * p);
-        x = M.x + Math.cos(ang) * rr; y = M.y + Math.sin(ang) * rr * (V ? 1 : .82);
-        op = clamp(p * 1.5); s = .5 + .5 * p;
-      }
-      el.style.left = x + "px"; el.style.top = y + "px";
-      el.style.opacity = op; el.style.transform = `scale(${s})`;
-      el.style.visibility = op < .002 ? "hidden" : "visible";
-      pos.push([x, y, op]);
-    });
-    PAIRS.forEach(([a, b, tier], n) => {
-      const l = lines[n];
-      let p = 0;
-      if (tier === 0) p = t < 19.4 ? seg(t, 17.1 + n * .05, 17.6 + n * .05) : seg(t, 28.7 + n * .03, 29.2 + n * .03);
-      else p = seg(t, 29.7 + n * .03, 30.3 + n * .03);
-      const op = Math.min(pos[a][2], pos[b][2]);
-      const [x1, y1] = pos[a], [x2, y2] = pos[b];
-      l.setAttribute("x1", x1); l.setAttribute("y1", y1);
-      l.setAttribute("x2", x1 + (x2 - x1) * p); l.setAttribute("y2", y1 + (y2 - y1) * p);
-      l.setAttribute("stroke-width", tier === 0 ? 2 : 1.4);
-      l.setAttribute("stroke-opacity", (tier === 0 ? .42 : .26) * op * (p > 0 ? 1 : 0));
-    });
-    const cr = $("centerRings"), cw = V ? 230 : 210;
-    cr.setAttribute("width", cw); cr.setAttribute("height", cw * 2 / 3);
-    cr.style.left = (M.x - cw / 2) + "px"; cr.style.top = (M.y - cw / 3) + "px";
-    const rp = seg(t, 29.0, 30.1, "io");
-    $("crA").setAttribute("stroke-dashoffset", 1 - rp); $("crB").setAttribute("stroke-dashoffset", 1 - seg(t, 29.25, 30.35, "io"));
-    cr.style.opacity = t > 28.9 ? 1 : 0;
-  }
 
   // ---- Type
-  words($("st1"), t, 7.45, 8.55);
-  words($("st2"), t, 8.6, 10.05, { push: .25 });
-  words($("st3"), t, 15.05, 16.2, { push: .5 });
-  {
-    const p = seg(t, 8.5, 9.6, "io"), u = seg(t, 9.7, 10.1, "in");
-    $("mA").setAttribute("stroke-dashoffset", 1 - p); $("mB").setAttribute("stroke-dashoffset", 1 - seg(t, 8.7, 9.8, "io"));
-    $("mL").style.opacity = seg(t, 9.3, 9.7) * .9;
-    mark.style.opacity = (t > 8.45 ? 1 : 0) * (1 - u) * .4;
-    mark.style.transform = `scale(${1 + .08 * seg(t, 8.5, 10, "lin") + u * .3})`;
-    mark.style.visibility = t > 8.45 && t < 10.15 ? "visible" : "hidden";
-  }
-  show($("cNudge"), t, 3.55, 4.85);
-  show($("cPlans"), t, 10.35, 12.25);
-  show($("cJoin"), t, 12.5, 14.85);
-  show($("cMeet"), t, 17.0, 19.15, { dy: 30 });
-  show($("cWho"), t, 19.8, 23.35);
-  show($("cFirst"), t, 23.75, 26.2);
-  show($("cNext"), t, 26.45, 28.3);
-  show($("cCircle"), t, 29.4, 31.4, { dy: 30, grow: .06 });
+  for (const g of Object.values(GROUPS)) group(g, t);
+  $("type").style.filter = bloomF || "none";
+  $("world").style.filter = bloomF || "none";
 
-  // ---- 9. End card
+  // ---- End: the mark draws itself in light, then the name is lit
   {
-    const e = $("endcard");
-    const p = seg(t, 31.7, 32.5, "out");
-    e.style.opacity = p; e.style.visibility = t > 31.6 ? "visible" : "hidden";
-    e.style.transform = `translateY(${(1 - p) * 40}px) scale(${1 + .03 * seg(t, 31.7, DUR, "lin")})`;
-    e.style.filter = p < .99 ? `blur(${(1 - p) * 14}px)` : "none";
-    const wm = e.querySelector(".wm"), tl = e.querySelector(".tl"), ft = e.querySelector(".ft");
-    tl.style.opacity = seg(t, 32.2, 32.8); ft.style.opacity = seg(t, 32.6, 33.2);
-    // The mark returns above the wordmark
-    if (t > 31.6) {
-      const mw = V ? 360 : 300;
-      mark.style.width = mw + "px"; mark.style.height = (mw * 2 / 3) + "px";
-      mark.style.left = (W / 2 - mw / 2) + "px"; mark.style.top = (V ? 1010 - mw * 2 / 3 - 40 : 520 - mw * 2 / 3 - 30) + "px";
-      mark.style.visibility = "visible"; mark.style.opacity = seg(t, 31.6, 32.2);
-      mark.style.transform = "none";
-      $("mA").setAttribute("stroke-dashoffset", 1 - seg(t, 31.6, 32.5, "io")); $("mB").setAttribute("stroke-dashoffset", 1 - seg(t, 31.75, 32.65, "io"));
-      $("mA").setAttribute("stroke-width", 2.6); $("mB").setAttribute("stroke-width", 2.6);
-      $("mL").style.opacity = seg(t, 32.3, 32.8);
-    } else {
-      mark.style.width = L.markW + "px"; mark.style.height = (L.markW * 2 / 3) + "px";
-      const st2 = $("st2");
-      mark.style.left = (W / 2 - L.markW / 2) + "px"; mark.style.top = (st2.offsetTop + st2.offsetHeight / 2 - L.markW / 3) + "px";
-      $("mA").setAttribute("stroke-width", 1.6); $("mB").setAttribute("stroke-width", 1.6);
+    const e = $("end");
+    if (vis(e, t > 26.2)) {
+      const pa = seg(t, 26.35, 27.55, "sine"), pb = seg(t, 26.55, 27.75, "sine");
+      for (const [id, p] of [["rA", pa], ["gA", pa], ["rB", pb], ["gB", pb]]) { $(id).setAttribute("stroke-dasharray", `${p} 1`); }
+      const head = (cx, th, p, a, b2) => {
+        const x = cx + 30 * Math.cos(th), y = 40 + 30 * Math.sin(th), o = p > 0 && p < 1 ? 1 : 0;
+        for (const id of [a, b2]) { $(id).setAttribute("cx", x); $(id).setAttribute("cy", y); $(id).style.opacity = o; }
+      };
+      head(43.6, Math.PI + pa * 2 * Math.PI, pa, "hA", "hA2");
+      head(76.4, pb * 2 * Math.PI, pb, "hB", "hB2");
+      $("lens").style.opacity = seg(t, 27.5, 28.0) * .55;
+      $("mkGlow").style.opacity = .55 + .45 * bump(t, 27.4, 27.9, 29.2);
+      $("mk").style.transform = `scale(${1 + .03 * seg(t, 26.3, DUR, "lin")})`;
+      sweep(wm, t, 28.0, 1.0);
+      wm.style.opacity = 1;
+      const ft = $("ft"), q = seg(t, 28.95, 29.7, "out");
+      ft.style.opacity = q; ft.style.transform = `translateY(${(1 - q) * 10}px)`; ft.style.filter = q < .99 ? `blur(${(1 - q) * 8}px)` : "none";
+      e.style.filter = bloomF || "none";
     }
   }
-  // Fade in from and out to black, so the loop is seamless
-  $("fade").style.opacity = Math.max(1 - seg(t, 0, .35), seg(t, DUR - .6, DUR, "in"));
+
+  // ---- Grain, and the fades at each end
+  {
+    const c = $("grain").getContext("2d"), fi = Math.floor(t * 24);
+    c.clearRect(0, 0, W, H);
+    c.save(); c.translate(-((fi * 73) % 256), -((fi * 151) % 256));
+    c.fillStyle = c.createPattern(grainTiles[fi % 4], "repeat"); c.fillRect(0, 0, W + 256, H + 256);
+    c.restore();
+    $("grain").style.opacity = .24;
+  }
+  $("fade").style.opacity = Math.max(1 - seg(t, 0, .6, "sine"), seg(t, DUR - .9, DUR, "sine"));
 }
 
+// What the soundtrack hits (sound.py keeps the same times).
+window.CUES = { sweeps: Object.values(GROUPS).flatMap((g) => g.rows.map((r) => [r[2], r[3]])).concat([[28.0, 1.0]]), flashes: FLASHES.map((f) => f[0]), taps: TAPS.map((x) => x[0]), ticks: TICKS, notif: 3.0, wipe: 18.5 };
 window.DUR = DUR; window.W = W; window.H = H;
 window.seek = (t) => { frame(t); return t; };
-window.ready = Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]);
+window.ready = Promise.all([
+  document.fonts.load('400 100px "Instrument Serif"'), document.fonts.load('italic 400 100px "Instrument Serif"'),
+  document.fonts.load('700 100px "Inter Display"'), document.fonts.load('400 20px "Inter"'), document.fonts.load('600 20px "Inter"'),
+  ...[...document.images].map((i) => i.decode().catch(() => {})),
+]).then(() => document.fonts.ready);
 window.ready.then(() => {
   if (Q.has("t")) frame(parseFloat(Q.get("t")));
   else if (Q.has("play")) { const t0 = performance.now(); const loop = () => { frame(((performance.now() - t0) / 1000) % DUR); requestAnimationFrame(loop); }; loop(); }

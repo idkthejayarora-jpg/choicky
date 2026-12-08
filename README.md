@@ -86,13 +86,14 @@ from `server/Dockerfile`: the download page plus the social API
 ```
 railway.json        build server/Dockerfile, health check /healthz
 server/             Ktor + Postgres API; also serves the download page
-web/site/           the page; its buttons resolve to the latest release APK. Also the
-                    privacy policy, terms, community guidelines, safety, grievances and
-                    licences pages, which the app links to from Profile and sign-up.
-                    Photo slots (data-photo-slot) and the founder's note
-                    (data-placeholder) wait for real photos and words: see below
-web/film/           the 35-second film on the page; node web/film/render.js re-renders it
-                    (render.js audio re-makes only the sound)
+web/site/           the site: four pages (Home, How it works, Safety, Get the app) and
+                    the film; everything else (privacy, terms, guidelines, grievances,
+                    delete account, licences) sits in the menu and the footer. The app
+                    links to the legal pages from Profile and sign-up. The download
+                    buttons resolve to the latest release APK
+web/pages/make.py   writes the four pages, which share one header, menu and footer
+web/film/           the 34-second film on the home page; node web/film/render.js
+                    re-renders it (render.js audio re-makes only the sound)
 ```
 
 To deploy it:
@@ -120,13 +121,13 @@ To deploy it:
 | `APP_TIMEZONE` | optional | When "today" starts for the daily like limit. Default `Asia/Kolkata` |
 | `ADMIN_TOKEN` | optional | Opens the admin console at `/admin` (at least 24 characters). Without it the console stays off |
 
-**Filling the landing page's placeholders.** The page never shows invented
-people or stories. Each `<figure class="slot" data-photo-slot="…">` holds
-a designed placeholder: replace its `.slot-art` with an `<img>` of a real plan
-(with the people's permission) and drop the caption's "to come" tag. The
-founder's note (`data-placeholder="founder-note"`) is an outline until the
-founder writes it. Fonts load as WOFF2 from `web/site/type/` (converted from
-the app's OTFs, which stay as the fallback).
+**The site.** Black glass with the brand's warm browns (#171615 to #F1E6D5);
+sand is the accent and everything is checked for contrast on black. It sells
+one feeling, belonging, and never shows invented people, numbers or stories.
+Edit `web/pages/make.py` and run `python3 web/pages/make.py web/site` to change
+the four pages; `site.css` and `site.js` are shared. Headings are set in
+Instrument Serif (SIL Open Font License, in `web/site/type/`); body text is
+Inter as WOFF2, with the app's OTFs as the fallback.
 
 **Admin console.** Open `https://<your-domain>/admin` on a computer and paste
 `ADMIN_TOKEN`. It shows the server's and database's health, sign-ups,
@@ -207,10 +208,12 @@ server/       Social API (Ktor + Postgres): email accounts, photos, profiles,
 scripts/ci/   Emulator smoke test: against the real server, signs up, builds
               a profile, matches by swiping and chats; then the nudge.
 web/site/     Download page, served by the server on Railway.
-web/film/     The film: one HTML timeline over real app screens, rendered
+web/film/     The film: one HTML timeline over real app screens, lit like a
+              scene (a beam with dust, sweeps of light that reveal each line,
+              blooms and focus pulls between scenes, film grain), rendered
               frame by frame with Playwright and encoded with ffmpeg. Its
-              sound (sound.py) is synthesised on the same timeline with
-              numpy and scipy: no samples, nothing to license.
+              score and sound (sound.py) are synthesised on the same timeline
+              with numpy and scipy: no samples, nothing to license.
 ```
 
 Design choices worth knowing:

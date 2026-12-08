@@ -17,7 +17,7 @@ const opt = (name, d) => { const i = args.indexOf("--" + name); return i >= 0 ? 
 const which = ["h", "v", "both", "audio"].includes(args[0]) ? args[0] : "both";
 const FPS = Number(opt("fps", 30));
 const stills = opt("stills", null);
-const TYPES = { ".html": "text/html", ".webp": "image/webp", ".otf": "font/otf", ".js": "text/javascript" };
+const TYPES = { ".html": "text/html", ".webp": "image/webp", ".otf": "font/otf", ".woff2": "font/woff2", ".js": "text/javascript" };
 
 const server = http.createServer((req, res) => {
   const p = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
@@ -64,7 +64,7 @@ if (which === "audio") {
     if (stills) {
       for (const t of stills.split(",").map(Number)) {
         await page.evaluate((t) => window.seek(t), t);
-        await page.screenshot({ path: path.join(OUT, `../../film/still-${fmt}-${t}.png`) });
+        await page.screenshot({ path: path.join(process.env.STILLS || path.join(__dirname), `still-${fmt}-${t}.png`) });
       }
       console.log(fmt, "stills written");
       await page.close();
@@ -85,8 +85,8 @@ if (which === "audio") {
       "-map", "0:v:0", "-map", "1:a:0", "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-tune", "animation",
       "-pix_fmt", "yuv420p", ...AAC, "-shortest", "-movflags", "+faststart",
       path.join(OUT, name + ".mp4")], { stdio: "inherit" });
-    // Poster: the moment the film says what Choicky is.
-    await page.evaluate((t) => window.seek(t), 9.35);
+    // Poster: plans near you, in the warm light.
+    await page.evaluate((t) => window.seek(t), 7.2);
     await page.screenshot({ path: path.join(OUT, name + ".jpg"), type: "jpeg", quality: 86 });
     fs.rmSync(dir, { recursive: true, force: true });
     console.log(fmt, "done:", name + ".mp4", (fs.statSync(path.join(OUT, name + ".mp4")).size / 1048576).toFixed(1), "MB");
