@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Choicky Admin</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/admin.webmanifest">
+  <style>
+    @font-face { font-family: "Inter"; src: url("/fonts/inter_regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
+    @font-face { font-family: "Inter"; src: url("/fonts/inter_medium.otf") format("opentype"); font-weight: 500; font-display: swap; }
+    @font-face { font-family: "Inter"; src: url("/fonts/inter_semibold.otf") format("opentype"); font-weight: 600; font-display: swap; }
+    @font-face { font-family: "Inter Display"; src: url("/fonts/inter_display_bold.otf") format("opentype"); font-weight: 700; font-display: swap; }
+
+    /* Dark only, like the rest of Choicky. Chart roles follow the dark steps of the reference palette. */
+    :root {
+      color-scheme: dark;
+      --page: #000; --surface: #121212; --raised: #1a1a1a; --hair: rgba(255,255,255,.09); --hair2: rgba(255,255,255,.16);
+      --ink: #efefef; --ink2: #9c9c9c; --ink3: #6f6f6f;
+      --series: #338ced; --series-hover: #519ced;
+      --grid: #303030; --axis: #474747;
+      --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; --blue: #0a84ff;
+      --text: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --display: "Inter Display", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; }
+    html, body { background: var(--page); color: var(--ink); font-family: var(--text); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+    button, input, select { font: inherit; color: inherit; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 6px; }
+    [hidden] { display: none !important; }
+    a { color: inherit; }
+
+    /* Sign in */
+    .gate { min-height: 100vh; display: grid; place-items: center; padding: 24px;
+      background: radial-gradient(60% 50% at 50% 0%, rgba(255,255,255,.10), transparent 70%); }
+    .gate form { width: min(420px, 100%); padding: 32px; border-radius: 26px; background: linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
+      box-shadow: inset 0 0 0 1px var(--hair2), 0 30px 60px -30px #000; }
+    .gate h1 { font: 700 34px/1.05 var(--display); letter-spacing: -.035em; margin: 10px 0 8px; }
+    .gate p { color: var(--ink2); }
+    .gate label { display: block; margin: 22px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink3); }
+    .field { width: 100%; padding: 13px 14px; border-radius: 14px; border: 0; background: rgba(255,255,255,.06); box-shadow: inset 0 0 0 1px var(--hair2); outline: none; }
+    .field:focus { box-shadow: inset 0 0 0 1px rgba(255,255,255,.6); }
+    .check { display: flex; gap: 8px; align-items: center; margin-top: 14px; color: var(--ink2); font-size: 13px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 14px; border-radius: 999px; border: 0; cursor: pointer;
+      background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px var(--hair2); font-weight: 600; font-size: 13px; transition: background .15s; }
+    .btn:hover { background: rgba(255,255,255,.14); }
+    .btn.primary { background: #fff; color: #000; box-shadow: none; }
+    .btn.primary:hover { background: #e6e6e6; }
+    .btn.danger { background: rgba(220,60,61,.16); box-shadow: inset 0 0 0 1px rgba(220,60,61,.55); color: #ff8a8a; }
+    .btn.wide { width: 100%; padding: 13px; margin-top: 22px; font-size: 15px; }
+    .err { color: #ff8a8a; margin-top: 12px; min-height: 1.4em; }
+    .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--ink3); }
+
+    /* Shell */
+    .app { display: grid; grid-template-columns: 220px 1fr; min-height: 100vh; }
+    aside { position: sticky; top: 0; height: 100vh; padding: 22px 14px; border-right: 1px solid var(--hair); display: flex; flex-direction: column; gap: 4px; }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 20px; font: 700 18px var(--display); letter-spacing: -.02em; }
+    .brand img { width: 26px; height: 26px; }
+    nav button { width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px; border: 0; background: none; color: var(--ink2); cursor: pointer; font-weight: 500; }
+    nav button:hover { background: rgba(255,255,255,.05); color: var(--ink); }
+    nav button[aria-current="page"] { background: rgba(255,255,255,.09); color: var(--ink); }
+    aside .foot { margin-top: auto; display: grid; gap: 8px; }
+    main { padding: 22px 30px 60px; min-width: 0; }
+    header.top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
+    header.top h1 { font: 700 26px var(--display); letter-spacing: -.03em; margin-right: auto; }
+    .status { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px var(--hair); font-weight: 500; }
+    .status svg { width: 16px; height: 16px; }
+    .muted { color: var(--ink2); }
+    .small { font-size: 12.5px; color: var(--ink3); }
+
+    .banner { display: flex; gap: 12px; padding: 14px 16px; border-radius: 16px; margin-bottom: 18px; background: rgba(251,179,21,.08); box-shadow: inset 0 0 0 1px rgba(251,179,21,.4); }
+    .banner svg { flex: none; width: 20px; height: 20px; margin-top: 1px; }
+    .banner b { display: block; margin-bottom: 2px; }
+    .banner p { color: var(--ink2); }
+    .banner code { background: rgba(255,255,255,.08); padding: 1px 6px; border-radius: 6px; color: var(--ink); }
+
+    .card { background: var(--surface); border-radius: 18px; box-shadow: inset 0 0 0 1px var(--hair); padding: 18px 18px 16px; min-width: 0; }
+    .card h2 { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+    .card .sub { font-size: 12.5px; color: var(--ink2); margin-bottom: 14px; }
+    .grid { display: grid; gap: 14px; }
+    .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .filters { display: flex; gap: 8px; align-items: center; margin: 22px 0 14px; flex-wrap: wrap; }
+    .seg { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px var(--hair); }
+    .seg button { border: 0; background: none; padding: 6px 12px; border-radius: 999px; cursor: pointer; color: var(--ink2); font-weight: 500; }
+    .seg button[aria-pressed="true"] { background: rgba(255,255,255,.12); color: var(--ink); }
+
+    /* Hero + stat tiles */
+    .kpis { display: grid; grid-template-columns: minmax(220px, 1.3fr) repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .tile .label { font-size: 12.5px; color: var(--ink2); }
+    .tile .value { font: 600 28px/1.15 var(--text); letter-spacing: -.02em; margin-top: 6px; }
+    .tile .hint { font-size: 12.5px; color: var(--ink3); margin-top: 4px; }
+    .tile.hero .value { font-size: 52px; letter-spacing: -.035em; }
+    .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+
+    /* Charts */
+    .chart { position: relative; }
+    .chart svg { display: block; overflow: visible; }
+    .chart .tick { fill: var(--ink2); font-size: 11px; font-variant-numeric: tabular-nums; }
+    .chart .bar { fill: var(--series); transition: fill .12s; }
+    .chart .hit { fill: transparent; cursor: default; }
+    .chart .hit:hover + .bar, .chart .hit:focus + .bar { fill: var(--series-hover); }
+    .chart .hit:focus { outline: none; }
+    .chart .end { fill: var(--ink); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .tip { position: absolute; pointer-events: none; z-index: 5; padding: 8px 10px; border-radius: 10px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--hair2), 0 10px 30px rgba(0,0,0,.6); white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); }
+    .tip b { display: block; font-size: 15px; font-variant-numeric: tabular-nums; }
+    .tip span { color: var(--ink2); font-size: 12px; }
+    .ranks { display: grid; gap: 9px; }
+    .rank { display: grid; grid-template-columns: minmax(90px, 34%) 1fr; gap: 10px; align-items: center; font-size: 13px; }
+    .rank .name { color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rank .track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .rank .fill { height: 14px; background: var(--series); border-radius: 0 4px 4px 0; min-width: 2px; }
+    .rank .n { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .empty { color: var(--ink3); padding: 18px 0; }
+    details.data { margin-top: 12px; }
+    details.data summary { cursor: pointer; color: var(--ink2); font-size: 12.5px; }
+    details.data .scroll { max-height: 220px; overflow: auto; margin-top: 8px; }
+
+    /* Tables */
+    .tablewrap { overflow: auto; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--hair); }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--hair); white-space: nowrap; }
+    th { position: sticky; top: 0; background: #0d0d0d; font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); z-index: 1; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tbody tr.click { cursor: pointer; }
+    tbody tr.click:hover, tbody tr.click:focus { background: rgba(255,255,255,.04); outline: none; }
+    td .clip { display: inline-block; max-width: 280px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+    .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: rgba(255,255,255,.07); color: var(--ink2); }
+    .pager { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: var(--ink2); }
+
+    /* Person drawer */
+    .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 20; }
+    .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); z-index: 21; overflow: auto; padding: 24px; background: #0b0b0b; box-shadow: -1px 0 0 var(--hair2), -30px 0 60px rgba(0,0,0,.6); }
+    .drawer h2 { font: 700 26px var(--display); letter-spacing: -.03em; }
+    .drawer section { margin-top: 22px; }
+    .drawer h3 { font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink3); margin-bottom: 10px; }
+    .kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; }
+    .kv dt { color: var(--ink2); }
+    .photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .photo { position: relative; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: var(--raised); }
+    .photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .photo button { position: absolute; right: 6px; bottom: 6px; padding: 5px 9px; font-size: 12px; background: rgba(0,0,0,.78); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+    .photo button:hover { background: rgba(60,8,8,.9); }
+    .answer { padding: 10px 12px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--hair); margin-bottom: 8px; }
+    .answer .q { font-size: 12px; color: var(--ink2); }
+    .meter { height: 8px; border-radius: 999px; background: #1b3a5e; overflow: hidden; margin-top: 8px; }
+    .meter i { display: block; height: 100%; background: var(--series); border-radius: 999px; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; padding: 10px 16px; border-radius: 999px; background: #fff; color: #000; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+    .loading { opacity: .55; transition: opacity .2s; }
+
+    @media (max-width: 1100px) { .kpis { grid-template-columns: 1fr 1fr; } .tiles { grid-template-columns: 1fr 1fr; } .g3 { grid-template-columns: 1fr; } }
+    @media (max-width: 800px) { .app { grid-template-columns: 1fr; } aside { position: static; height: auto; flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--hair); } aside .foot { display: none; } .g2 { grid-template-columns: 1fr; } main { padding: 18px; } }
+  </style>
+</head>
+<body>
+
+<!-- Sign in with the ADMIN_TOKEN set on the server. -->
+<div class="gate" id="gate">
+  <form id="gateForm" autocomplete="off">
+    <div class="eyebrow">Choicky</div>
+    <h1>Admin</h1>
+    <p>Paste the <b>ADMIN_TOKEN</b> you set on Railway. It never leaves this browser except to talk to your server.</p>
+    <label for="key">Admin key</label>
+    <input class="field" id="key" type="password" spellcheck="false" autocomplete="off" required>
+    <label class="check"><input type="checkbox" id="remember" checked> Remember on this computer</label>
+    <button class="btn primary wide" type="submit">Open the console</button>
+    <div class="err" id="gateErr" role="alert"></div>
+  </form>
+</div>
+
+<div class="app" id="app" hidden>
+  <aside>
+    <div class="brand"><img src="/favicon.svg" alt="">Choicky Admin</div>
+    <nav aria-label="Sections">
+      <button data-view="overview" aria-current="page">Overview</button>
+      <button data-view="people">People</button>
+      <button data-view="plans">Plans</button>
+      <button data-view="reports">Reports</button>
+      <button data-view="server">Server</button>
+    </nav>
+    <div class="foot">
+      <button class="btn" id="installBtn" hidden>Install as desktop app</button>
+      <button class="btn" id="signOut">Sign out</button>
+    </div>
+  </aside>
+  <main>
+    <header class="top">
+      <h1 id="title">Overview</h1>
+      <span class="status" id="status" aria-live="polite"></span>
+      <span class="small" id="updated"></span>
+      <button class="btn" id="refresh">Refresh</button>
+    </header>
+    <div id="banner"></div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------- basics
+const $ = (id) => document.getElementById(id);
+const STORE = "choicky-admin-key";
+let key = localStorage.getItem(STORE) || sessionStorage.getItem(STORE) || "";
+let vitals = null;
+let zone = "Asia/Kolkata";
+let view = "overview";
+let range = 30;
+
+/** Builds an element. Text children are always text nodes: member-written data never becomes markup. */
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+const SVG = "http://www.w3.org/2000/svg";
+function s(tag, attrs, ...kids) {
+  const e = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v);
+  for (const c of kids.flat()) if (c != null) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+const icon = {
+  ok: () => s("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }, s("circle", { cx: 8, cy: 8, r: 7, fill: "var(--good)" }), s("path", { d: "M4.8 8.3l2.1 2.1 4.3-4.5", fill: "none", stroke: "#fff", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round" })),
+  warn: () => s("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }, s("path", { d: "M8 1.5l7 12.5H1z", fill: "var(--warning)" }), s("path", { d: "M8 6v3.6", stroke: "#0b0b0b", "stroke-width": 1.8, "stroke-linecap": "round" }), s("circle", { cx: 8, cy: 11.7, r: 1, fill: "#0b0b0b" })),
+  bad: () => s("svg", { viewBox: "0 0 16 16", "aria-hidden": "true" }, s("circle", { cx: 8, cy: 8, r: 7, fill: "var(--critical)" }), s("path", { d: "M5.5 5.5l5 5m0-5l-5 5", stroke: "#fff", "stroke-width": 1.8, "stroke-linecap": "round" })),
+};
+
+const nf = new Intl.NumberFormat("en-IN");
+const cf = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 });
+const num = (n) => (n >= 100000 ? cf.format(n) : nf.format(n));
+const fmtDate = (iso) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: zone }).format(new Date(iso));
+const fmtDay = (d, opts = { day: "numeric", month: "short" }) => new Intl.DateTimeFormat("en-IN", { ...opts, timeZone: "UTC" }).format(new Date(d + "T00:00:00Z"));
+function ago(iso) {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 90) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  if (s < 86400 * 45) return Math.round(s / 86400) + " d ago";
+  return fmtDay(iso.slice(0, 10), { day: "numeric", month: "short", year: "numeric" });
+}
+function duration(sec) {
+  const d = Math.floor(sec / 86400), hrs = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  return d ? `${d} d ${hrs} h` : hrs ? `${hrs} h ${m} min` : `${m} min`;
+}
+function toast(text) {
+  const t = h("div", { class: "toast", role: "status" }, text);
+  document.body.append(t);
+  setTimeout(() => t.remove(), 2600);
+}
+
+// ---------------------------------------------------------------- API
+class ApiError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
+async function api(path, opts = {}) {
+  const res = await fetch("/api/admin" + path, { ...opts, headers: { Authorization: "Bearer " + key, ...(opts.headers || {}) }, cache: "no-store" });
+  if (res.ok) return res.status === 204 ? null : opts.raw ? res : res.json();
+  let body = {};
+  try { body = await res.json(); } catch (_) { /* not JSON */ }
+  throw new ApiError(res.status, body.error || "http_" + res.status, body.message || "The server answered " + res.status + ".");
+}
+function handle(e) {
+  if (e.status === 401 || e.code === "admin_off") { signOut(e.message); return; }
+  toast(e.message || "Something went wrong.");
+  console.error(e);
+}
+async function download(dataset) {
+  try {
+    const res = await api("/export/" + dataset, { raw: true });
+    const blob = await res.blob();
+    const name = /filename="?([^";]+)/.exec(res.headers.get("Content-Disposition") || "")?.[1] || "choicky-" + dataset;
+    const a = h("a", { href: URL.createObjectURL(blob), download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (e) { handle(e); }
+}
+
+// ---------------------------------------------------------------- sign in / out
+$("gateForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  key = $("key").value.trim();
+  $("gateErr").textContent = "";
+  try {
+    vitals = await api("/vitals");
+    (($("remember").checked) ? localStorage : sessionStorage).setItem(STORE, key);
+    start();
+  } catch (e) {
+    $("gateErr").textContent = e.status === 401 ? "That key isn't right." : e.message;
+  }
+});
+function signOut(message) {
+  localStorage.removeItem(STORE); sessionStorage.removeItem(STORE);
+  key = ""; $("app").hidden = true; $("gate").hidden = false; $("key").value = "";
+  $("gateErr").textContent = typeof message === "string" ? message : "";
+}
+$("signOut").addEventListener("click", () => signOut());
+
+// Installable as its own window on desktop Chrome and Edge.
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; $("installBtn").hidden = false; });
+$("installBtn").addEventListener("click", async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; $("installBtn").hidden = true; });
+
+// ---------------------------------------------------------------- shell
+const TITLES = { overview: "Overview", people: "People", plans: "Plans", reports: "Reports", server: "Server" };
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => go(b.dataset.view)));
+$("refresh").addEventListener("click", () => render(true));
+function go(v) {
+  view = v;
+  document.querySelectorAll("nav button").forEach((b) => { if (b.dataset.view !== v) b.removeAttribute("aria-current"); else b.setAttribute("aria-current", "page"); });
+  $("title").textContent = TITLES[v];
+  history.replaceState(null, "", "#" + v);
+  render();
+}
+function setStatus() {
+  const st = vitals?.server?.status;
+  const [ic, text] = st === "ok" ? [icon.ok(), "Healthy"] : st === "no_database" ? [icon.warn(), "No database"] : [icon.bad(), "Database unreachable"];
+  $("status").replaceChildren(ic, text);
+  $("updated").textContent = "Updated " + new Intl.DateTimeFormat("en-IN", { timeStyle: "short", timeZone: zone }).format(new Date());
+  const b = $("banner");
+  if (st === "no_database") {
+    b.replaceChildren(h("div", { class: "banner", role: "status" }, icon.warn(), h("div", {},
+      h("b", {}, "The server has no database, so nobody can sign up yet."),
+      h("p", {}, "In Railway: add PostgreSQL to the project, then on the Choicky service set ", h("code", {}, "DATABASE_URL"), " to ", h("code", {}, "${{Postgres.DATABASE_URL}}"), " and deploy."))));
+  } else if (st && st !== "ok") {
+    b.replaceChildren(h("div", { class: "banner", role: "status" }, icon.bad(), h("div", {}, h("b", {}, "The database isn't answering."), h("p", {}, "Check the Postgres service in Railway."))));
+  } else b.replaceChildren();
+}
+async function start() {
+  $("gate").hidden = true; $("app").hidden = false;
+  zone = vitals?.server?.timezone || zone;
+  const fromHash = location.hash.slice(1);
+  go(TITLES[fromHash] ? fromHash : "overview");
+}
+let refreshing = false;
+async function render(force) {
+  const root = $("view");
+  root.classList.add("loading");
+  try {
+    if (force || !vitals || view === "overview" || view === "server") vitals = await api("/vitals");
+    zone = vitals.server.timezone || zone;
+    setStatus();
+    const ok = vitals.server.status === "ok";
+    const body = await ({ overview, people, plans, reports, server })[view](ok);
+    root.replaceChildren(body);
+  } catch (e) { handle(e); }
+  root.classList.remove("loading");
+}
+setInterval(() => { if (!$("app").hidden && (view === "overview" || view === "server") && !document.hidden && !refreshing) { refreshing = true; render().finally(() => (refreshing = false)); } }, 60000);
+
+// ---------------------------------------------------------------- charts
+let tipEl = null;
+function tip(host, x, y, value, label) {
+  if (!tipEl) tipEl = h("div", { class: "tip", role: "tooltip" });
+  tipEl.replaceChildren(h("b", {}, value), h("span", {}, label));
+  host.append(tipEl);
+  tipEl.style.left = x + "px"; tipEl.style.top = y + "px";
+}
+function untip() { tipEl?.remove(); }
+function niceMax(v) {
+  if (v <= 4) return 4;
+  const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p;
+  return (m <= 2 ? 2 : m <= 4 ? 4 : m <= 5 ? 5 : 10) * p;
+}
+
+/**
+ * One series per day: columns <= 24px, 4px rounded tops on a square baseline, hairline grid, hover and focus tooltips.
+ * Drawn at the card's real pixel width (and again when it resizes), so text stays 11px at any size.
+ */
+function columns(points, noun, { height = 180 } = {}) {
+  const wrap = h("div", { class: "chart" });
+  if (!points.length) return wrap;
+  const unit = (n) => (n === 1 ? noun.replace(/s$/, "") : noun);
+  const draw = (W) => {
+    const H = height, L = 34, R = 6, T = 18, B = 22;
+    const max = niceMax(Math.max(1, ...points.map((p) => p.n)));
+    const band = (W - L - R) / points.length;
+    const bw = Math.min(24, Math.max(2, band - 2));
+    const y = (v) => T + (H - T - B) * (1 - v / max);
+    const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": `${noun} per day, last ${points.length} days` });
+    const rows = H < 160 ? 2 : 4;
+    for (let i = 0; i <= rows; i++) {
+      const v = (max / rows) * i, yy = Math.round(y(v)) + 0.5;
+      svg.append(s("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: i === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }));
+      svg.append(s("text", { x: L - 8, y: yy + 3.5, "text-anchor": "end", class: "tick" }, num(v)));
+    }
+    const every = Math.ceil(points.length / Math.max(2, Math.floor((W - L) / 70)));
+    points.forEach((p, i) => {
+      const cx = L + band * i + band / 2, x = cx - bw / 2, top = y(p.n), base = y(0);
+      const hgt = base - top, r = Math.min(4, hgt, bw / 2);
+      const label = fmtDay(p.day, { weekday: "short", day: "numeric", month: "short" });
+      const hit = s("rect", { x: L + band * i, y: T, width: band, height: H - T - B, class: "hit", tabindex: 0, "aria-label": `${label}: ${p.n} ${unit(p.n)}` });
+      const show = () => tip(wrap, cx, top, nf.format(p.n) + " " + unit(p.n), label);
+      hit.addEventListener("pointerenter", show); hit.addEventListener("focus", show);
+      hit.addEventListener("pointerleave", untip); hit.addEventListener("blur", untip);
+      svg.append(hit);
+      svg.append(hgt > 0
+        ? s("path", { class: "bar", d: `M${x},${base}V${top + r}Q${x},${top} ${x + r},${top}H${x + bw - r}Q${x + bw},${top} ${x + bw},${top + r}V${base}Z` })
+        : s("rect", { class: "bar", x, y: base - 1, width: bw, height: 1, opacity: 0.35 }));
+      const todayX = L + band * (points.length - 1) + band / 2;
+      if (i % every === 0 && cx < todayX - 64) svg.append(s("text", { x: cx, y: H - 6, "text-anchor": "middle", class: "tick" }, fmtDay(p.day)));
+    });
+    // The latest day is labelled at its cap and on the axis; the axis, tooltip and table carry the rest.
+    const last = points[points.length - 1], lx = L + band * (points.length - 1) + band / 2;
+    svg.append(s("text", { x: lx, y: H - 6, "text-anchor": "end", class: "tick" }, "Today"));
+    svg.append(s("text", { x: lx, y: y(last.n) - 6, "text-anchor": "middle", class: "end" }, nf.format(last.n)));
+    wrap.replaceChildren(svg);
+  };
+  let drawn = 0;
+  new ResizeObserver(([e]) => { const w = Math.floor(e.contentRect.width); if (w > 0 && w !== drawn) { drawn = w; draw(w); } }).observe(wrap);
+  return wrap;
+}
+function dataTable(head, rows) {
+  return h("details", { class: "data" }, h("summary", {}, "Show the numbers"),
+    h("div", { class: "scroll tablewrap" }, h("table", {},
+      h("thead", {}, h("tr", {}, head.map((c, i) => h("th", { class: i ? "num" : null }, c)))),
+      h("tbody", {}, rows.map((r) => h("tr", {}, r.map((c, i) => h("td", { class: i ? "num" : null }, c))))))));
+}
+function chartCard(title, sub, points, noun, opts) {
+  const total = points.reduce((a, p) => a + p.n, 0);
+  return h("div", { class: "card" }, h("h2", {}, title), h("div", { class: "sub" }, sub ?? `${nf.format(total)} in ${points.length} days`),
+    columns(points, noun, opts), dataTable(["Day", noun[0].toUpperCase() + noun.slice(1)], points.slice().reverse().map((p) => [fmtDay(p.day, { day: "numeric", month: "short", year: "numeric" }), nf.format(p.n)])));
+}
+/** Ranked horizontal bars, one hue, largest first, the value at the tip. */
+function ranks(title, items, unit) {
+  const card = h("div", { class: "card" }, h("h2", {}, title));
+  const total = items.reduce((a, b) => a + b.n, 0);
+  card.append(h("div", { class: "sub" }, items.length ? `${nf.format(total)} ${unit}` : "Nothing yet"));
+  if (!items.length) return card;
+  const max = Math.max(...items.map((i) => i.n));
+  card.append(h("div", { class: "ranks" }, items.map((i) => {
+    const fill = h("span", { class: "fill" }); fill.style.width = `calc(${(i.n / max) * 100}% - 40px)`;
+    return h("div", { class: "rank", title: `${i.label}: ${nf.format(i.n)} (${Math.round((i.n / total) * 100)}%)` },
+      h("span", { class: "name" }, i.label), h("span", { class: "track" }, fill, h("span", { class: "n" }, nf.format(i.n))));
+  })));
+  return card;
+}
+
+// ---------------------------------------------------------------- views
+function tile(label, value, hint, hero) {
+  return h("div", { class: "card tile" + (hero ? " hero" : "") }, h("div", { class: "label" }, label), h("div", { class: "value" }, value), hint ? h("div", { class: "hint" }, hint) : null);
+}
+
+async function overview(ok) {
+  const c = vitals.counts;
+  if (!ok || !c) return h("div", { class: "card" }, h("h2", {}, "Nothing to show yet"), h("p", { class: "muted" }, "Numbers appear here once the server has its database."));
+  const [series, br] = await Promise.all([api("/series?days=" + range), api("/breakdowns")]);
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "–");
+  const seg = h("div", { class: "seg", role: "group", "aria-label": "Time range" }, [7, 30, 90].map((d) =>
+    h("button", { "aria-pressed": String(d === range), onclick: () => { range = d; render(); } }, `Last ${d} days`)));
+  return h("div", {},
+    h("div", { class: "kpis" },
+      tile("Accounts", nf.format(c.accounts), `${nf.format(c.completeProfiles)} with a complete profile (${pct(c.completeProfiles, c.accounts)})`, true),
+      tile("Active in the last 7 days", nf.format(c.active7d), `${nf.format(c.active24h)} today · ${nf.format(c.active30d)} in 30 days`),
+      tile("Sign-ups in the last 7 days", nf.format(c.signups7d), `${nf.format(c.signups24h)} today · ${nf.format(c.signups30d)} in 30 days`),
+      tile("Matches in the last 7 days", nf.format(c.matches7d), `${nf.format(c.matches)} in total`)),
+    h("div", { class: "tiles" },
+      tile("Upcoming plans", nf.format(c.plansUpcoming), `${nf.format(c.plansPast)} done · ${nf.format(c.plansCancelled)} cancelled`),
+      tile("Verified at plans", nf.format(c.verifiedAttendances), `${nf.format(c.planJoins)} plan joins`),
+      tile("Messages today", nf.format(c.messages24h), `${nf.format(c.messages)} in total (contents never shown)`),
+      tile("Reports in 7 days", nf.format(c.reports7d), `${nf.format(c.reports)} in total · ${nf.format(c.blocks)} blocks`)),
+    h("div", { class: "filters" }, seg),
+    h("div", { class: "grid" }, chartCard("Sign-ups per day", null, series.signups, "sign-ups", { height: 200 })),
+    h("div", { class: "grid g3", style: "margin-top:14px" },
+      chartCard("Swipes per day", null, series.swipes, "swipes", { height: 140 }),
+      chartCard("Matches per day", null, series.matches, "matches", { height: 140 }),
+      chartCard("Messages per day", null, series.messages, "messages", { height: 140 })),
+    h("div", { class: "grid g3", style: "margin-top:14px" },
+      ranks("People by city", br.cities, "profiles"),
+      ranks("What people are looking for", br.lookingFor, "profiles"),
+      ranks("Top hobbies", br.hobbies, "picks")));
+}
+
+const peopleState = { q: "", offset: 0, limit: 50 };
+async function people(ok) {
+  if (!ok) return h("div", { class: "card" }, h("p", { class: "muted" }, "No people until the server has its database."));
+  const page = await api(`/users?q=${encodeURIComponent(peopleState.q)}&offset=${peopleState.offset}&limit=${peopleState.limit}`);
+  const search = h("input", { class: "field", type: "search", placeholder: "Search name, email or ID", value: peopleState.q, style: "max-width:360px", "aria-label": "Search people" });
+  let timer;
+  search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { peopleState.q = search.value; peopleState.offset = 0; render(); }, 300); });
+  const head = ["Name", "Email", "Age", "Gender", "City", "Looking for", "Signed up", "Last active", "Photos", "Matches", "Plans", "Reports", "Credit"];
+  const rows = page.rows.map((u) => {
+    const tr = h("tr", { class: "click", tabindex: 0, "aria-label": `Open ${u.name || u.email}` },
+      h("td", {}, h("span", { class: "clip" }, u.name || "—")), h("td", {}, h("span", { class: "clip" }, u.email || "—")),
+      h("td", { class: "num" }, u.age ?? "—"), h("td", {}, u.gender || "—"), h("td", {}, u.city || "—"), h("td", {}, u.lookingFor || "—"),
+      h("td", {}, fmtDate(u.signedUpAt)), h("td", {}, ago(u.lastActiveAt)),
+      h("td", { class: "num" }, u.photos), h("td", { class: "num" }, u.matches), h("td", { class: "num" }, u.plans),
+      h("td", { class: "num" }, u.reportsAgainst), h("td", { class: "num" }, u.credit.toFixed(1)));
+    const open = () => person(u.id);
+    tr.addEventListener("click", open); tr.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+    return tr;
+  });
+  setTimeout(() => { if (peopleState.q) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); } });
+  return h("div", {},
+    h("div", { class: "filters" }, search, h("span", { class: "muted" }, `${nf.format(page.total)} ${page.total === 1 ? "person" : "people"}`),
+      h("span", { style: "margin-left:auto" }), h("button", { class: "btn", onclick: () => download("users.csv") }, "Export CSV")),
+    page.rows.length ? h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, head.map((c, i) => h("th", { class: i === 2 || i >= 8 ? "num" : null }, c)))), h("tbody", {}, rows)))
+      : h("p", { class: "empty" }, peopleState.q ? "Nobody matches that search." : "No accounts yet."),
+    pager(page, peopleState));
+}
+function pager(page, state) {
+  if (page.total <= state.limit) return null;
+  const from = state.offset + 1, to = Math.min(state.offset + state.limit, page.total);
+  return h("div", { class: "pager" },
+    h("button", { class: "btn", disabled: state.offset === 0 ? true : null, onclick: () => { state.offset = Math.max(0, state.offset - state.limit); render(); } }, "Previous"),
+    `${nf.format(from)}–${nf.format(to)} of ${nf.format(page.total)}`,
+    h("button", { class: "btn", disabled: to >= page.total ? true : null, onclick: () => { state.offset += state.limit; render(); } }, "Next"));
+}
+
+// A person's details in a drawer, with their photos and the two moderation actions.
+let photoUrls = [];
+function closeDrawer() { document.querySelectorAll(".scrim,.drawer").forEach((e) => e.remove()); photoUrls.forEach(URL.revokeObjectURL); photoUrls = []; }
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+async function person(id) {
+  closeDrawer();
+  let d;
+  try { d = await api("/users/" + encodeURIComponent(id)); } catch (e) { handle(e); return; }
+  const u = d.user;
+  const photos = h("div", { class: "photos" });
+  d.photos.forEach(async (pid) => {
+    const box = h("div", { class: "photo" });
+    photos.append(box);
+    try {
+      const res = await api("/photos/" + pid, { raw: true });
+      const url = URL.createObjectURL(await res.blob()); photoUrls.push(url);
+      box.append(h("img", { src: url, alt: `Photo of ${u.name || "this person"}` }),
+        h("button", { class: "btn danger", onclick: async () => {
+          if (!confirm("Remove this photo? It can't be undone.")) return;
+          try { await api("/photos/" + pid, { method: "DELETE" }); toast("Photo removed"); person(id); } catch (e) { handle(e); }
+        } }, "Remove"));
+    } catch (_) { box.append(h("p", { class: "small", style: "padding:10px" }, "Couldn't load")); }
+  });
+  const del = h("button", { class: "btn danger", onclick: async () => {
+    const typed = prompt(`Delete ${u.name || u.email}'s account? Their profile, photos, matches, messages and hosted plans go for good (the email and dates stay 180 days, as the law requires).\n\nType DELETE to confirm.`);
+    if (typed !== "DELETE") return;
+    try { await api("/users/" + encodeURIComponent(id), { method: "DELETE" }); toast("Account deleted"); closeDrawer(); render(true); } catch (e) { handle(e); }
+  } }, "Delete account");
+  const credit = h("div", { class: "meter", role: "meter", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": u.credit, "aria-label": "Reliability score" }, h("i", {}));
+  credit.firstChild.style.width = Math.max(0, Math.min(100, u.credit)) + "%";
+  const drawer = h("div", { class: "drawer", role: "dialog", "aria-modal": "true", "aria-label": u.name || u.email },
+    h("div", { style: "display:flex;justify-content:space-between;align-items:start;gap:12px" },
+      h("div", {}, h("div", { class: "eyebrow" }, "Person"), h("h2", {}, u.name || "No profile yet"), h("div", { class: "muted" }, u.email || "")),
+      h("button", { class: "btn", onclick: closeDrawer, "aria-label": "Close" }, "Close")),
+    h("section", {}, h("h3", {}, "Account"), h("dl", { class: "kv" })),
+    h("section", {}, h("h3", {}, "Reliability"), h("div", {}, h("b", {}, u.credit.toFixed(1)), h("span", { class: "muted" }, " of 100 · 50 is a newcomer · hidden from everyone, including them")), credit),
+    h("section", {}, h("h3", {}, `Photos (${d.photos.length})`), d.photos.length ? photos : h("p", { class: "muted" }, "No photos.")),
+    h("section", {}, h("h3", {}, "Hobbies"), h("div", { style: "display:flex;flex-wrap:wrap;gap:6px" }, d.hobbies.length ? d.hobbies.map((x) => h("span", { class: "tag" }, x)) : h("span", { class: "muted" }, "None yet"))),
+    h("section", {}, h("h3", {}, "Prompts"), d.answers.length ? d.answers.map((a) => h("div", { class: "answer" }, h("div", { class: "q" }, a.prompt), h("div", {}, a.text))) : h("p", { class: "muted" }, "None yet")),
+    h("section", {}, h("h3", {}, "Plans"), d.plans.length ? planTable(d.plans, false) : h("p", { class: "muted" }, "None.")),
+    h("section", {}, h("h3", {}, "Reports about them"), d.reports.length ? d.reports.map((r) => h("div", { class: "answer" }, h("div", { class: "q" }, `${fmtDate(r.at)} · from ${r.reporterName || "a deleted account"}`), h("div", {}, r.reason))) : h("p", { class: "muted" }, "None.")),
+    h("section", {}, h("h3", {}, "Moderation"), h("p", { class: "small", style: "margin-bottom:10px" }, "Message contents are never shown here. Deleting acts at once and is logged on the server."), del));
+  // The account details, as label and value pairs.
+  const kv = drawer.querySelector(".kv");
+  [["Age", u.age ?? "—"], ["Gender", u.gender || "—"], ["City", u.city || "—"], ["Looking for", u.lookingFor || "—"], ["Religion", d.religion || "—"],
+    ["Signed up", fmtDate(u.signedUpAt)], ["Last active", ago(u.lastActiveAt)], ["Matches", u.matches], ["Plans", u.plans], ["Reports against", u.reportsAgainst], ["ID", u.id]]
+    .forEach(([k, v]) => kv.append(h("dt", {}, k), h("dd", {}, String(v))));
+  document.body.append(h("div", { class: "scrim", onclick: closeDrawer }), drawer);
+  drawer.querySelector("button").focus();
+}
+
+function planTable(rows, withHost = true) {
+  const head = ["Starts", "Title", "Hobby", "City", "Area", withHost ? "Host" : null, "Going", "Came", "Status"].filter(Boolean);
+  return h("div", { class: "tablewrap" }, h("table", {},
+    h("thead", {}, h("tr", {}, head.map((c) => h("th", { class: c === "Going" || c === "Came" ? "num" : null }, c)))),
+    h("tbody", {}, rows.map((p) => {
+      const status = p.cancelled ? "Cancelled" : new Date(p.startsAt) > new Date() ? "Upcoming" : p.settled ? "Done" : "Checking in";
+      const tr = h("tr", withHost ? { class: "click", tabindex: 0 } : {},
+        h("td", {}, fmtDate(p.startsAt)), h("td", {}, h("span", { class: "clip" }, p.title)), h("td", {}, p.hobby), h("td", {}, p.city), h("td", {}, h("span", { class: "clip" }, p.area)),
+        withHost ? h("td", {}, p.hostName || "—") : null,
+        h("td", { class: "num" }, `${p.members}/${p.capacity}`), h("td", { class: "num" }, p.attended),
+        h("td", {}, h("span", { class: "tag" }, status), p.audience !== "EVERYONE" ? " " : null, p.audience !== "EVERYONE" ? h("span", { class: "tag" }, "Women only") : null));
+      if (withHost) { tr.addEventListener("click", () => person(p.hostId)); tr.addEventListener("keydown", (e) => { if (e.key === "Enter") person(p.hostId); }); }
+      return tr;
+    }))));
+}
+
+const planState = { when: "upcoming", offset: 0, limit: 50 };
+async function plans(ok) {
+  if (!ok) return h("div", { class: "card" }, h("p", { class: "muted" }, "No plans until the server has its database."));
+  const page = await api(`/plans?when=${planState.when}&offset=${planState.offset}&limit=${planState.limit}`);
+  const seg = h("div", { class: "seg", role: "group", "aria-label": "Which plans" }, [["upcoming", "Upcoming"], ["past", "Past"], ["cancelled", "Cancelled"], ["all", "All"]].map(([k, t]) =>
+    h("button", { "aria-pressed": String(k === planState.when), onclick: () => { planState.when = k; planState.offset = 0; render(); } }, t)));
+  return h("div", {},
+    h("div", { class: "filters" }, seg, h("span", { class: "muted" }, `${nf.format(page.total)} plans`), h("span", { style: "margin-left:auto" }),
+      h("button", { class: "btn", onclick: () => download("plans.csv") }, "Export CSV")),
+    page.rows.length ? planTable(page.rows) : h("p", { class: "empty" }, "No plans here."),
+    h("p", { class: "small", style: "margin-top:10px" }, "Click a plan to open its host."),
+    pager(page, planState));
+}
+
+const reportState = { offset: 0, limit: 50 };
+async function reports(ok) {
+  if (!ok) return h("div", { class: "card" }, h("p", { class: "muted" }, "No reports until the server has its database."));
+  const page = await api(`/reports?offset=${reportState.offset}&limit=${reportState.limit}`);
+  const rows = page.rows.map((r) => {
+    const tr = h("tr", r.reportedId ? { class: "click", tabindex: 0 } : {},
+      h("td", {}, fmtDate(r.at)), h("td", {}, r.reportedName || (r.reportedId ? "No profile" : "Deleted account")), h("td", {}, h("span", { class: "clip" }, r.reportedEmail || "—")),
+      h("td", {}, r.reporterName || (r.reporterId ? "No profile" : "Deleted account")), h("td", { style: "white-space:normal;min-width:260px" }, r.reason));
+    if (r.reportedId) { tr.addEventListener("click", () => person(r.reportedId)); tr.addEventListener("keydown", (e) => { if (e.key === "Enter") person(r.reportedId); }); }
+    return tr;
+  });
+  return h("div", {},
+    h("div", { class: "filters" }, h("span", { class: "muted" }, `${nf.format(page.total)} reports · acknowledge within 24 hours, resolve within 15 days`), h("span", { style: "margin-left:auto" }),
+      h("button", { class: "btn", onclick: () => download("reports.csv") }, "Export CSV")),
+    page.rows.length ? h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["When", "Reported", "Their email", "Reported by", "What happened"].map((c) => h("th", {}, c)))), h("tbody", {}, rows)))
+      : h("p", { class: "empty" }, "No reports. Good."),
+    pager(page, reportState));
+}
+
+async function server() {
+  const sv = vitals.server, db = vitals.database, c = vitals.counts;
+  const mem = h("div", { class: "meter", role: "meter", "aria-valuemin": 0, "aria-valuemax": sv.memoryMaxMb, "aria-valuenow": sv.memoryUsedMb, "aria-label": "Memory used" }, h("i", {}));
+  mem.firstChild.style.width = Math.min(100, (sv.memoryUsedMb / Math.max(1, sv.memoryMaxMb)) * 100) + "%";
+  const kv = (pairs) => h("dl", { class: "kv" }, pairs.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
+  const st = sv.status === "ok" ? [icon.ok(), " Healthy"] : sv.status === "no_database" ? [icon.warn(), " No database"] : [icon.bad(), " Database unreachable"];
+  return h("div", { class: "grid g2" },
+    h("div", { class: "card" }, h("h2", {}, "Server"), h("div", { class: "sub" }, "The Choicky service on Railway"),
+      kv([["Status", h("span", { class: "status", style: "padding:2px 10px" }, ...st)], ["Up for", duration(sv.uptimeSeconds)], ["Started", fmtDate(sv.startedAt)],
+        ["Version", sv.commit ? sv.commit.slice(0, 7) : "—"], ["Region", sv.region || "—"], ["Time zone", sv.timezone], ["Server time", fmtDate(sv.now)]]),
+      h("div", { style: "margin-top:14px" }, h("div", { class: "muted" }, `Memory: ${nf.format(sv.memoryUsedMb)} of ${nf.format(sv.memoryMaxMb)} MB`), mem)),
+    h("div", { class: "card" }, h("h2", {}, "Database"), h("div", { class: "sub" }, "PostgreSQL"),
+      db ? kv([["Response time", `${db.pingMs} ms`], ["Size", `${db.sizeMb} MB`], ["Schema version", String(db.schemaVersion)], ["PostgreSQL", db.postgres],
+        ["Photos stored", c ? nf.format(c.photos) : "—"], ["Swipes", c ? nf.format(c.swipes) + ` (${nf.format(c.likes)} likes)` : "—"],
+        ["Deleted accounts kept", c ? `${nf.format(c.deletedAccountsKept)} (email and dates only, 180 days)` : "—"]])
+        : h("p", { class: "muted" }, sv.status === "no_database" ? "Not connected: DATABASE_URL isn't set on the Choicky service." : "The database didn't answer.")),
+    h("div", { class: "card" }, h("h2", {}, "On your desktop"), h("div", { class: "sub" }, "Open this console like an app"),
+      h("p", { class: "muted" }, "In Chrome or Edge: the menu (⋮) → Cast, save and share → Install page as app. It then opens in its own window from your dock or Start menu."),
+      h("p", { class: "small", style: "margin-top:10px" }, "Anyone with the admin key can see this data. Keep it private, and change ADMIN_TOKEN on Railway if it ever leaks.")),
+    h("div", { class: "card" }, h("h2", {}, "Exports"), h("div", { class: "sub" }, "CSV files for Excel, Numbers or Google Sheets"),
+      h("div", { style: "display:flex;gap:8px;flex-wrap:wrap" }, h("button", { class: "btn", onclick: () => download("users.csv") }, "People CSV"),
+        h("button", { class: "btn", onclick: () => download("plans.csv") }, "Plans CSV"), h("button", { class: "btn", onclick: () => download("reports.csv") }, "Reports CSV")),
+      h("p", { class: "small", style: "margin-top:10px" }, "These files hold personal data. Store them privately and delete them when you're done.")));
+}
+
+// ---------------------------------------------------------------- go
+if (key) {
+  api("/vitals").then((v) => { vitals = v; start(); }).catch((e) => signOut(e.status === 401 ? "Sign in again: the admin key changed." : e.message));
+}
+</script>
+</body>
+</html>

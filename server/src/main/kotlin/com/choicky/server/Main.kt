@@ -42,6 +42,7 @@ import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
@@ -79,6 +80,14 @@ class Services(
     val photos: PhotoStore?,
     val siteDir: File?,
     val fontsDir: File?,
+    val admin: AdminStore? = null,
+    /** Null when ADMIN_TOKEN isn't set (or is too short): the admin API then answers 404. */
+    val adminKey: AdminKey? = null,
+    val clock: Clock = Clock.systemUTC(),
+    val zone: ZoneId = ZoneId.of("Asia/Kolkata"),
+    /** Railway's deploy details, shown in the admin console. */
+    val commit: String? = null,
+    val region: String? = null,
 )
 
 data class Config(
@@ -89,6 +98,10 @@ data class Config(
     val fontsDir: File?,
     /** Lowered only in tests, where hashing at full strength would make every sign-up slow. */
     val passwordIterations: Int = Passwords.DEFAULT_ITERATIONS,
+    /** Opens the admin console (/admin). At least [AdminKey.MIN_LENGTH] characters, or the console stays off. */
+    val adminToken: String? = null,
+    val commit: String? = null,
+    val region: String? = null,
 ) {
     companion object {
         fun fromEnv(env: Map<String, String> = System.getenv()): Config {
@@ -99,6 +112,9 @@ data class Config(
                 zone = ZoneId.of(v("APP_TIMEZONE") ?: "Asia/Kolkata"),
                 siteDir = File(v("SITE_DIR") ?: "site").takeIf { it.isDirectory },
                 fontsDir = File(v("FONTS_DIR") ?: "fonts").takeIf { it.isDirectory },
+                adminToken = v("ADMIN_TOKEN"),
+                commit = v("RAILWAY_GIT_COMMIT_SHA"),
+                region = v("RAILWAY_REPLICA_REGION"),
             )
         }
     }
@@ -108,6 +124,10 @@ fun services(cfg: Config, clock: Clock = Clock.systemUTC()): Services {
     val log = LoggerFactory.getLogger("choicky")
     val db = cfg.databaseUrl?.let { Db.connect(DbUrl.parse(it)).also(Db::migrate) }
     if (db == null) log.warn("DATABASE_URL is not set: serving the landing page only; the API answers 503.")
+    val adminKey = cfg.adminToken?.let { t ->
+        if (t.length >= AdminKey.MIN_LENGTH) AdminKey(t)
+        else null.also { log.warn("ADMIN_TOKEN is shorter than {} characters, so the admin console stays off.", AdminKey.MIN_LENGTH) }
+    }
     return Services(
         db = db,
         auth = db?.let { AuthService(it, clock, Passwords(cfg.passwordIterations)) },
@@ -116,6 +136,12 @@ fun services(cfg: Config, clock: Clock = Clock.systemUTC()): Services {
         photos = db?.let { PhotoStore(it) },
         siteDir = cfg.siteDir,
         fontsDir = cfg.fontsDir,
+        admin = db?.let { AdminStore(it, clock, cfg.zone, apiJson) },
+        adminKey = adminKey,
+        clock = clock,
+        zone = cfg.zone,
+        commit = cfg.commit,
+        region = cfg.region,
     )
 }
 
@@ -149,7 +175,7 @@ private fun housekeepingEvery10Minutes(plans: PlanStore, social: SocialStore) {
         }, 1, 10, TimeUnit.MINUTES)
 }
 
-private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+internal suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
 fun Application.choicky(s: Services) {
     val log = LoggerFactory.getLogger("api")
@@ -174,6 +200,10 @@ fun Application.choicky(s: Services) {
     install(RateLimit) {
         register(RateLimitName("auth")) {
             rateLimiter(limit = 20, refillPeriod = 1.minutes)
+            requestKey { it.request.origin.remoteHost }
+        }
+        register(RateLimitName("admin")) {
+            rateLimiter(limit = 300, refillPeriod = 1.minutes)
             requestKey { it.request.origin.remoteHost }
         }
         register(RateLimitName("api")) {
@@ -211,11 +241,23 @@ fun Application.choicky(s: Services) {
                 chatRoutes(s)
                 planRoutes(s)
             }
+            rateLimit(RateLimitName("admin")) {
+                route("/admin") { adminRoutes(s) }
+            }
         }
+
+        // The admin console's short address.
+        get("/admin") { call.respondRedirect("/admin.html") }
 
         s.siteDir?.let { dir ->
             staticFiles("/", dir) {
-                contentType { f -> if (f.extension == "otf") ContentType("font", "otf") else null }
+                contentType { f ->
+                    when (f.extension) {
+                        "otf" -> ContentType("font", "otf")
+                        "webmanifest" -> ContentType("application", "manifest+json")
+                        else -> null
+                    }
+                }
                 cacheControl { f ->
                     if (f.extension in setOf("webp", "svg", "png", "jpg", "otf", "mp4")) listOf(CacheControl.MaxAge(2_592_000)) else listOf(CacheControl.NoCache(null))
                 }
@@ -374,7 +416,7 @@ private fun Route.planRoutes(s: Services) {
     }
 }
 
-private fun <T> Services.need(x: T?): T = x ?: throw ApiException(503, "no_database", "Choicky Social isn't switched on for this server yet.")
+internal fun <T> Services.need(x: T?): T = x ?: throw ApiException(503, "no_database", "Choicky Social isn't switched on for this server yet.")
 
 private fun unauthorized() = ApiException(401, "unauthorized", "Sign in again.")
 
@@ -389,4 +431,4 @@ private suspend fun ApplicationCall.user(s: Services): UUID {
 
 private fun ApplicationCall.param(name: String): UUID = parameters[name]!!.toUuid()
 
-private fun String.toUuid(): UUID = runCatching { UUID.fromString(this) }.getOrElse { throw notFound() }
+internal fun String.toUuid(): UUID = runCatching { UUID.fromString(this) }.getOrElse { throw notFound() }

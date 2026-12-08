@@ -116,6 +116,14 @@ To deploy it:
 |---|---|---|
 | `DATABASE_URL` | for the API | The Railway reference to Postgres |
 | `APP_TIMEZONE` | optional | When "today" starts for the daily like limit. Default `Asia/Kolkata` |
+| `ADMIN_TOKEN` | optional | Opens the admin console at `/admin` (at least 24 characters). Without it the console stays off |
+
+**Admin console.** Open `https://<your-domain>/admin` on a computer and paste
+`ADMIN_TOKEN`. It shows the server's and database's health, sign-ups,
+activity, matches, plans and reports over time, and tables of people, plans
+and reports with CSV export. It can remove a photo or delete an account (both
+logged). It shows how many messages exist, never their contents. In Chrome or
+Edge, *Install page as app* gives it its own desktop window.
 
 Photos are stored in Postgres, re-encoded by the server (which also drops
 any location tags). That is fine for a pilot; past a few thousand people,

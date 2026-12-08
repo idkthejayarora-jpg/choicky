@@ -102,6 +102,8 @@ fun testJpeg(w: Int = 600, h: Int = 800, color: Color = Color(90, 120, 200), exi
     return jpeg.copyOfRange(0, 2) + byteArrayOf(0xFF.toByte(), 0xE1.toByte(), (len shr 8).toByte(), len.toByte()) + payload + jpeg.copyOfRange(2, jpeg.size)
 }
 
+private const val ADMIN = "test-admin-key-0123456789abcdef"
+
 class ServerTest {
     private val dbUrl = System.getenv("TEST_DATABASE_URL").orEmpty()
     private val clock = TestClock(Instant.parse("2026-12-07T06:00:00Z"))
@@ -127,13 +129,14 @@ class ServerTest {
         if (::services.isInitialized) services.db?.close()
     }
 
-    private fun config(databaseUrl: String? = dbUrl) = Config(
+    private fun config(databaseUrl: String? = dbUrl, adminToken: String? = ADMIN) = Config(
         port = 0,
         databaseUrl = databaseUrl,
         zone = ZoneOffset.UTC,
         siteDir = File("../web/site"),
         fontsDir = File("../app/src/main/res/font"),
         passwordIterations = 1_000,
+        adminToken = adminToken,
     )
 
     private fun run(s: Services? = null, block: suspend ApplicationTestBuilder.(HttpClient) -> Unit) = testApplication {
@@ -692,5 +695,106 @@ class ServerTest {
         c.post("/api/reports") { bearerAuth(stranger); json(ReportInput(hId, "Fake profile")) }
         repeat(2) { c.post("/api/reports") { bearerAuth(g); json(ReportInput(hId, "Rude at the meetup")) } }
         assertEquals(listOf(Triple(hId, "REPORTED", Credit.REPORTED)), events().filter { it.second == "REPORTED" })
+    }
+
+    // ---------------------------------------------------------------- admin console
+
+    @Test
+    fun admin_console_is_off_without_a_long_enough_token() {
+        val off = services(config(adminToken = null), clock.view())
+        try {
+            run(off) { c ->
+                val res = c.get("/api/admin/vitals") { bearerAuth(ADMIN) }
+                assertEquals(HttpStatusCode.NotFound, res.status)
+                assertEquals("admin_off", res.error().error)
+            }
+        } finally {
+            off.db?.close()
+        }
+        val short = services(config(adminToken = "too-short"), clock.view())
+        assertNull(short.adminKey)
+        short.db?.close()
+    }
+
+    @Test
+    fun admin_needs_the_right_key() = run { c ->
+        assertEquals(HttpStatusCode.Unauthorized, c.get("/api/admin/vitals").status)
+        assertEquals(HttpStatusCode.Unauthorized, c.get("/api/admin/vitals") { bearerAuth(ADMIN + "x") }.status)
+        val (user, _) = c.user("asha@example.com", profile("Asha"))
+        assertEquals(HttpStatusCode.Unauthorized, c.get("/api/admin/users") { bearerAuth(user) }.status, "a member's token isn't an admin key")
+        assertEquals(HttpStatusCode.OK, c.get("/api/admin/vitals") { bearerAuth(ADMIN) }.status)
+    }
+
+    @Test
+    fun admin_vitals_work_without_a_database() {
+        val landing = services(config(databaseUrl = null), clock.view())
+        run(landing) { c ->
+            val v = c.get("/api/admin/vitals") { bearerAuth(ADMIN) }.body<AdminVitals>()
+            assertEquals("no_database", v.server.status)
+            assertNull(v.counts)
+            assertEquals("no_database", c.get("/api/admin/users") { bearerAuth(ADMIN) }.error().error)
+        }
+    }
+
+    @Test
+    fun admin_sees_vitals_people_plans_and_reports_but_never_messages() = run { c ->
+        val (a, aId) = c.user("asha@example.com", profile("Asha"))
+        val (b, bId) = c.user("ben@example.com", profile("Ben", gender = Gender.MAN))
+        c.swipe(a, bId, like = true)
+        val match = assertNotNull(c.swipe(b, aId, like = true).match)
+        c.post("/api/matches/${match.id}/messages") { bearerAuth(a); json(MessageInput("A secret only Ben should read")) }
+        c.post("/api/plans") { bearerAuth(a); json(plan()) }
+
+        val v = c.get("/api/admin/vitals") { bearerAuth(ADMIN) }.body<AdminVitals>()
+        assertEquals("ok", v.server.status)
+        val n = assertNotNull(v.counts)
+        assertEquals(2, n.accounts)
+        assertEquals(2, n.completeProfiles)
+        assertEquals(1, n.matches)
+        assertEquals(1, n.messages)
+        assertEquals(1, n.plansUpcoming)
+        assertNotNull(v.database).also { assertTrue(it.schemaVersion >= 5) }
+
+        // Swipes are dated by the app's clock, so they land on "today" in the series.
+        val series = c.get("/api/admin/series?days=7") { bearerAuth(ADMIN) }.body<AdminSeries>()
+        assertEquals(7, series.swipes.size)
+        assertEquals(2, series.swipes.last().n)
+
+        // Reporting also blocks, which ends the match; the report itself stays visible.
+        c.post("/api/reports") { bearerAuth(b); json(ReportInput(aId, "=HYPERLINK(\"x\")")) }
+        assertEquals(1, c.get("/api/admin/vitals") { bearerAuth(ADMIN) }.body<AdminVitals>().counts!!.reports)
+        assertEquals("Pune", c.get("/api/admin/breakdowns") { bearerAuth(ADMIN) }.body<AdminBreakdowns>().cities.single().label)
+
+        val found = c.get("/api/admin/users?q=ASHA") { bearerAuth(ADMIN) }.body<AdminPage<AdminUser>>()
+        assertEquals(1, found.total)
+        assertEquals("asha@example.com", found.rows.single().email)
+        assertTrue(found.rows.single().credit < 50.0, "a report from her match cost her credit")
+        val detail = c.get("/api/admin/users/$aId") { bearerAuth(ADMIN) }
+        val text = detail.bodyAsText()
+        assertFalse("secret only Ben" in text, "message contents never reach the admin")
+        assertFalse("pbkdf2" in text, "nor password hashes")
+        val d = detail.body<AdminUserDetail>()
+        assertEquals(4, d.photos.size)
+        assertEquals(1, d.plans.size)
+        assertEquals(1, d.reports.size)
+        assertEquals(HttpStatusCode.OK, c.get("/api/admin/photos/${d.photos.first()}") { bearerAuth(ADMIN) }.status)
+
+        assertEquals(1, c.get("/api/admin/plans?when=upcoming") { bearerAuth(ADMIN) }.body<AdminPage<AdminPlan>>().total)
+        val csv = c.get("/api/admin/export/reports.csv") { bearerAuth(ADMIN) }
+        assertTrue(csv.headers[HttpHeaders.ContentDisposition].orEmpty().contains("choicky-reports-"))
+        assertTrue("'=HYPERLINK" in csv.bodyAsText(), "a formula from a member stays text in a spreadsheet")
+        assertEquals(HttpStatusCode.NotFound, c.get("/api/admin/export/secrets.csv") { bearerAuth(ADMIN) }.status)
+
+        // Removing a photo, then the account (which keeps only the 180-day registration record).
+        assertEquals(HttpStatusCode.NoContent, c.delete("/api/admin/photos/${d.photos.first()}") { bearerAuth(ADMIN) }.status)
+        assertEquals(3, c.get("/api/admin/users/$aId") { bearerAuth(ADMIN) }.body<AdminUserDetail>().photos.size)
+        assertEquals(HttpStatusCode.NoContent, c.delete("/api/admin/users/$aId") { bearerAuth(ADMIN) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, c.get("/api/me") { bearerAuth(a) }.status)
+        assertEquals(1, c.get("/api/admin/vitals") { bearerAuth(ADMIN) }.body<AdminVitals>().counts!!.deletedAccountsKept)
+    }
+
+    @Test
+    fun csv_quotes_and_defuses_cells() {
+        assertEquals("a,b\r\n\"x, y\",'=1+1\r\n\"say \"\"hi\"\"\",-5\r\n", csv(listOf("a", "b"), listOf(listOf("x, y", "=1+1"), listOf("say \"hi\"", -5))))
     }
 }
