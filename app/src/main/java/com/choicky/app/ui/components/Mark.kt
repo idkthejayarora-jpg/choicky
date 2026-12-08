@@ -50,9 +50,9 @@ private const val LINE = 3f
 private const val BOX_W = 82f
 private const val BOX_H = 56f
 
-// The light in the mark: amber, hot at its brightest
-private val Hot = Color(0xFFFFF1DC)
-private val Gold = Color(0xFFFFD9A6)
-private val Amber = Color(0xFFF4A85A)
-private val Deep = Color(0xFFE08A3E)
-private val Ember = Color(0xFFB9783F)
+// The light in the mark: soft peach and cream, hot at its brightest
+private val Hot = Color(0xFFFFF4E8)
+private val Gold = Color(0xFFF7DCC0)
+private val Amber = Color(0xFFEBC7A3)
+private val Deep = Color(0xFFD2AC87)
+private val Ember = Color(0xFFB8987A)

@@ -26,8 +26,8 @@ const L = [60 + D / 2, 40];   // the lit ring, right
 const h = Math.sqrt(R * R - (D / 2) ** 2);
 const LENS_TOP = [60, 40 - h], LENS_BOTTOM = [60, 40 + h];
 
-// The light: amber, hot at its brightest. The palette's browns are the room it lights.
-const C = { hot: "#FFF1DC", gold: "#FFD9A6", amber: "#F4A85A", deep: "#E08A3E", ember: "#B9783F", dusk: "#8A5A30", black: "#0B0907", ink: "#171615" };
+// The light: soft peach and cream, from the brand's browns, hot at its brightest.
+const C = { hot: "#FFF4E8", gold: "#F7DCC0", peach: "#EBC7A3", tan: "#D2AC87", sand: "#B8987A", dusk: "#8C7360", black: "#0B0907", ink: "#171615" };
 
 const f = (n) => String(+n.toFixed(3));
 const pt = (p) => `${f(p[0])} ${f(p[1])}`;
@@ -35,15 +35,15 @@ const pt = (p) => `${f(p[0])} ${f(p[1])}`;
 const ring = (c, r = R) => `M${f(c[0] + r)} ${f(c[1])}a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0Z`;
 const LENS = `M${pt(LENS_TOP)}A${R} ${R} 0 0 0 ${pt(LENS_BOTTOM)}A${R} ${R} 0 0 0 ${pt(LENS_TOP)}Z`;
 const grad = (id, x0, x1, stops) => `<linearGradient id="${id}" x1="${f(x0)}" y1="0" x2="${f(x1)}" y2="0" gradientUnits="userSpaceOnUse">${stops.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}"${a < 1 ? ` stop-opacity="${a}"` : ""}/>`).join("")}</linearGradient>`;
-const LIT_STOPS = [[0, C.deep], [0.55, C.amber], [0.86, C.gold], [1, C.hot]];
-const SHADOW_STOPS = [[0, C.dusk], [0.7, C.ember], [1, C.deep]];
+const LIT_STOPS = [[0, C.tan], [0.55, C.peach], [0.86, C.gold], [1, C.hot]];
+const SHADOW_STOPS = [[0, C.dusk], [0.7, C.sand], [1, C.tan]];
 
 // ---------------------------------------------------------------- the logo: flat
 // `w` is the ring's line in field units.
 function logo(id, w) {
   return {
     defs: grad(`${id}lit`, L[0] - R, L[0] + R, LIT_STOPS),
-    body: `<path d="${LENS}" fill="${C.amber}" fill-opacity=".24"/><path d="${ring(S)}" fill="none" stroke="${C.ember}" stroke-width="${f(w)}"/><path d="${ring(L)}" fill="none" stroke="url(#${id}lit)" stroke-width="${f(w)}"/>`,
+    body: `<path d="${LENS}" fill="${C.peach}" fill-opacity=".24"/><path d="${ring(S)}" fill="none" stroke="${C.sand}" stroke-width="${f(w)}"/><path d="${ring(L)}" fill="none" stroke="url(#${id}lit)" stroke-width="${f(w)}"/>`,
   };
 }
 const LOGO_W = 3;
@@ -54,7 +54,7 @@ const monoSvg = (fill) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${LO
 const ICON_SCALE = 64 * 0.74 / (2 * R + D);
 function iconSvg(rounded) {
   const l = logo("i", 3.6);
-  const bg = `<radialGradient id="room" cx="${f(32 + (D / 2) * ICON_SCALE + 6)}" cy="32" r="40" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#24170D"/><stop offset=".5" stop-color="#120D09"/><stop offset="1" stop-color="${C.black}"/></radialGradient>`;
+  const bg = `<radialGradient id="room" cx="${f(32 + (D / 2) * ICON_SCALE + 6)}" cy="32" r="40" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#211A15"/><stop offset=".5" stop-color="#120F0D"/><stop offset="1" stop-color="${C.black}"/></radialGradient>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Choicky</title><defs>${bg}${l.defs}</defs>
 ${rounded ? `<rect width="64" height="64" rx="14" fill="url(#room)"/><rect x=".5" y=".5" width="63" height="63" rx="13.5" fill="none" stroke="#F1E6D5" stroke-opacity=".08"/>` : `<rect width="64" height="64" fill="url(#room)"/>`}
 <g transform="translate(${f(32 - 60 * ICON_SCALE)} ${f(32 - 40 * ICON_SCALE)}) scale(${f(ICON_SCALE)})">${l.body}</g></svg>\n`;
@@ -67,8 +67,8 @@ function glow(id, w = 1.35) {
     defs: [
       grad(`${id}lit`, L[0] - R, L[0] + R, LIT_STOPS),
       grad(`${id}sh`, S[0] - R, S[0] + R, SHADOW_STOPS),
-      grad(`${id}glow`, L[0] - R, L[0] + R + 4, [[0, C.deep, 0.12], [0.6, C.deep, 0.35], [1, C.amber, 0.95]]),
-      grad(`${id}lens`, L[0] - R, S[0] + R, [[0, C.deep, 0], [0.55, C.deep, 0.16], [1, C.amber, 0.62]]),
+      grad(`${id}glow`, L[0] - R, L[0] + R + 4, [[0, C.tan, 0.12], [0.6, C.tan, 0.35], [1, C.peach, 0.95]]),
+      grad(`${id}lens`, L[0] - R, S[0] + R, [[0, C.tan, 0], [0.55, C.tan, 0.16], [1, C.peach, 0.62]]),
       blur("soft", 1.2), blur("bloom", 3.2), blur("edge", 0.35),
     ].join(""),
     // Classes name the parts the site and the film animate.
@@ -117,8 +117,8 @@ ${inner}
 const argb = (hex, a = 1) => `#${Math.round(a * 255).toString(16).padStart(2, "0").toUpperCase()}${hex.slice(1).toUpperCase()}`;
 const W_ICON = 3.4;
 // The rings reach 76 units across; at 0.66dp a unit they span 50dp, inside the 66dp safe zone.
-out("app/src/main/res/drawable/ic_launcher_foreground.xml", vec(108, group(108, 0.66, `        <path android:fillColor="${argb(C.amber, 0.24)}" android:pathData="${LENS}" />
-        <path android:strokeColor="${argb(C.ember)}" android:strokeWidth="${f(W_ICON)}" android:pathData="${ring(S)}" />
+out("app/src/main/res/drawable/ic_launcher_foreground.xml", vec(108, group(108, 0.66, `        <path android:fillColor="${argb(C.peach, 0.24)}" android:pathData="${LENS}" />
+        <path android:strokeColor="${argb(C.sand)}" android:strokeWidth="${f(W_ICON)}" android:pathData="${ring(S)}" />
         <path android:strokeWidth="${f(W_ICON)}" android:pathData="${ring(L)}">
             <aapt:attr name="android:strokeColor">
                 <gradient
@@ -138,8 +138,8 @@ out("app/src/main/res/drawable/ic_launcher_background.xml", vec(108, `    <path 
                 android:centerX="70"
                 android:centerY="54"
                 android:gradientRadius="72">
-                <item android:color="#FF24170D" android:offset="0" />
-                <item android:color="#FF120D09" android:offset="0.5" />
+                <item android:color="#FF211A15" android:offset="0" />
+                <item android:color="#FF120F0D" android:offset="0.5" />
                 <item android:color="${argb(C.black)}" android:offset="1" />
             </gradient>
         </aapt:attr>

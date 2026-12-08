@@ -11,8 +11,8 @@
         android:scaleY="0.66"
         android:translateX="14.4"
         android:translateY="27.6">
-        <path android:fillColor="#3DF4A85A" android:pathData="M60 18.646A25 25 0 0 0 60 61.354A25 25 0 0 0 60 18.646Z" />
-        <path android:strokeColor="#FFB9783F" android:strokeWidth="3.4" android:pathData="M72 40a25 25 0 1 0 -50 0a25 25 0 1 0 50 0Z" />
+        <path android:fillColor="#3DEBC7A3" android:pathData="M60 18.646A25 25 0 0 0 60 61.354A25 25 0 0 0 60 18.646Z" />
+        <path android:strokeColor="#FFB8987A" android:strokeWidth="3.4" android:pathData="M72 40a25 25 0 1 0 -50 0a25 25 0 1 0 50 0Z" />
         <path android:strokeWidth="3.4" android:pathData="M98 40a25 25 0 1 0 -50 0a25 25 0 1 0 50 0Z">
             <aapt:attr name="android:strokeColor">
                 <gradient
@@ -21,10 +21,10 @@
                     android:startY="40"
                     android:endX="98"
                     android:endY="40">
-                    <item android:color="#FFE08A3E" android:offset="0" />
-                    <item android:color="#FFF4A85A" android:offset="0.55" />
-                    <item android:color="#FFFFD9A6" android:offset="0.86" />
-                    <item android:color="#FFFFF1DC" android:offset="1" />
+                    <item android:color="#FFD2AC87" android:offset="0" />
+                    <item android:color="#FFEBC7A3" android:offset="0.55" />
+                    <item android:color="#FFF7DCC0" android:offset="0.86" />
+                    <item android:color="#FFFFF4E8" android:offset="1" />
                 </gradient>
             </aapt:attr>
         </path>

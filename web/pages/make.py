@@ -55,9 +55,9 @@ def page(path, file, title, desc, body, ld=False):
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
   <link rel="preload" href="/type/instrument_serif.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/type/inter_regular.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/site.css?v=2">
+  <link rel="stylesheet" href="/site.css?v=3">
   <script src="/liquid-glass.js?v=1" defer></script>
-  <script src="/site.js?v=2" defer></script>
+  <script src="/site.js?v=3" defer></script>
 {JSONLD if ld else ""}</head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -144,7 +144,7 @@ home = f"""    <section class="hero">
           </div>
           <p class="small" style="margin-top:22px">Free on Android · In testing in 14 cities in India</p>
         </div>
-        <div class="hero-art stage" data-glass-area="/img/glow.webp?v=2">
+        <div class="hero-art stage">
           <div class="bezel" data-glass><img src="/img/people.webp" alt="Choicky's Discover screen: Kabir, 28, here for friends, who shares bouldering, chess and coding" width="560" height="1214" fetchpriority="high"></div>
           <div class="note" data-glass aria-hidden="true">
             <div class="row1"><img src="/favicon.svg?v=2" alt="" width="18" height="18"><b>Choicky</b><span>now</span></div>

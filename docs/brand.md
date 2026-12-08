@@ -20,8 +20,8 @@ numbers.
 
 ## Two versions
 
-**The logo** is flat: the lit ring in a gradient from deep amber to pale gold,
-the shadow ring in a single ember, and the overlap tinted. Use it wherever the
+**The logo** is flat: the lit ring in a gradient from tan to pale cream,
+the shadow ring in a single sand, and the overlap tinted. Use it wherever the
 mark is small or has to be read quickly: the app icon, the favicon, the site's
 header and footer, the app's welcome screen, notifications.
 
@@ -49,11 +49,10 @@ backgrounds (a glow needs the dark).
 
 ## Colour
 
-The mark's light is amber: hot `#FFF1DC`, gold `#FFD9A6`, amber `#F4A85A`, deep
-`#E08A3E`, ember `#B9783F`, dusk `#8A5A30`. The rest of the brand is the room
-it lights: `#171615` `#38312B` `#655447` `#9A8068` `#CDB69A` `#F1E6D5`, with
-sand as the interface's accent. Amber stays in the mark; buttons and text stay
-sand and cream.
+The mark's light is soft peach and cream, from the brand's browns: hot `#FFF4E8`,
+gold `#F7DCC0`, peach `#EBC7A3`, tan `#D2AC87`, sand `#B8987A`, dusk `#8C7360`.
+The rest of the brand is the room it lights: `#171615` `#38312B` `#655447`
+`#9A8068` `#CDB69A` `#F1E6D5`, with sand as the interface's accent.
 
 ## Using it
 

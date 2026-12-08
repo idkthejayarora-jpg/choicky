@@ -2,8 +2,9 @@
    One ramp, from the brand palette: #171615 #38312B #655447 #9A8068 #CDB69A #F1E6D5.
    Cream is the text, sand is the accent (dark ink on it), clay labels, umber and bark only tint glass.
    Contrast on the page black: cream 15.9:1, sand 10.1:1, clay 5.3:1; ink on sand 9.3:1.
-   Real refracting glass (liquid-glass.js) runs in the areas marked data-glass-area, over a warm
-   glow in the same browns (img/glow.webp); everywhere else .glass is frosted CSS glass. */
+   Real refracting glass: liquid-glass.js paints a warm glow in the same browns behind the whole
+   page (img/glow-page-*.webp) and bends it through every [data-glass] (site.js marks the cards,
+   frames and glass buttons). Without WebGL2, .glass stays frosted CSS glass. */
 
 @font-face { font-family: "Instrument Serif"; src: url("/type/instrument_serif.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "Instrument Serif"; src: url("/type/instrument_serif_italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
@@ -31,6 +32,11 @@ body { min-height: 100vh; background: var(--night); color: var(--cream); font: 4
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: radial-gradient(70% 55% at 8% -8%, rgba(154,128,104,.26), rgba(101,84,71,.08) 45%, transparent 70%),
               radial-gradient(55% 45% at 100% 105%, rgba(101,84,71,.16), transparent 65%); }
+/* The glass canvas sits fixed behind everything; dark until its first frame. With the glass on, the
+   pieces lose their CSS edges and shadows: the canvas draws the real ones. */
+.liquid-glass-canvas { background: var(--night); }
+.lg [data-glass] { box-shadow: none; }
+.lg .glass[data-glass]::before { display: none; }
 img, svg, video { display: block; max-width: 100%; }
 img { height: auto; }
 a { color: inherit; }
@@ -181,8 +187,8 @@ footer .fine { display: flex; flex-wrap: wrap; justify-content: space-between; g
 .top .get { display: none; min-height: 44px; padding: 0 18px; font-size: 14.5px; }
 /* Home: the phone, with the moment the page is about */
 .hero-art { position: relative; justify-self: center; width: min(100%, 330px); }
-/* The hero's stage: liquid-glass.js paints a warm glow (img/glow.webp) and bends it through every [data-glass] inside. */
-.stage { position: relative; width: min(100%, 470px); aspect-ratio: 47 / 60; border-radius: 40px; background: #171615; }
+/* The hero's stage: the phone in a glass bezel, a glass notification and a glass pill of actions, over the page's glow. */
+.stage { position: relative; width: min(100%, 470px); aspect-ratio: 47 / 60; }
 .stage .bezel { position: absolute; left: 50%; top: 23%; width: 58%; translate: -50% 0; padding: 12px; border-radius: 46px; }
 .stage .bezel img { width: 100%; border-radius: 35px; }
 .stage .note { position: absolute; left: 6%; right: 6%; top: 5%; padding: 14px 18px 15px; border-radius: 26px; text-shadow: 0 1px 10px rgba(12,11,10,.55); }

@@ -12,12 +12,13 @@ document.documentElement.classList.add("js");
 window.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".js-year").forEach((e) => { e.textContent = new Date().getFullYear(); });
 
-  // Real glass: liquid-glass.js paints each [data-glass-area]'s background and bends it through
-  // the [data-glass] pieces inside. Without WebGL2 it falls back to frosted CSS glass.
+  // Real glass: liquid-glass.js paints a warm glow behind the whole page and bends it through
+  // every glass card, frame and button on it. Without WebGL2 they stay frosted CSS glass.
   if (window.LiquidGlass) {
-    document.querySelectorAll("[data-glass-area]").forEach((area) => {
-      LiquidGlass.create(area, { background: area.dataset.glassArea || "/img/glow.webp?v=2", rim: Number(area.dataset.rim) || 38 });
-    });
+    document.querySelectorAll("main .glass, main .btn.glassy").forEach((el) => el.setAttribute("data-glass", ""));
+    const tall = matchMedia("(orientation: portrait)").matches;
+    const glass = LiquidGlass.create({ background: tall ? "/img/glow-page-v.webp?v=1" : "/img/glow-page-h.webp?v=1" });
+    if (glass.supported) document.documentElement.classList.add("lg");
   }
 
   // The menu: everything that isn't one of the four pages lives here (and in the footer).
