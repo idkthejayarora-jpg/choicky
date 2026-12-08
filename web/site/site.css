@@ -1,7 +1,9 @@
 /* Choicky: warm black glass.
    One ramp, from the brand palette: #171615 #38312B #655447 #9A8068 #CDB69A #F1E6D5.
    Cream is the text, sand is the accent (dark ink on it), clay labels, umber and bark only tint glass.
-   Contrast on the page black: cream 15.9:1, sand 10.1:1, clay 5.3:1; ink on sand 9.3:1. */
+   Contrast on the page black: cream 15.9:1, sand 10.1:1, clay 5.3:1; ink on sand 9.3:1.
+   Real refracting glass (liquid-glass.js) runs in the areas marked data-glass-area, over a warm
+   glow in the same browns (img/glow.webp); everywhere else .glass is frosted CSS glass. */
 
 @font-face { font-family: "Instrument Serif"; src: url("/type/instrument_serif.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "Instrument Serif"; src: url("/type/instrument_serif_italic.woff2") format("woff2"); font-weight: 400; font-style: italic; font-display: swap; }
@@ -68,8 +70,8 @@ p { text-wrap: pretty; }
   font: 600 16px/1 var(--sans); letter-spacing: -.01em; text-decoration: none; cursor: pointer; transition: transform .25s var(--ease), background .25s, box-shadow .25s; }
 .btn:active { transform: scale(.98); }
 .btn svg { width: 18px; height: 18px; flex: none; }
-.btn.sand { background: var(--sand); color: var(--ink); box-shadow: 0 14px 34px -16px rgba(205,182,154,.55), inset 0 1px 0 rgba(255,255,255,.35); }
-.btn.sand:hover { background: #d8c4aa; }
+.btn.primary { background: var(--sand); color: var(--ink); box-shadow: 0 14px 34px -16px rgba(205,182,154,.55), inset 0 1px 0 rgba(255,255,255,.35); }
+.btn.primary:hover { background: #d8c4aa; }
 .btn.glassy { color: var(--cream); background: rgba(241,230,213,.06); box-shadow: inset 0 0 0 1px var(--edge-2); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .btn.glassy:hover { background: rgba(241,230,213,.11); }
 .ctas { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -179,7 +181,16 @@ footer .fine { display: flex; flex-wrap: wrap; justify-content: space-between; g
 .top .get { display: none; min-height: 44px; padding: 0 18px; font-size: 14.5px; }
 /* Home: the phone, with the moment the page is about */
 .hero-art { position: relative; justify-self: center; width: min(100%, 330px); }
-.hero-art .note { position: absolute; left: -30%; top: 42%; width: 268px; padding: 14px 16px 15px; border-radius: 22px; }
+/* The hero's stage: liquid-glass.js paints a warm glow (img/glow.webp) and bends it through every [data-glass] inside. */
+.stage { position: relative; width: min(100%, 470px); aspect-ratio: 47 / 60; border-radius: 40px; background: #171615; }
+.stage .bezel { position: absolute; left: 50%; top: 23%; width: 58%; translate: -50% 0; padding: 12px; border-radius: 46px; }
+.stage .bezel img { width: 100%; border-radius: 35px; }
+.stage .note { position: absolute; left: 6%; right: 6%; top: 5%; padding: 14px 18px 15px; border-radius: 26px; text-shadow: 0 1px 10px rgba(12,11,10,.55); }
+.stage .acts { position: absolute; left: 4.5%; top: 50%; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 999px; }
+.acts .a { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: rgba(241,230,213,.9); box-shadow: 0 6px 16px -8px rgba(0,0,0,.6); }
+.acts svg { width: 20px; height: 20px; fill: currentColor; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.acts .like { color: #c4463e; } .acts .talk { color: #b8743a; } .acts .talk svg { fill: none; stroke-width: 2; } .acts .save { color: #655447; }
+/* Without WebGL2, liquid-glass.js gives [data-glass] frosted CSS glass instead. */
 .note .row1 { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-3); }
 .note .row1 img { width: 18px; height: 18px; }
 .note .row1 b { flex: 1; font-weight: 600; color: var(--text-2); }
@@ -247,7 +258,6 @@ footer .fine { display: flex; flex-wrap: wrap; justify-content: space-between; g
   .two, .tips, .faq, .pair { grid-template-columns: 1fr; }
   .faq .head { position: static; }
   .hero-art { margin-top: 20px; }
-  .hero-art .note { left: -14%; }
 }
 @media (max-width: 760px) {
   .row { grid-template-columns: 1fr; }
@@ -272,9 +282,11 @@ footer .fine { display: flex; flex-wrap: wrap; justify-content: space-between; g
   .player .play { right: 16px; width: 44px; }
   .player.loud .sound { width: 44px; }
   .close .ctas .btn { width: min(100%, 360px); }
-  .hero-art { width: min(88%, 300px); }
-  .hero-art .note { left: -10%; width: 236px; top: 40%; }
-  .halo { inset: -8% -6%; }
+  .hero-art.stage { width: 100%; border-radius: 32px; }
+  .stage .note { padding: 12px 14px 13px; }
+  .stage .note p { font-size: 13.5px; }
+  .stage .acts { left: 3%; }
+  .acts .a { width: 38px; height: 38px; }
   .growth { grid-template-columns: 1fr; }
   .growth li { display: grid; grid-template-columns: 110px 1fr; gap: 16px; align-items: center; }
   .growth svg { width: 100%; height: auto; margin: 0; }
@@ -283,7 +295,7 @@ footer .fine { display: flex; flex-wrap: wrap; justify-content: space-between; g
   .lines span { margin: 0; }
   .two > div, .tips > div, .pair > div { padding: 26px 22px; }
   .steps { padding: 24px 20px 6px; }
-  .get .btn.sand { width: 100%; }
+  .get .btn.primary { width: 100%; }
 }
 
 /* The glowing mark at the end of the home page: the lit ring draws itself in light,

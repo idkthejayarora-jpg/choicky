@@ -55,8 +55,9 @@ def page(path, file, title, desc, body, ld=False):
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
   <link rel="preload" href="/type/instrument_serif.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/type/inter_regular.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/site.css?v=1">
-  <script src="/site.js?v=1" defer></script>
+  <link rel="stylesheet" href="/site.css?v=2">
+  <script src="/liquid-glass.js?v=1" defer></script>
+  <script src="/site.js?v=2" defer></script>
 {JSONLD if ld else ""}</head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -67,7 +68,7 @@ def page(path, file, title, desc, body, ld=False):
       <nav class="pages" aria-label="Pages">
         {links}
       </nav>
-      <a class="btn sand get" href="/get.html">Get the app</a>
+      <a class="btn primary get" href="/get.html">Get the app</a>
       <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu">{MENU_ICON}Menu</button>
     </div>
   </header>
@@ -115,7 +116,7 @@ GLOWMARK = (Path(__file__).parent / "glowmark.html").read_text().strip()
 
 
 def close(line="Somewhere this week, there's a seat <em>saved for you</em>.", cta=True, mark=False):
-    button = '<div class="ctas reveal"><a class="btn sand" href="/get.html">Find your people</a></div>' if cta else ""
+    button = '<div class="ctas reveal"><a class="btn primary" href="/get.html">Find your people</a></div>' if cta else ""
     glow = f'<div class="glowmark-wrap reveal">{GLOWMARK}</div>\n        ' if mark else ""
     return f"""    <section class="close">
       <div class="wrap">
@@ -138,17 +139,21 @@ home = f"""    <section class="hero">
           <h1 style="margin-top:24px">Find your <em>people.</em></h1>
           <p class="lede" style="margin:28px 0 36px">Small plans around the things you love, with people who love them too. Turn up once, and next time someone's saving you a seat.</p>
           <div class="ctas">
-            <a class="btn sand" href="/get.html">Find your people</a>
+            <a class="btn primary" href="/get.html">Find your people</a>
             <a class="btn glassy" href="#film"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>Watch the film</a>
           </div>
           <p class="small" style="margin-top:22px">Free on Android · In testing in 14 cities in India</p>
         </div>
-        <div class="hero-art">
-          <div class="halo" aria-hidden="true"></div>
-          {phone("people.webp", "Choicky's Discover screen: Kabir, 28, here for friends, who shares bouldering, chess and coding", eager=True)}
-          <div class="note glass" aria-hidden="true">
+        <div class="hero-art stage" data-glass-area="/img/glow.webp?v=2">
+          <div class="bezel" data-glass><img src="/img/people.webp" alt="Choicky's Discover screen: Kabir, 28, here for friends, who shares bouldering, chess and coding" width="560" height="1214" fetchpriority="high"></div>
+          <div class="note" data-glass aria-hidden="true">
             <div class="row1"><img src="/favicon.svg?v=2" alt="" width="18" height="18"><b>Choicky</b><span>now</span></div>
             <p><b>Kabir</b>: Same time next Thursday? I'll save you a spot.</p>
+          </div>
+          <div class="acts" data-glass aria-hidden="true">
+            <span class="a like"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7C19.5 15.9 12 20.5 12 20.5z"/></svg></span>
+            <span class="a talk"><svg viewBox="0 0 24 24"><path d="M20.5 3.5 3.8 10.2l6.4 2.6 2.6 6.4z"/><path d="m10.2 12.8 4.4-4.4"/></svg></span>
+            <span class="a save"><svg viewBox="0 0 24 24"><path d="M6.5 3.5h11v17L12 16.6l-5.5 3.9z"/></svg></span>
           </div>
         </div>
       </div>
@@ -389,7 +394,7 @@ get = f"""    <section class="hero">
           <div class="status"><span class="test">In testing</span><span>Android 8.0 and up</span><span>Free</span><span>14 cities in India</span></div>
           <p class="lede">Choicky is being tested, so it isn't on Google Play or the App Store yet. On Android, you install it straight from this page.</p>
           <div class="ctas" style="margin-top:32px">
-            <a class="btn sand" href="{APK}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Android</a>
+            <a class="btn primary" href="{APK}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Android</a>
           </div>
           <p class="meta js-meta">Free · Android 8.0 and up</p>
           <p class="platform js-platform" hidden>You're not on Android. Open this page on your Android phone to install Choicky.</p>

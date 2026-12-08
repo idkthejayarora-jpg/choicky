@@ -92,6 +92,11 @@ web/site/           the site: four pages (Home, How it works, Safety, Get the ap
                     links to the legal pages from Profile and sign-up. The download
                     buttons resolve to the latest release APK
 web/pages/make.py   writes the four pages, which share one header, menu and footer
+web/pages/glow.py   draws the warm glow (img/glow.webp) that the site's glass bends
+web/site/liquid-glass.js
+                    real refracting glass, by DivveFlow (@divwitholly): a WebGL2 canvas
+                    paints a [data-glass-area]'s background and bends it through each
+                    [data-glass] piece inside (falls back to frosted CSS glass)
 web/film/           the 34-second film on the home page; node web/film/render.js
                     re-renders it (render.js audio re-makes only the sound)
 brand/              the mark: node brand/make.js draws every version of it, for the
