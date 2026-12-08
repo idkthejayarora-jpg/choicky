@@ -39,6 +39,7 @@
   #beam .core i { clip-path: polygon(0 49.2%, 100% 31%, 100% 69%, 0 50.8%);
     background: linear-gradient(90deg, rgba(255,246,230,.42), rgba(241,230,213,.12) 55%, transparent 88%); }
   #dim { background: #000; }
+  #night { background: #050403; }
   #vig { background: radial-gradient(125% 95% at 50% 46%, transparent 48%, rgba(0,0,0,.62) 100%); }
   #grain { mix-blend-mode: overlay; }
   #scrim { display: none; background: linear-gradient(180deg, rgba(12,11,10,.88), rgba(12,11,10,.55) 60%, transparent); }
@@ -47,12 +48,8 @@
   #world { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; }
   #halo { position: absolute; border-radius: 50%; pointer-events: none; }
   #phone { position: absolute; transform-origin: 50% 50%; }
-  #frame { position: absolute; inset: 0;
-    background: linear-gradient(150deg, #4a4038 0%, #1d1916 16%, #100e0c 52%, #231e1a 86%, #3a322b 100%);
-    box-shadow: inset 0 0 0 1.5px rgba(241,230,213,.12), inset 0 0 0 4px #0b0a09, 0 80px 140px -40px #000, 0 30px 60px -24px rgba(0,0,0,.85); }
-  #rim { position: absolute; inset: 0; border-radius: inherit; padding: 1.6px; pointer-events: none;
-    background: linear-gradient(135deg, rgba(255,246,230,1), rgba(241,230,213,.3) 20%, transparent 42%, transparent 72%, rgba(205,182,154,.45));
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  /* The bezel is liquid glass: liquid-glass.js draws it, bending the warm glow behind. */
+  #frame { position: absolute; inset: 0; }
   #screen { position: absolute; overflow: hidden; background: #0c0b0a; }
   .layer { position: absolute; left: 0; top: 0; width: 100%; }
   .layer img { display: block; width: 100%; }
@@ -100,7 +97,10 @@
     box-shadow: 0 0 0 1.5px rgba(255,244,226,.75), 0 0 26px 4px rgba(241,230,213,.35); }
 
   /* Type, lit by a passing sweep of light */
-  .grp { position: absolute; display: flex; flex-direction: column; gap: 14px; }
+  .grp { position: absolute; }
+  /* Each group of lines sits on a pane of liquid glass that forms as the light arrives. */
+  .pane { display: flex; flex-direction: column; gap: 14px; overflow: hidden; border-radius: 38px; padding: 30px 44px 34px; box-sizing: border-box; }
+  .pane.bare { padding: 0; overflow: visible; }
   .sw { position: relative; width: fit-content; white-space: nowrap; }
   .sw .tx { display: block; }
   .sw .gl { position: absolute; left: 0; top: 0; color: #fff7ea; filter: blur(6px); text-shadow: 0 0 22px rgba(255,238,210,.95); pointer-events: none; }
@@ -131,7 +131,7 @@
 </head>
 <body>
 <div id="stage">
-  <div class="fill" id="field"></div>
+  <div class="fill" id="night"></div>
   <canvas class="fill" id="bokeh"></canvas>
   <div id="beam"><div class="soft"><i></i></div><div class="core"><i></i></div></div>
   <canvas class="fill" id="dust"></canvas>
@@ -139,7 +139,7 @@
   <div id="world">
     <div id="halo"></div>
     <div id="phone">
-      <div id="frame"><div id="rim"></div></div>
+      <div id="frame" data-glass></div>
       <div id="screen">
         <div class="layer" id="L-feed"><div class="dp" id="feed"></div></div>
         <div class="layer" id="L-plans"><img src="screens/plans.webp" alt=""></div>
@@ -168,11 +168,11 @@
   <div class="fill" id="type"></div>
 
   <div id="end">
-    <svg id="mk" viewBox="14 8 92 64"><defs><linearGradient id="gmlit" x1="48" y1="0" x2="98" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#E08A3E"/><stop offset="0.55" stop-color="#F4A85A"/><stop offset="0.86" stop-color="#FFD9A6"/><stop offset="1" stop-color="#FFF1DC"/></linearGradient><linearGradient id="gmsh" x1="22" y1="0" x2="72" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8A5A30"/><stop offset="0.7" stop-color="#B9783F"/><stop offset="1" stop-color="#E08A3E"/></linearGradient><linearGradient id="gmglow" x1="48" y1="0" x2="102" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#E08A3E" stop-opacity="0.12"/><stop offset="0.6" stop-color="#E08A3E" stop-opacity="0.35"/><stop offset="1" stop-color="#F4A85A" stop-opacity="0.95"/></linearGradient><linearGradient id="gmlens" x1="48" y1="0" x2="72" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#E08A3E" stop-opacity="0"/><stop offset="0.55" stop-color="#E08A3E" stop-opacity="0.16"/><stop offset="1" stop-color="#F4A85A" stop-opacity="0.62"/></linearGradient><filter id="gmsoft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="1.2"/></filter><filter id="gmbloom" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.2"/></filter><filter id="gmedge" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="0.35"/></filter></defs>
+    <svg id="mk" viewBox="14 8 92 64"><defs><linearGradient id="gmlit" x1="48" y1="0" x2="98" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#D2AC87"/><stop offset="0.55" stop-color="#EBC7A3"/><stop offset="0.86" stop-color="#F7DCC0"/><stop offset="1" stop-color="#FFF4E8"/></linearGradient><linearGradient id="gmsh" x1="22" y1="0" x2="72" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8C7360"/><stop offset="0.7" stop-color="#B8987A"/><stop offset="1" stop-color="#D2AC87"/></linearGradient><linearGradient id="gmglow" x1="48" y1="0" x2="102" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#D2AC87" stop-opacity="0.12"/><stop offset="0.6" stop-color="#D2AC87" stop-opacity="0.35"/><stop offset="1" stop-color="#EBC7A3" stop-opacity="0.95"/></linearGradient><linearGradient id="gmlens" x1="48" y1="0" x2="72" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#D2AC87" stop-opacity="0"/><stop offset="0.55" stop-color="#D2AC87" stop-opacity="0.16"/><stop offset="1" stop-color="#EBC7A3" stop-opacity="0.62"/></linearGradient><filter id="gmsoft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="1.2"/></filter><filter id="gmbloom" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.2"/></filter><filter id="gmedge" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="0.35"/></filter></defs>
   <path class="gm-lens" d="M60 18.646A25 25 0 0 0 60 61.354A25 25 0 0 0 60 18.646Z" fill="url(#gmlens)" filter="url(#gmsoft)"/>
   <path class="gm-shadow" d="M72 40a25 25 0 1 0 -50 0a25 25 0 1 0 50 0Z" fill="none" stroke="url(#gmsh)" stroke-width="1.242" stroke-opacity=".92" filter="url(#gmedge)"/>
   <g class="gm-glow"><path d="M98 40a25 25 0 1 0 -50 0a25 25 0 1 0 50 0Z" fill="none" stroke="url(#gmglow)" stroke-width="4.59" filter="url(#gmbloom)"/><path d="M98 40a25 25 0 1 0 -50 0a25 25 0 1 0 50 0Z" fill="none" stroke="url(#gmlit)" stroke-width="2.43" stroke-opacity=".45" filter="url(#gmsoft)"/></g>
-  <path class="gm-lit" d="M98 40a25 25 0 1 0 -50 0a25 25 0 1 0 50 0Z" pathLength="1" fill="none" stroke="url(#gmlit)" stroke-width="1.35"/>  <circle id="head" r="2.4" fill="#FFF1DC" filter="url(#gmsoft)"/><circle id="head2" r="1" fill="#FFFFFF"/>
+  <path class="gm-lit" d="M98 40a25 25 0 1 0 -50 0a25 25 0 1 0 50 0Z" pathLength="1" fill="none" stroke="url(#gmlit)" stroke-width="1.35"/>  <circle id="head" r="2.4" fill="#FFF4E8" filter="url(#gmsoft)"/><circle id="head2" r="1" fill="#FFFFFF"/>
     </svg>
     <div class="sw" id="wm"><span class="tx">Choicky</span></div>
     <div id="ft">Free on Android · Open to everyone, 18+</div>
@@ -186,6 +186,7 @@
   <div class="fill" id="fade"></div>
 </div>
 
+<script src="../site/liquid-glass.js"></script>
 <script>
 const Q = new URLSearchParams(location.search);
 const V = Q.get("fmt") === "v";
@@ -320,7 +321,7 @@ const GROUPS = {
   g1: { at: "side", rows: [["sm", "Another evening,", .55, .85], ["bg", "<em>on your phone.</em>", .95, 1.2]], out: 2.75 },
   g2: { at: "side", rows: [["sm", "Small plans,", 5.4, .7], ["bg", "<em>near you.</em>", 5.75, 1.0]], out: 7.85 },
   g3: { at: "side", rows: [["bg", "You're <em>in.</em>", 9.5, .85]], out: 10.7 },
-  g4: { at: "center", rows: [["bg", "Thursday, 7 pm.", 11.8, 1.15], ["sm", "Your seat's saved.", 12.85, .8]], out: 14.3 },
+  g4: { at: "center", bare: true, rows: [["bg", "Thursday, 7 pm.", 11.8, 1.15], ["sm", "Your seat's saved.", 12.85, .8]], out: 14.3 },
   g5: { at: "side", rows: [["sm", "Say who came.", 15.4, .7], ["bg", "See them <em>again.</em>", 15.75, 1.0]], out: 18.25 },
   g6: { at: "side", rows: [["sm", "From strangers", 19.2, .7], ["bg", "to <em>regulars.</em>", 19.55, 1.0]], out: 20.95 },
   g7: { at: "center", big: true, out: 25.3, od: .85,
@@ -332,15 +333,19 @@ function sweepable(el, html) {
 }
 for (const [id, g] of Object.entries(GROUPS)) {
   const el = document.createElement("div"); el.className = "grp"; el.id = id; g.el = el;
+  const pane = document.createElement("div"); pane.className = "pane" + (g.bare ? " bare" : ""); g.pane = pane;
+  if (!g.bare) pane.setAttribute("data-glass", "");
   const side = g.at === "side";
-  if (side && !V) { el.style.left = TY.side.x + "px"; el.style.alignItems = "flex-start"; el.style.top = TY.side.y + "px"; }
-  else { el.style.left = "0px"; el.style.width = W + "px"; el.style.alignItems = "center"; el.style.top = (side ? TY.side.y : TY.center.y) + "px"; }
+  g.centred = !(side && !V);
+  if (!g.centred) { el.style.left = TY.side.x + "px"; pane.style.alignItems = "flex-start"; el.style.top = TY.side.y + "px"; }
+  else { el.style.left = W / 2 + "px"; pane.style.alignItems = "center"; el.style.top = (side ? TY.side.y : TY.center.y) + "px"; }
   g.rows.forEach(([kind, html]) => {
     const r = sweepable(document.createElement("div"), html);
     r.className = "sw " + kind;
     r.style.setProperty("--sm", TY.sm + "px"); r.style.setProperty("--bg", (g.big ? TY.big : TY.bg) + "px");
-    el.appendChild(r);
+    pane.appendChild(r);
   });
+  el.appendChild(pane);
   $("type").appendChild(el);
 }
 const wm = $("wm"); sweepable(wm, "Choicky");
@@ -351,6 +356,8 @@ const END = V ? { y: 680, mk: 520, wm: 132, ft: 30, gap: 30 } : { y: 230, mk: 42
   e.style.setProperty("--wm", END.wm + "px"); e.style.setProperty("--ft", END.ft + "px");
 }
 
+/** Where the light is, for the glass's highlight: the strongest sweep this frame, else the window, top left. */
+const LIGHT = { e: 0, x: 0, y: 0 };
 /** Lights a line from left to right: a bright edge, a fan of light behind it, a glow that fades. */
 function sweep(el, t, a, d, ease = "sine") {
   if (!el._w) { el._w = el.offsetWidth; el._h = el.offsetHeight; el._p = el.querySelectorAll(":scope > *"); }
@@ -360,6 +367,7 @@ function sweep(el, t, a, d, ease = "sine") {
   const m = `linear-gradient(90deg, #000 ${X - soft}px, transparent ${X}px)`;
   tx.style.webkitMaskImage = tx.style.maskImage = m;
   const e = p <= 0 || p >= 1 ? 0 : Math.pow(Math.sin(Math.PI * p), .6);
+  if (e > LIGHT.e) { const b = el.getBoundingClientRect(); LIGHT.e = e; LIGHT.x = b.left + X; LIGHT.y = b.top - b.height * .6; }
   gl.style.webkitMaskImage = gl.style.maskImage = `linear-gradient(90deg, transparent ${X - 260}px, #000 ${X - 30}px, transparent ${X - 4}px)`;
   gl.style.opacity = e * .95;
   edge.style.left = X + "px"; edge.style.opacity = e;
@@ -371,12 +379,21 @@ function group(g, t) {
   const first = g.rows[0][2];
   const od = g.od ?? .5;
   const u = seg(t, g.out, g.out + od, "in");
-  if (!vis(g.el, t >= first - .05 && t <= g.out + od + .02)) return;
-  g.rows.forEach(([, , a, d], i) => sweep(g.el.children[i], t, a, d));
+  // The glass pane forms just ahead of the light and folds away as the words go.
+  const open = seg(t, first - .3, first + .4, "out"), shut = seg(t, g.out - .05, g.out + od * .9, "in");
+  const on = t >= first - .3 && t <= g.out + od + .02 && (g.bare || open * (1 - shut) > .02);
+  g.el.style.display = on ? "block" : "none";
+  if (!on) return;
+  const pane = g.pane;
+  if (!g.bare) {
+    if (!g.natural) { pane.style.width = ""; g.natural = pane.offsetWidth; }
+    const min = 76;
+    pane.style.width = (min + (g.natural - min) * open * (1 - shut)) + "px";
+  }
+  g.rows.forEach(([, , a, d], i) => sweep(pane.children[i], t, a, d));
   const drift = (t - first) * (g.big ? 3 : 5);
-  g.el.style.opacity = 1 - u;
-  g.el.style.filter = u > .005 ? `blur(${u * 16}px)` : "none";
-  g.el.style.transform = `translateY(-50%) translateX(${V ? 0 : drift}px) translateY(${-u * 12 - (V ? drift * .4 : 0)}px) scale(${1 + (g.big ? .035 : .012) * seg(t, first, g.out + od, "lin")})`;
+  for (const r of pane.children) { r.style.opacity = 1 - u; r.style.filter = u > .005 ? `blur(${u * 16}px)` : "none"; }
+  g.el.style.transform = `translate(${g.centred ? "-50%" : "0"}, -50%) translateX(${V ? 0 : drift}px) translateY(${-u * 12 - (V ? drift * .4 : 0)}px) scale(${1 + (g.big ? .035 : .012) * seg(t, first, g.out + od, "lin")})`;
 }
 
 // ---------------------------------------------------------------- timeline
@@ -412,6 +429,7 @@ const TICKS = [16.9, 17.3, 17.7];
 const SHEENS = [5.1, 15.0, 19.2];
 
 function frame(t) {
+  LIGHT.e = 0;
   // ---- Camera
   const [fx, fy, z, ax, ay] = kf(t, CAM);
   const world = $("world");
@@ -440,8 +458,9 @@ function frame(t) {
   $("beam").style.opacity = clamp(bi);
   const warm = kf(t, [[0, .03], [4.6, .05], [5.2, .17], [10.8, .17], [11.9, .24], [14.3, .24], [15.3, .19], [21.0, .19], [21.8, .28], [25.3, .28], [26.2, .1], [28.0, .16], [DUR, .14]]);
   const fpos = kf(t, [[0, V ? [50, 62] : [70, 50]], [10.8, V ? [50, 62] : [68, 50]], [11.9, [50, 55]], [14.3, [50, 55]], [15.3, V ? [50, 62] : [68, 50]], [21.0, V ? [50, 62] : [68, 50]], [21.8, [50, 50]], [DUR, [50, V ? 42 : 45]]]);
-  $("field").style.background = `radial-gradient(${V ? "90% 55%" : "60% 85%"} at ${fpos[0]}% ${fpos[1]}%, rgba(101,84,71,${warm * 1.6}), rgba(56,49,43,${warm}) 40%, transparent 72%),
-    radial-gradient(70% 60% at 12% 0%, rgba(154,128,104,${clamp(bi) * .14}), transparent 70%)`;
+  // The glow behind the glass is painted by liquid-glass.js; the night layer sets how much of it is lit.
+  $("night").style.opacity = kf(t, [[0, .9], [4.55, .86], [4.85, .3, "out"], [10.8, .3], [11.9, .55], [14.3, .55], [15.3, .22], [21.0, .22], [21.6, .08], [25.3, .08], [26.1, .78], [27.8, .62], [DUR, .66]]);
+  void warm; void fpos;
   $("dim").style.opacity = bump(t, 25.2, 26.0, 26.9) * .4;
 
   // Dust in the beam
@@ -496,9 +515,10 @@ function frame(t) {
     const y = Math.sin(t * .55) * (V ? 8 : 6) - kf(t, [[20.95, 0], [21.6, H * .3, "in"]]);
     phone.style.opacity = op;
     vis(phone, op > .002);
-    phone.style.transform = `perspective(2400px) translateY(${y}px) rotateX(${rx}deg) rotateY(${ry}deg)`;
+    phone.style.transform = `translateY(${y}px)`;
+    void rx; void ry;
+    $("frame").style.display = op > .35 ? "block" : "none";
     phone.style.filter = blur > .05 ? `blur(${blur}px)` : "none";
-    $("rim").style.opacity = clamp(bi * 1.0 + .08);
     // The phone's own glow: cool and lonely in the dark, warmer once there's somewhere to be
     const hs = kf(t, [[0, .5], [2.95, .55], [3.4, .9, "out"], [4.6, .9], [4.85, .45], [21.0, .45], [21.5, 0]]) * op;
     const hw = seg(t, 3.0, 3.6);
@@ -624,17 +644,26 @@ function frame(t) {
     $("grain").style.opacity = .24;
   }
   $("fade").style.opacity = Math.max(1 - seg(t, 0, .6, "sine"), seg(t, DUR - .9, DUR, "sine"));
+  // The glass's highlight follows the light: the window, top left, pulled toward a passing sweep.
+  const home = BEAM.o, k2 = clamp(LIGHT.e * 1.2);
+  const lx = home[0] + (LIGHT.x - home[0]) * k2, ly = home[1] + (LIGHT.y - home[1]) * k2;
+  window.dispatchEvent(new PointerEvent("pointermove", { clientX: lx, clientY: ly }));
 }
 
 // What the soundtrack hits (sound.py keeps the same times).
 window.CUES = { sweeps: Object.values(GROUPS).flatMap((g) => g.rows.map((r) => [r[2], r[3]])).concat([[28.7, 1.0]]), flashes: FLASHES.map((f) => f[0]), taps: TAPS.map((x) => x[0]), ticks: TICKS, notif: 3.0, wipe: 18.5, ringDraws: 26.35, shadowCast: 27.45, lens: 28.0 };
 window.DUR = DUR; window.W = W; window.H = H;
-window.seek = (t) => { frame(t); return t; };
+// The glass: liquid-glass.js bends a warm glow (web/pages/glow.py) through every [data-glass].
+const GLOW = V ? "glow-v.webp" : "glow-h.webp";
+const glass = LiquidGlass.create(stage, { background: GLOW, rim: V ? 36 : 32, shadow: .5, maxDpr: 1 });
+const frames = (n) => new Promise((r) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : r()); step(); });
+window.seek = async (t) => { frame(t); await frames(2); return t; };
 window.ready = Promise.all([
   document.fonts.load('400 100px "Instrument Serif"'), document.fonts.load('italic 400 100px "Instrument Serif"'),
   document.fonts.load('700 100px "Inter Display"'), document.fonts.load('400 20px "Inter"'), document.fonts.load('600 20px "Inter"'),
   ...[...document.images].map((i) => i.decode().catch(() => {})),
-]).then(() => document.fonts.ready);
+  (() => { const i = new Image(); i.src = GLOW; return i.decode().catch(() => {}); })(),
+]).then(() => document.fonts.ready).then(() => { glass.refresh(); return frames(30); });
 window.ready.then(() => {
   if (Q.has("t")) frame(parseFloat(Q.get("t")));
   else if (Q.has("play")) { const t0 = performance.now(); const loop = () => { frame(((performance.now() - t0) / 1000) % DUR); requestAnimationFrame(loop); }; loop(); }
