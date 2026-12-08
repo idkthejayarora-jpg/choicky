@@ -21,28 +21,36 @@ import androidx.compose.ui.unit.sp
  * for actions; red only for destructive actions and errors; green only for
  * switches. Photos carry the colour.
  */
+/**
+ * Warm black glass. The neutrals come from one brown ramp (#171615 #38312B #655447 #9A8068
+ * #CDB69A #F1E6D5): near-black surfaces, cream text, and sand as the accent where iOS would
+ * use blue. Sand is light, so anything sitting on it uses [OnAccent], not white.
+ */
 object Palette {
-    val Bg = Color(0xFF000000)
+    val Bg = Color(0xFF0C0B0A)
     /** Grouped rows, cards, fields. */
-    val Surface = Color(0xFF1C1C1E)
+    val Surface = Color(0xFF171615)
     /** Controls on a surface, chips, the second level of a sheet. */
-    val Surface2 = Color(0xFF2C2C2E)
-    val Surface3 = Color(0xFF3A3A3C)
+    val Surface2 = Color(0xFF26221F)
+    val Surface3 = Color(0xFF38312B)
 
-    val Label = Color(0xFFFFFFFF)
-    val Label2 = Color(0x99EBEBF5)
-    val Label3 = Color(0x4DEBEBF5)
-    val Label4 = Color(0x2EEBEBF5)
-    val Separator = Color(0xA6545458)
+    val Label = Color(0xFFF1E6D5)
+    val Label2 = Color(0xA6F1E6D5)
+    val Label3 = Color(0x59F1E6D5)
+    val Label4 = Color(0x33F1E6D5)
+    val Separator = Color(0x8C655447)
 
-    val Blue = Color(0xFF0A84FF)
-    val Red = Color(0xFFFF453A)
-    val Green = Color(0xFF30D158)
-    val Orange = Color(0xFFFF9F0A)
+    val Sand = Color(0xFFCDB69A)
+    val Clay = Color(0xFF9A8068)
+    val Red = Color(0xFFFF6A5E)
+    val Green = Color(0xFF7FCF8E)
+    val Orange = Color(0xFFE8A867)
 
-    val Accent = Blue
+    val Accent = Sand
+    /** Text and icons on an [Accent] fill. */
+    val OnAccent = Color(0xFF171615)
     /** Glass bars: tint over the blurred content. */
-    val Bar = Color(0xFF121214)
+    val Bar = Color(0xFF141210)
 }
 
 @Immutable
@@ -104,7 +112,7 @@ object Ty {
 fun ChoickyTheme(fonts: ChoickyFonts = ChoickyFonts(), content: @Composable () -> Unit) {
     val scheme = darkColorScheme(
         primary = Palette.Accent,
-        onPrimary = Color.White,
+        onPrimary = Palette.OnAccent,
         background = Palette.Bg,
         onBackground = Palette.Label,
         surface = Palette.Bg,

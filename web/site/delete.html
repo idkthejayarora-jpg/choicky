@@ -9,6 +9,7 @@
   <meta name="robots" content="noindex">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <style>
+    @font-face { font-family: "Instrument Serif"; src: url("/type/instrument_serif.woff2") format("woff2"); font-weight: 400; font-display: swap; }
     @font-face { font-family: "Inter"; src: url("/fonts/inter_regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
     @font-face { font-family: "Inter"; src: url("/fonts/inter_medium.otf") format("opentype"); font-weight: 500; font-display: swap; }
     @font-face { font-family: "Inter"; src: url("/fonts/inter_semibold.otf") format("opentype"); font-weight: 600; font-display: swap; }
@@ -16,54 +17,53 @@
 
     /* The same black, white and glass as the landing page; red only on the one destructive button. */
     :root {
-      --ink: #fff; --ink2: rgba(255,255,255,.66); --ink3: rgba(255,255,255,.42); --hair: rgba(255,255,255,.10);
-      --blue: #0a84ff; --red: #ff453a; --green: #30d158; --amber: #ffb340;
+      --ink: #f1e6d5; --ink2: rgba(241,230,213,.72); --ink3: rgba(241,230,213,.52); --hair: rgba(205,182,154,.14);
+      --blue: #cdb69a; --red: #c4463e; --green: #7fcf8e; --amber: #e8a867;
       --text: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       --display: "Inter Display", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     }
     * { box-sizing: border-box; margin: 0; }
-    html { background: #000; color-scheme: dark; }
+    html { background: #0c0b0a; color-scheme: dark; }
     body { font-family: var(--text); color: var(--ink); line-height: 1.5; letter-spacing: -0.011em; min-height: 100vh;
-      -webkit-font-smoothing: antialiased; background: #000; }
+      -webkit-font-smoothing: antialiased; background: #0c0b0a; }
     body::before { content: ""; position: fixed; inset: -10% -10% auto; height: 80vh; z-index: -1; pointer-events: none;
-      background: radial-gradient(60% 60% at 50% 0%, rgba(255,255,255,.13), rgba(255,255,255,.03) 45%, transparent 72%); }
+      background: radial-gradient(70% 55% at 8% -8%, rgba(154,128,104,.26), rgba(101,84,71,.08) 45%, transparent 70%); }
     a { color: inherit; text-decoration: none; }
     :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 8px; }
-    ::selection { background: #fff; color: #000; }
+    ::selection { background: #cdb69a; color: #171615; }
 
     main { max-width: 600px; margin: 0 auto; padding: 28px 22px 80px; }
     .back { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--ink2); padding: 8px 14px 8px 10px;
       border-radius: 999px; transition: color .2s, background .2s; }
-    .back:hover { color: var(--ink); background: rgba(255,255,255,.06); }
+    .back:hover { color: var(--ink); background: rgba(241,230,213,.06); }
     .back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .eyebrow { display: flex; width: fit-content; align-items: center; gap: 10px; margin-top: 44px; font-size: 12px; font-weight: 600;
       letter-spacing: .18em; text-transform: uppercase; color: var(--ink3); }
-    .eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px #fff; }
-    h1 { font: 700 clamp(40px, 9vw, 60px)/1.02 var(--display); letter-spacing: -0.045em; margin: 16px 0 14px;
-      background: linear-gradient(180deg, #fff 30%, rgba(255,255,255,.55)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #cdb69a; box-shadow: 0 0 12px rgba(205,182,154,.7); }
+    h1 { font: 400 clamp(48px, 9vw, 72px)/1.0 "Instrument Serif", Georgia, serif; letter-spacing: -0.012em; margin: 16px 0 14px; color: var(--ink); }
     .lede { color: var(--ink2); font-size: 17px; }
     .lede b { color: var(--ink); font-weight: 600; }
 
     .glass { position: relative; isolation: isolate; border-radius: 28px; margin-top: 22px; padding: 24px;
-      background: linear-gradient(160deg, rgba(255,255,255,.075), rgba(255,255,255,.02) 60%);
+      background: linear-gradient(160deg, rgba(241,230,213,.075), rgba(241,230,213,.02) 60%);
       -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.10), 0 30px 60px -30px rgba(0,0,0,.9); }
+      box-shadow: inset 0 1px 0 rgba(241,230,213,.10), 0 30px 60px -30px rgba(0,0,0,.9); }
     .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
-      background: linear-gradient(160deg, rgba(255,255,255,.34), rgba(255,255,255,.06) 40%, rgba(255,255,255,.14));
+      background: linear-gradient(160deg, rgba(241,230,213,.34), rgba(241,230,213,.06) 40%, rgba(241,230,213,.14));
       -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
     h2 { font: 600 19px/1.3 var(--display); letter-spacing: -0.02em; margin-bottom: 12px; }
     ul { list-style: none; padding: 0; display: grid; gap: 10px; }
     li { position: relative; padding-left: 22px; color: var(--ink2); font-size: 15px; }
-    li::before { content: ""; position: absolute; left: 4px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.5); }
+    li::before { content: ""; position: absolute; left: 4px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: rgba(241,230,213,.5); }
     .small { font-size: 14px; color: var(--ink3); }
     .glass .small { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--hair); }
 
     label { display: block; font-size: 12px; font-weight: 600; color: var(--ink3); text-transform: uppercase; letter-spacing: .14em; margin: 18px 0 8px; }
     label:first-of-type { margin-top: 6px; }
-    input { width: 100%; font: 400 17px var(--text); color: var(--ink); background: rgba(255,255,255,.05); border: 0;
-      border-radius: 16px; padding: 15px 16px; outline: none; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); transition: box-shadow .2s, background .2s; }
-    input::placeholder { color: rgba(255,255,255,.28); }
-    input:focus { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.6); }
+    input { width: 100%; font: 400 17px var(--text); color: var(--ink); background: rgba(241,230,213,.05); border: 0;
+      border-radius: 16px; padding: 15px 16px; outline: none; box-shadow: inset 0 0 0 1px rgba(241,230,213,.12); transition: box-shadow .2s, background .2s; }
+    input::placeholder { color: rgba(241,230,213,.28); }
+    input:focus { background: rgba(241,230,213,.08); box-shadow: inset 0 0 0 1px rgba(241,230,213,.6); }
     button { width: 100%; margin-top: 20px; font: 600 16px/1 var(--text); padding: 17px; border-radius: 999px; border: 0; cursor: pointer;
       color: #fff; background: var(--red); box-shadow: 0 10px 30px -12px rgba(255,69,58,.7); transition: transform .15s, opacity .2s; }
     button:active { transform: scale(.985); }
@@ -77,7 +77,7 @@
     .hidden { display: none; }
     .foot { margin-top: 30px; }
     .foot b { color: var(--ink2); font-weight: 500; }
-    .small a { color: var(--ink2); text-decoration: underline; text-decoration-color: rgba(255,255,255,.3); text-underline-offset: 3px; }
+    .small a { color: var(--ink2); text-decoration: underline; text-decoration-color: rgba(241,230,213,.3); text-underline-offset: 3px; }
     .small a:hover { color: var(--ink); }
   </style>
 </head>

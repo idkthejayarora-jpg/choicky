@@ -129,7 +129,7 @@ fun MatchCelebration(match: MatchSummary, myPhoto: String?, onMessage: () -> Uni
                     }.clip(CircleShape).background(Palette.Accent).border(3.dp, Color.Black, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    GlyphIcon(Glyph.HeartFilled, Color.White, size = 22.dp)
+                    GlyphIcon(Glyph.HeartFilled, Palette.OnAccent, size = 22.dp)
                 }
             }
             Gap(28.dp)

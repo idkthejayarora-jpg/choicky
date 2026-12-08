@@ -248,7 +248,7 @@ fun Button(
     onClick: () -> Unit,
 ) {
     val (bg, fg) = when (style) {
-        ButtonStyle.Filled -> Palette.Accent to Color.White
+        ButtonStyle.Filled -> Palette.Accent to Palette.OnAccent
         ButtonStyle.Gray -> controlFill to Palette.Label
         ButtonStyle.Plain -> Color.Transparent to Palette.Accent
         ButtonStyle.Destructive -> controlFill to Palette.Red
@@ -455,7 +455,7 @@ fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = M
         modifier
             .size(width = 51.dp, height = 31.dp)
             .clip(Shapes.Capsule)
-            .background(if (checked) Palette.Green else Palette.Surface3)
+            .background(if (checked) Palette.Accent else Palette.Surface3)
             .tap {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onChange(!checked)
@@ -473,7 +473,7 @@ fun Check(checked: Boolean, modifier: Modifier = Modifier) {
         modifier.size(22.dp).clip(CircleShape).background(if (checked) Palette.Accent else Palette.Surface3),
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) GlyphIcon(Glyph.Check, Color.White, size = 13.dp)
+        if (checked) GlyphIcon(Glyph.Check, Palette.OnAccent, size = 13.dp)
     }
 }
 

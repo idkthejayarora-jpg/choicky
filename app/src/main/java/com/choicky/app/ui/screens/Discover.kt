@@ -148,7 +148,7 @@ fun DiscoverScreen(
                 Glyph.HeartFilled,
                 size = 60.dp,
                 background = if (top != null && social.likesLeft > 0) Palette.Accent else Palette.Surface2,
-                tint = Color.White,
+                tint = if (top != null && social.likesLeft > 0) Palette.OnAccent else Palette.Label,
                 iconSize = 26.dp,
                 enabled = top != null && social.likesLeft > 0,
                 description = "Like",

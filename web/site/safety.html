@@ -1,84 +1,187 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-IN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Safety · Choicky</title>
-  <meta name="description" content="Safety tips for meeting people from Choicky, and helplines in India.">
-  <meta name="theme-color" content="#000000">
+  <meta name="description" content="How Choicky keeps meeting people safer, what it doesn't do, how to look after yourself, and helplines in India.">
+  <link rel="canonical" href="https://choicky-production.up.railway.app/safety.html">
+  <meta name="theme-color" content="#0c0b0a">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Choicky">
+  <meta property="og:url" content="https://choicky-production.up.railway.app/safety.html">
+  <meta property="og:title" content="Safety · Choicky">
+  <meta property="og:description" content="How Choicky keeps meeting people safer, what it doesn't do, how to look after yourself, and helplines in India.">
+  <meta property="og:image" content="https://choicky-production.up.railway.app/video/choicky-film.jpg">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/legal.css">
+  <link rel="preload" href="/type/instrument_serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/type/inter_regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/site.css?v=1">
+  <script src="/site.js?v=1" defer></script>
 </head>
 <body>
-<main>
-  <a class="back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Choicky</a>
-  <div class="eyebrow">Safety</div>
-  <h1>Meet safely.</h1>
-  <p class="updated">Last updated 7 December 2026</p>
-  <p class="lede">Choicky is about meeting people in person. Here's how to do that safely, and what to do if something goes wrong.</p>
+  <a class="skip" href="#main">Skip to content</a>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="rings" viewBox="0 0 120 80">
+        <circle cx="46" cy="40" r="30" fill="none" stroke="currentColor" stroke-width="1.2"/>
+        <circle cx="74" cy="40" r="30" fill="none" stroke="currentColor" stroke-width="1.2"/>
+        <path d="M60 13.47a30 30 0 0 1 0 53.06 30 30 0 0 1 0-53.06z" fill="currentColor" fill-opacity=".18"/>
+      </symbol>
+    </defs>
+  </svg>
 
-  <div class="glass">
-    <h2>In an emergency</h2>
-    <div class="helplines">
-      <div><div class="big">112</div><span>Police, fire and ambulance, anywhere in India</span></div>
-      <div><div class="big">181</div><span>Women's helpline</span></div>
-      <div><div class="big">1930</div><span>Cyber crime and online fraud, or <a href="https://cybercrime.gov.in">cybercrime.gov.in</a></span></div>
+  <header class="top">
+    <div class="wrap bar">
+      <a class="brand" href="/" aria-label="Choicky, home"><img src="/favicon.svg" alt="" width="32" height="32">Choicky</a>
+      <nav class="pages" aria-label="Pages">
+        <a href="/">Home</a>
+        <a href="/how.html">How it works</a>
+        <a href="/safety.html" aria-current="page">Safety</a>
+        <a href="/get.html">Get the app</a>
+      </nav>
+      <a class="btn sand get" href="/get.html">Get the app</a>
+      <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16"/></svg>Menu</button>
+    </div>
+  </header>
+
+  <div class="sheet" id="menu" role="dialog" aria-modal="true" aria-label="Menu" hidden>
+    <div class="wrap">
+      <div class="head">
+        <a class="brand" href="/"><img src="/favicon.svg" alt="" width="32" height="32">Choicky</a>
+        <button class="menu-btn menu-close" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>Close</button>
+      </div>
+      <nav aria-label="Menu">
+        <ul class="big">
+          <li><a href="/"><span>01</span>Home</a></li>
+          <li><a href="/how.html"><span>02</span>How it works</a></li>
+          <li><a href="/safety.html" aria-current="page"><span>03</span>Safety</a></li>
+          <li><a href="/get.html"><span>04</span>Get the app</a></li>
+        </ul>
+        <div class="rest">
+          <a class="chip" href="/get.html#faq">FAQ</a>
+          <a class="chip" href="/privacy.html">Privacy</a>
+          <a class="chip" href="/terms.html">Terms</a>
+          <a class="chip" href="/guidelines.html">Community guidelines</a>
+          <a class="chip" href="/grievances.html">Contact and grievances</a>
+          <a class="chip" href="/delete.html">Delete your account</a>
+          <a class="chip" href="/licenses.html">Licences</a>
+          <a class="chip" href="https://github.com/idkthejayarora-jpg/choicky">Source code</a>
+        </div>
+      </nav>
     </div>
   </div>
 
-  <div class="callout"><p>Choicky doesn't do background or identity checks. Profiles and plans are what people say they are. These tips help, but trust your instincts first.</p></div>
+  <main id="main">
+    <section class="hero" style="padding-bottom:30px">
+      <div class="wrap">
+        <div class="eyebrow">Safety</div>
+        <h1 style="margin-top:24px">Safe to <em>show up.</em></h1>
+        <p class="lede" style="margin-top:26px">Choicky is about meeting people in person. Here's what it does, what it doesn't, and how to look after yourself.</p>
+      </div>
+    </section>
 
-  <div class="doc">
-  <section>
-    <h2>Before a plan</h2>
-    <ul>
-      <li>Look at the plan: is it in a public place, at a reasonable time, with a clear activity? Skip anything that feels off.</li>
-      <li>Keep chatting in Choicky until you've met. Moving to another app quickly, or being pushed to, is a warning sign.</li>
-      <li>Tell a friend where you're going, when, and with whom. Share your live location with them if you like.</li>
-      <li>Arrange your own travel there and back, and keep your phone charged.</li>
-    </ul>
-  </section>
+    <section class="band" style="padding-top:10px">
+      <div class="wrap">
+        <div class="head reveal" style="margin-bottom:24px"><h2 style="font-size:clamp(32px,3.6vw,46px)">In an emergency</h2></div>
+        <div class="lines reveal">
+          <div class="glass"><div class="num">112</div><span>Police, fire and ambulance, anywhere in India</span></div>
+          <div class="glass"><div class="num">181</div><span>Women's helpline</span></div>
+          <div class="glass"><div class="num">1930</div><span>Cyber crime and online fraud, or <a class="link" href="https://cybercrime.gov.in">cybercrime.gov.in</a></span></div>
+        </div>
+      </div>
+    </section>
 
-  <section>
-    <h2>At the plan</h2>
-    <ul>
-      <li>Stay in public places. Don't go somewhere private with someone you've just met.</li>
-      <li>Keep an eye on your drink and your belongings.</li>
-      <li>Don't share your home address, workplace or financial details.</li>
-      <li>You can leave at any time, for any reason. You don't owe anyone an explanation.</li>
-    </ul>
-  </section>
+    <section class="band" style="padding-top:0">
+      <div class="wrap">
+        <div class="head reveal"><h2>Said <em>plainly.</em></h2></div>
+        <div class="two reveal">
+          <div class="glass">
+            <h3>What Choicky does</h3>
+            <ul class="facts">
+              <li><span><b>18 and over only.</b> The app won't create a profile with a younger birthday.</span></li>
+              <li><span><b>Plans are for public places,</b> and only people going can see the venue.</span></li>
+              <li><span><b>Block or report anyone</b> from their profile. A block hides you from each other everywhere; reports are answered within the times on the <a class="link" href="/grievances.html">grievances page</a>.</span></li>
+              <li><span><b>Friends first.</b> Say you're here for new friends, and people only looking to date never see you.</span></li>
+              <li><span><b>Location stays rough.</b> It's rounded to about a kilometre, and others only see a distance.</span></li>
+              <li><span><b>Photos are cleaned.</b> Every upload is saved again without its location data.</span></li>
+              <li><span><b>No ads, and no selling your data.</b> <a class="link" href="/delete.html">Delete your account</a> any time.</span></li>
+            </ul>
+          </div>
+          <div class="glass">
+            <h3>What it doesn't do</h3>
+            <ul class="facts not">
+              <li><span><b>No ID or background checks.</b> People are who they say they are, as far as we know.</span></li>
+              <li><span><b>Messages aren't end-to-end encrypted.</b> They're stored on our server so they can be delivered.</span></li>
+              <li><span><b>Nobody supervises plans.</b> Hosts organise them themselves.</span></li>
+            </ul>
+            <p class="so"><b>So:</b> meet in public, tell a friend where you're going, and leave whenever you like. You never owe anyone an explanation.</p>
+          </div>
+        </div>
+      </div>
+    </section>
 
-  <section>
-    <h2>Online</h2>
-    <ul>
-      <li><b>Never send money</b>, gift cards or crypto to anyone you met on Choicky, however good the story.</li>
-      <li>Never share passwords or OTPs. Choicky will never ask for them.</li>
-      <li>Be careful with intimate photos. If someone threatens to share yours, don't pay: block them, keep the evidence, and report it to 1930 or <a href="https://cybercrime.gov.in">cybercrime.gov.in</a>.</li>
-    </ul>
-  </section>
+    <section class="band" style="padding-top:0">
+      <div class="wrap">
+        <div class="head reveal"><h2>Before, during, <em>after.</em></h2></div>
+        <div class="tips reveal">
+          <div class="glass"><h3>Before a plan</h3><ul class="facts">
+            <li><span>Look at the plan: a public place, a reasonable time, a clear activity. Skip anything that feels off.</span></li>
+            <li><span>Keep chatting in Choicky until you've met. Being pushed to another app quickly is a warning sign.</span></li>
+            <li><span>Tell a friend where you're going, when, and with whom.</span></li>
+            <li><span>Arrange your own travel, and keep your phone charged.</span></li></ul></div>
+          <div class="glass"><h3>At the plan</h3><ul class="facts">
+            <li><span>Stay in public. Don't go somewhere private with someone you've just met.</span></li>
+            <li><span>Keep an eye on your drink and your things.</span></li>
+            <li><span>Don't share your home address, workplace or bank details.</span></li>
+            <li><span>Leave whenever you want, for any reason.</span></li></ul></div>
+          <div class="glass"><h3>Online</h3><ul class="facts">
+            <li><span><b>Never send money,</b> gift cards or crypto to anyone you met on Choicky, however good the story.</span></li>
+            <li><span>Never share passwords or OTPs. Choicky will never ask for them.</span></li>
+            <li><span>If someone threatens to share intimate photos, don't pay: block them, keep the evidence, and report it to 1930.</span></li></ul></div>
+          <div class="glass"><h3>Afterwards</h3><ul class="facts">
+            <li><span>Say who came honestly. It helps everyone know who turns up.</span></li>
+            <li><span>If anything felt wrong, block and report the person from their profile. They won't know it was you.</span></li>
+            <li><span>If you're in danger or a crime happened, call the police first (112).</span></li></ul></div>
+        </div>
+        <div class="chips reveal" style="margin-top:40px">
+          <a class="chip" href="/guidelines.html">Community guidelines</a>
+          <a class="chip" href="/privacy.html">Privacy policy</a>
+          <a class="chip" href="/terms.html">Terms of use</a>
+          <a class="chip" href="/grievances.html">Contact and grievances</a>
+        </div>
+      </div>
+    </section>
 
-  <section>
-    <h2>Afterwards</h2>
-    <ul>
-      <li>Say who came honestly. It helps everyone know who turns up.</li>
-      <li>If anything made you uncomfortable, block and report the person from their profile, or email <a href="mailto:idkthejayarora@gmail.com">idkthejayarora@gmail.com</a>. They won't be told who reported them.</li>
-      <li>If you're in danger or a crime happened, contact the police first (112).</li>
-    </ul>
-  </section>
-  </div>
-</main>
-<footer>
-  <nav aria-label="Policies">
-      <a href="/privacy.html">Privacy</a>
-      <a href="/terms.html">Terms</a>
-      <a href="/guidelines.html">Community guidelines</a>
-      <a href="/safety.html" aria-current="page">Safety</a>
-      <a href="/grievances.html">Contact and grievances</a>
-      <a href="/licenses.html">Licences</a>
-      <a href="/delete.html">Delete account</a>
-  </nav>
-  Choicky is run by the Choicky team. Contact: <a href="mailto:idkthejayarora@gmail.com">idkthejayarora@gmail.com</a>
-</footer>
+    <section class="close">
+      <div class="wrap">
+        <h2 class="reveal">Look after yourself. Then go and find <em>your people.</em></h2>
+        <div class="ctas reveal"><a class="btn sand" href="/get.html">Find your people</a></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <nav class="rest" aria-label="Everything else">
+        <a class="chip" href="/how.html">How it works</a>
+        <a class="chip" href="/safety.html">Safety</a>
+        <a class="chip" href="/get.html">Get the app</a>
+        <a class="chip" href="/get.html#faq">FAQ</a>
+        <a class="chip" href="/privacy.html">Privacy</a>
+        <a class="chip" href="/terms.html">Terms</a>
+        <a class="chip" href="/guidelines.html">Community guidelines</a>
+        <a class="chip" href="/grievances.html">Contact and grievances</a>
+        <a class="chip" href="/delete.html">Delete your account</a>
+        <a class="chip" href="/licenses.html">Licences</a>
+        <a class="chip" href="https://github.com/idkthejayarora-jpg/choicky">Source code</a>
+      </nav>
+      <div class="fine">
+        <span>© <span class="js-year">2026</span> Choicky · Find your people.</span>
+        <span>Inter by Rasmus Andersson, Instrument Serif by the Instrument Serif Project (OFL)</span>
+      </div>
+    </div>
+  </footer>
 </body>
 </html>

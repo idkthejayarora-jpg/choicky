@@ -184,7 +184,7 @@ fun ThreadScreen(
                     Text(
                         msg.body,
                         style = Ty.body,
-                        color = Color.White,
+                        color = if (mine) Palette.OnAccent else Palette.Label,
                         modifier = Modifier
                             .widthIn(max = 290.dp)
                             .clip(RoundedCornerShape(18.dp))
@@ -216,7 +216,7 @@ fun ThreadScreen(
                 Glyph.Send,
                 size = 36.dp,
                 background = if (draft.isNotBlank()) Palette.Accent else Palette.Surface2,
-                tint = Color.White,
+                tint = if (draft.isNotBlank()) Palette.OnAccent else Palette.Label3,
                 iconSize = 18.dp,
                 enabled = draft.isNotBlank(),
                 description = "Send",

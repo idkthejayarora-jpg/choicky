@@ -122,7 +122,7 @@ private fun PlanRow(p: PlanSummary, onClick: () -> Unit) {
     val full = p.going >= p.capacity
     Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(50.dp).clip(Shapes.Thumb).background(Palette.Surface2).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(dow, style = Ty.caption.copy(fontWeight = FontWeight.SemiBold), color = Palette.Red)
+            Text(dow, style = Ty.caption.copy(fontWeight = FontWeight.SemiBold), color = Palette.Accent)
             Text(day, style = Ty.title2, color = Palette.Label)
         }
         HGap(14.dp)
