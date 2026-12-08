@@ -122,7 +122,7 @@ data class Config(
 
 fun services(cfg: Config, clock: Clock = Clock.systemUTC()): Services {
     val log = LoggerFactory.getLogger("choicky")
-    val db = cfg.databaseUrl?.let { Db.connect(DbUrl.parse(it)).also(Db::migrate) }
+    val db = cfg.databaseUrl?.let { Db.connectWhenReady(it, log = log::warn) }
     if (db == null) log.warn("DATABASE_URL is not set: serving the landing page only; the API answers 503.")
     val adminKey = cfg.adminToken?.let { t ->
         if (t.length >= AdminKey.MIN_LENGTH) AdminKey(t)

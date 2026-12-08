@@ -20,7 +20,8 @@ data class DbUrl(val jdbc: String, val user: String?, val password: String?) {
     companion object {
         fun parse(raw: String): DbUrl {
             if (raw.startsWith("jdbc:")) return DbUrl(raw, null, null)
-            val uri = URI(raw.replaceFirst(Regex("^postgres(ql)?://"), "http://"))
+            val uri = runCatching { URI(raw.trim().replaceFirst(Regex("^postgres(ql)?://"), "http://")) }.getOrNull()
+            require(uri?.host != null) { "DATABASE_URL isn't a postgresql:// URL. On Railway, set it to \${{Postgres.DATABASE_URL}}." }
             val (user, pass) = (uri.rawUserInfo ?: "").split(":", limit = 2).map { URLDecoder.decode(it, Charsets.UTF_8) }
                 .let { it.getOrNull(0) to it.getOrNull(1) }
             val port = if (uri.port > 0) uri.port else 5432
@@ -57,6 +58,43 @@ class Db(private val ds: DataSource) : AutoCloseable {
     }
 
     companion object {
+        /**
+         * Connects and migrates, trying again until [patience] runs out. On Railway a new Postgres can
+         * still be starting when this service boots; failing at once would crash-loop the deploy until
+         * Railway gives up on it. Stays inside Railway's 120-second health check.
+         */
+        fun connectWhenReady(
+            raw: String,
+            patience: java.time.Duration = java.time.Duration.ofSeconds(95),
+            pause: java.time.Duration = java.time.Duration.ofSeconds(5),
+            log: (String) -> Unit = {},
+        ): Db {
+            val url = DbUrl.parse(raw)
+            val where = url.jdbc.substringBefore('?').removePrefix("jdbc:postgresql://")
+            val deadline = System.nanoTime() + patience.toNanos()
+            var attempt = 0
+            while (true) {
+                attempt++
+                try {
+                    val db = connect(url)
+                    try {
+                        db.migrate()
+                        if (attempt > 1) log("database ready at $where after $attempt attempts")
+                        return db
+                    } catch (e: Exception) {
+                        db.close()
+                        throw e
+                    }
+                } catch (e: Exception) {
+                    if (System.nanoTime() + pause.toNanos() > deadline) {
+                        throw IllegalStateException("Couldn't reach the database at $where after $attempt attempts: ${e.message}", e)
+                    }
+                    log("database at $where not ready yet (attempt $attempt): ${e.message}")
+                    Thread.sleep(pause.toMillis())
+                }
+            }
+        }
+
         fun connect(url: DbUrl, poolSize: Int = 8): Db {
             val cfg = HikariConfig().apply {
                 jdbcUrl = url.jdbc

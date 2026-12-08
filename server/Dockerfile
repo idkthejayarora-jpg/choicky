@@ -7,7 +7,14 @@ COPY gradlew ./
 COPY gradle/ gradle/
 COPY core/src/main/ core/src/main/
 COPY server/ server/
-RUN ./gradlew -p server installDist --no-daemon --quiet
+# Maven Central rate-limits busy build machines (HTTP 429). Gradle keeps what it already
+# downloaded, so trying again, with a growing pause, gets the rest.
+RUN for i in 1 2 3 4 5; do \
+      ./gradlew -p server installDist --no-daemon --quiet && exit 0; \
+      echo "Build attempt $i failed (Maven Central may be rate-limiting); trying again in $((i * 20))s"; \
+      sleep $((i * 20)); \
+    done; \
+    exit 1
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
