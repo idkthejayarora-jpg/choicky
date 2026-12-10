@@ -45,8 +45,15 @@ jobs:
           CHOICKY_KEY_PASSWORD: ${{ secrets.CHOICKY_KEY_PASSWORD }}
         run: |
           if [ -n "$CHOICKY_KEYSTORE_B64" ]; then
-            echo "$CHOICKY_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/choicky.jks"
-            export CHOICKY_KEYSTORE="$RUNNER_TEMP/choicky.jks"
+            # Forgive a messy paste: drop marker lines ("----- BEGIN ..."), spaces and line breaks.
+            printf '%s\n' "$CHOICKY_KEYSTORE_B64" | grep -v -e '-----' | tr -d ' \t\r\n' > "$RUNNER_TEMP/key.b64"
+            if base64 -d "$RUNNER_TEMP/key.b64" > "$RUNNER_TEMP/choicky.jks" 2>/dev/null \
+              && keytool -list -keystore "$RUNNER_TEMP/choicky.jks" -storetype PKCS12 -storepass "$CHOICKY_KEYSTORE_PASSWORD" > /dev/null 2>&1; then
+              export CHOICKY_KEYSTORE="$RUNNER_TEMP/choicky.jks"
+            else
+              # Don't fail the whole build over it: ship with the temporary key and say what to fix.
+              echo "::warning title=Signing key unreadable::CHOICKY_KEYSTORE_B64 didn't decode to a key that opens with CHOICKY_KEYSTORE_PASSWORD ($(wc -c < "$RUNNER_TEMP/key.b64") characters after cleaning; it should be 5732). Paste it again from choicky-keystore-base64.txt. This build uses the temporary key."
+            fi
           fi
           ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
 
@@ -242,6 +249,7 @@ jobs:
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.CHOICKY_KEYSTORE_B64 != '' }}
         run: |
           # The tag carries the app's versionName, so the landing page shows the version people install.
           VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
@@ -253,7 +261,11 @@ jobs:
             NOTE="Signed release build from ${GITHUB_SHA::7}, with Choicky's permanent key: later releases install over it. If you have an older test build of Choicky (signed with a temporary key), uninstall it first."
           else
             cp out/apk/debug/*.apk choicky.apk
-            NOTE="Debug build from ${GITHUB_SHA::7}. The signing secrets aren't set, so this APK is signed with a temporary CI key: uninstall the previous version before installing this one. Add the CHOICKY_KEYSTORE secrets (see README) for releases that update in place."
+            if [ "$HAS_KEY" = "true" ]; then
+              NOTE="Debug build from ${GITHUB_SHA::7}, signed with a temporary CI key: the CHOICKY_KEYSTORE_B64 secret is set but couldn't be read (see the build's warning), so paste it again. Uninstall the previous version before installing this one."
+            else
+              NOTE="Debug build from ${GITHUB_SHA::7}. The signing secrets aren't set, so this APK is signed with a temporary CI key: uninstall the previous version before installing this one. Add the CHOICKY_KEYSTORE secrets (see README) for releases that update in place."
+            fi
           fi
           # Say in the notes which server the APK talks to, and whether it was up when it shipped.
           HEALTH=$(curl -fsS -m 20 "$CHOICKY_API_URL/api/health" 2>&1 || true)
