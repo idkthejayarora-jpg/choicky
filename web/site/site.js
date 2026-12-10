@@ -12,13 +12,27 @@ document.documentElement.classList.add("js");
 window.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll(".js-year").forEach((e) => { e.textContent = new Date().getFullYear(); });
 
-  // Real glass: liquid-glass.js paints a warm glow behind the whole page and bends it through
-  // every glass card, frame and button on it. Without WebGL2 they stay frosted CSS glass.
+  // Real glass: each section that has glass gets its own canvas, which paints a warm glow and bends it
+  // through the glass cards, frames and buttons in it. The canvas scrolls with its section, so nothing
+  // has to be redrawn while the page scrolls (one fixed canvas for the whole page lagged on phones,
+  // with the glass trailing its cards). Without WebGL2 they stay frosted CSS glass.
   if (window.LiquidGlass) {
-    document.querySelectorAll("main .glass, main .btn.glassy").forEach((el) => el.setAttribute("data-glass", ""));
-    const tall = matchMedia("(orientation: portrait)").matches;
-    const glass = LiquidGlass.create({ background: tall ? "/img/glow-page-v.webp?v=1" : "/img/glow-page-h.webp?v=1" });
-    if (glass.supported) document.documentElement.classList.add("lg");
+    const phone = matchMedia("(pointer: coarse)").matches;
+    const areas = new Set();
+    document.querySelectorAll("main .glass, main .btn.glassy").forEach((el) => {
+      const host = el.closest("main > section");
+      if (!host) return;
+      el.setAttribute("data-glass", "");
+      areas.add(host);
+    });
+    areas.forEach((host) => {
+      host.classList.add("glass-area");
+      host.style.overflow = "clip"; // clip, not hidden, so sticky headings inside still stick
+      const b = host.getBoundingClientRect();
+      const glow = b.height > b.width ? "/img/glow-page-v.webp?v=1" : "/img/glow-page-h.webp?v=1";
+      const glass = LiquidGlass.create(host, { background: glow, maxDpr: phone ? 1 : 1.5 });
+      if (glass.supported) document.documentElement.classList.add("lg");
+    });
   }
 
   // The menu: everything that isn't one of the four pages lives here (and in the footer).
