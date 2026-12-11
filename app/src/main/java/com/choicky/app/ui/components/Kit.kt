@@ -509,8 +509,7 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled
     Row(
         modifier
             .heightIn(min = 40.dp)
-            .clip(Shapes.Capsule)
-            .background(if (selected) Palette.Accent else Color.Transparent)
+            .lit(selected, Shapes.Capsule, base = Color.Transparent)
             .border(1.dp, if (selected) Color.Transparent else if (enabled) Palette.EdgeStrong else Palette.Edge, Shapes.Capsule)
             .then(if (onClick != null) Modifier.pressable(enabled = enabled, haptic = true, onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 9.dp),

@@ -1,5 +1,6 @@
 package com.choicky.app.ui.screens
 
+import com.choicky.app.ui.components.arrive
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,8 +111,10 @@ fun PlansScreen(social: SocialState, actions: SocialActions, onOpen: (String) ->
 private fun PlanList(plans: List<PlanSummary>, onOpen: (String) -> Unit) {
     Group {
         plans.forEachIndexed { i, p ->
-            PlanRow(p) { onOpen(p.id) }
-            if (i < plans.lastIndex) Divider(inset = 80.dp)
+            Column(Modifier.arrive(i, distance = 12.dp)) {
+                PlanRow(p) { onOpen(p.id) }
+                if (i < plans.lastIndex) Divider(inset = 80.dp)
+            }
         }
     }
 }

@@ -1,5 +1,9 @@
 package com.choicky.app.ui.screens
 
+import com.choicky.app.ui.components.lit
+import com.choicky.app.ui.components.arrive
+import com.choicky.app.ui.components.Arrival
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedContent
 import com.choicky.app.ui.components.pressable
 import com.choicky.app.ui.components.groupFill
@@ -193,7 +197,7 @@ fun OnboardingScreen(
                     Modifier.widthIn(max = 560.dp).fillMaxWidth().then(if (s == Step.PROMPTS && editingPrompt) Modifier else Modifier.verticalScroll(rememberScrollState()))
                         .padding(horizontal = 20.dp),
                 ) {
-                    StepContent(s, draft, { draft = it }, social, actions, device, today, onEditingPrompt = { editingPrompt = it })
+                    Arrival { StepContent(s, draft, { draft = it }, social, actions, device, today, onEditingPrompt = { editingPrompt = it }) }
                     Gap(24.dp)
                 }
             }
@@ -227,7 +231,7 @@ private fun Question(title: String, subtitle: String? = null) {
 @Composable
 private fun <T> Choices(options: List<T>, isOn: (T) -> Boolean, label: (T) -> String, subtitle: (T) -> String? = { null }, onTap: (T) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        options.forEach { o -> Option(label(o), subtitle(o), isOn(o)) { onTap(o) } }
+        options.forEachIndexed { i, o -> Option(label(o), subtitle(o), isOn(o), Modifier.arrive(i)) { onTap(o) } }
     }
 }
 
@@ -313,8 +317,8 @@ private fun ColumnScope.StepContent(
                 },
             ) { device.locate { set(d.copy(location = it)) } }
             Header("Your city")
-            Cities.all.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Cities.all.chunked(2).forEachIndexed { i, pair ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).arrive(i + 1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { c -> CityTile(c.name, d.city == c.id, Modifier.weight(1f)) { set(d.copy(city = c.id)) } }
                     if (pair.size == 1) Box(Modifier.weight(1f))
                 }
@@ -361,15 +365,15 @@ private fun ColumnScope.StepContent(
 /** A city you tap: its name in serif; sand when it's yours. */
 @Composable
 private fun CityTile(name: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val ink by animateColorAsState(if (on) Palette.OnAccent else Palette.Label, tween(200), label = "ink")
     Box(
-        modifier.height(74.dp).clip(Shapes.Group)
-            .background(if (on) Palette.Accent else groupFill)
+        modifier.height(74.dp).lit(on, Shapes.Group, base = groupFill)
             .then(if (on) Modifier else Modifier.rim(Shapes.Group))
             .pressable(haptic = true, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.BottomStart,
     ) {
-        Text(name, style = Ty.title2.copy(fontSize = 24.sp), color = if (on) Palette.OnAccent else Palette.Label, maxLines = 1)
+        Text(name, style = Ty.title2.copy(fontSize = 24.sp), color = ink, maxLines = 1)
         if (on) GlyphIcon(Glyph.Check, Palette.OnAccent, size = 14.dp, modifier = Modifier.align(Alignment.TopEnd))
     }
 }

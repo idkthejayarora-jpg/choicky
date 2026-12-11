@@ -1,5 +1,7 @@
 package com.choicky.app.ui.screens
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.choicky.app.ui.components.arrive
 import com.choicky.app.ui.components.rim
 import com.choicky.app.ui.components.groupFill
 import androidx.compose.foundation.background
@@ -94,7 +96,9 @@ fun MatchesScreen(social: SocialState, actions: SocialActions, clock: Clock, onO
             }
             if (talks.isNotEmpty()) {
                 item { Text("Messages", style = Ty.headline, color = Palette.Label, modifier = Modifier.padding(start = 20.dp, bottom = 4.dp)) }
-                items(talks, key = { it.id }) { m -> ConversationRow(m, social.me?.userId, clock) { onOpen(m.id) } }
+                itemsIndexed(talks, key = { _, m -> m.id }) { i, m ->
+                    Box(Modifier.arrive(i + 1, distance = 12.dp)) { ConversationRow(m, social.me?.userId, clock) { onOpen(m.id) } }
+                }
             }
             item { Gap(24.dp) }
         }

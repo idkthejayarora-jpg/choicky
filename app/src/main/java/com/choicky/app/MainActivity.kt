@@ -46,6 +46,9 @@ import com.choicky.app.platform.UsageReader
 import com.choicky.app.platform.Updater
 import com.choicky.app.service.Nudger
 import com.choicky.app.ui.Device
+import com.choicky.app.ui.components.Intro
+import com.choicky.app.ui.components.LocalIntro
+import com.choicky.app.ui.components.rememberIntro
 import com.choicky.app.ui.UpdateState
 import com.choicky.app.ui.ScreenTime
 import com.choicky.app.ui.ScreenTimeActions
@@ -195,8 +198,10 @@ class MainActivity : ComponentActivity() {
                 bottom = bars.calculateBottomPadding(),
                 ime = max(bars.calculateBottomPadding(), keyboard),
             )
+            val intro = rememberIntro()
             ChoickyTheme(fonts = ChoickyApp.fonts) {
                 CompositionLocalProvider(
+                    LocalIntro provides intro,
                     LocalGlassBackdrop provides haze,
                     LocalInsets provides insets,
                     LocalSite provides BuildConfig.SOCIAL_API_URL.trimEnd('/'),
@@ -209,17 +214,21 @@ class MainActivity : ComponentActivity() {
                             value = System.currentTimeMillis()
                         }
                     }
-                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
-                        ChoickyRoot(
-                            social = state,
-                            actions = social,
-                            device = device,
-                            clock = Clock(now),
-                            back = { enabled, onBack -> BackHandler(enabled, onBack) },
-                            screenTime = screenTime.value,
-                            screenTimeActions = screenTimeActions,
-                            openPlans = homeRequest.intValue,
-                        )
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+                            ChoickyRoot(
+                                social = state,
+                                actions = social,
+                                device = device,
+                                clock = Clock(now),
+                                back = { enabled, onBack -> BackHandler(enabled, onBack) },
+                                screenTime = screenTime.value,
+                                screenTimeActions = screenTimeActions,
+                                openPlans = homeRequest.intValue,
+                            )
+                        }
+                        // The opening animation, once per launch, over whatever comes first
+                        Intro(intro)
                     }
                 }
             }

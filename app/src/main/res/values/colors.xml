@@ -1,4 +1,4 @@
 <resources>
-    <!-- Matches Palette.Base, so the window behind the first frame is the same colour. -->
-    <color name="night">#FF030406</color>
+    <!-- Matches Palette.Bg, so the window behind the first frame is the same colour. -->
+    <color name="night">#FF0C0B0A</color>
 </resources>

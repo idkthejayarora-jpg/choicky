@@ -77,6 +77,7 @@ import com.choicky.app.ui.components.Prefetch
 import com.choicky.app.ui.components.RoundButton
 import com.choicky.app.ui.components.Shapes
 import com.choicky.app.ui.components.Spinner
+import com.choicky.app.ui.components.arrive
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.components.rim
 import com.choicky.app.ui.theme.Palette
@@ -126,11 +127,11 @@ fun DiscoverScreen(
     var likes by remember { mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp).arrive(0), verticalAlignment = Alignment.CenterVertically) {
             Text("Discover", style = Ty.title1, color = Palette.Label, modifier = Modifier.weight(1f))
             RoundButton(Glyph.Sliders, size = 40.dp, background = Color.Transparent, tint = Palette.Label, iconSize = 22.dp, description = "Filters", onClick = onFilters)
         }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).arrive(1, distance = 36.dp), contentAlignment = Alignment.Center) {
             when {
                 !social.deckLoaded -> Spinner()
                 social.deck.isEmpty() && deck.leaving.isEmpty() -> Empty(
@@ -154,7 +155,7 @@ fun DiscoverScreen(
         }
         val top = social.deck.firstOrNull()
         Row(
-            Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp).arrive(3),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {

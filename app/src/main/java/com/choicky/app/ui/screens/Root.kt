@@ -17,6 +17,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.choicky.app.ui.components.Arrival
+import com.choicky.app.ui.components.Emphasized
+import com.choicky.app.ui.components.Glide
+import com.choicky.app.ui.components.LocalIntro
+import com.choicky.app.ui.components.afterIntro
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -71,6 +80,9 @@ enum class Tab(val label: String, val glyph: Glyph) {
     Profile("Profile", Glyph.Person),
 }
 
+/** The app's big steps, in order: what the root shows. */
+private enum class Stage { Welcome, Account, Onboarding, App }
+
 /** Screens pushed over the tabs. */
 sealed interface Route {
     data class Thread(val matchId: String) : Route
@@ -104,18 +116,45 @@ fun ChoickyRoot(
     openPlans: Int = 0,
     start: Start = Start(),
 ) {
-    Box(Modifier.fillMaxSize().backdrop()) {
-        when (social.phase) {
-            SocialPhase.NeedsProfile -> OnboardingScreen(social, actions, device, clock, back, start.step, start.draft)
-            SocialPhase.Ready -> Shell(social, actions, device, clock, back, screenTime, screenTimeActions, openPlans, start)
-            else -> {
-                var creating by remember { mutableStateOf(start.creating) }
-                val mode = creating
-                back(mode != null) { creating = null }
-                if (mode != null && social.phase == SocialPhase.SignedOut) {
-                    AccountScreen(mode, social, actions, onBack = { creating = null }, onSwitch = { creating = !mode })
-                } else {
-                    WelcomeScreen(social, actions, onCreate = { creating = true }, onSignIn = { creating = false })
+    // Signing up or in, and which: null on the welcome screen.
+    var creating by remember { mutableStateOf(start.creating) }
+    val stage = when (social.phase) {
+        SocialPhase.NeedsProfile -> Stage.Onboarding
+        SocialPhase.Ready -> Stage.App
+        SocialPhase.SignedOut -> if (creating != null) Stage.Account else Stage.Welcome
+        else -> Stage.Welcome
+    }
+    LaunchedEffect(stage) { if (stage == Stage.Onboarding || stage == Stage.App) creating = null }
+    back(stage == Stage.Account) { creating = null }
+
+    val intro = LocalIntro.current
+    // The opening animation waits for the session, then hands over to the right first screen.
+    SideEffect {
+        intro.ready = social.phase != SocialPhase.Loading
+        intro.toWelcome = stage == Stage.Welcome
+    }
+    // Under the opening animation, nothing is there yet: not for screen readers, and nothing to
+    // find and tap through it.
+    Box(Modifier.fillMaxSize().backdrop().then(if (intro.open) Modifier else Modifier.clearAndSetSemantics { })) {
+        AnimatedContent(
+            stage,
+            transitionSpec = {
+                // Further in comes up from slightly smaller; back out settles from slightly larger
+                val on = targetState.ordinal > initialState.ordinal
+                (fadeIn(tween(420, 90, Emphasized)) + scaleIn(tween(560, 60, Emphasized), initialScale = if (on) 0.95f else 1.04f)) togetherWith
+                    (fadeOut(tween(220)) + scaleOut(tween(320, easing = Glide), targetScale = if (on) 1.04f else 0.96f))
+            },
+            label = "stage",
+        ) { s ->
+            Box(Modifier.fillMaxSize().backdrop()) {
+                when (s) {
+                    Stage.Onboarding -> OnboardingScreen(social, actions, device, clock, back, start.step, start.draft)
+                    Stage.App -> Shell(social, actions, device, clock, back, screenTime, screenTimeActions, openPlans, start)
+                    Stage.Account -> {
+                        val mode = creating ?: true
+                        AccountScreen(mode, social, actions, onBack = { creating = null }, onSwitch = { creating = !mode })
+                    }
+                    Stage.Welcome -> WelcomeScreen(social, actions, onCreate = { creating = true }, onSignIn = { creating = false })
                 }
             }
         }
@@ -178,10 +217,14 @@ private fun Shell(
         AnimatedContent(
             stack.lastOrNull(),
             transitionSpec = {
+                // Going in: the new screen glides over from the right while the one behind sinks
+                // back and dims. Coming out: the reverse, with the leaving screen kept on top.
                 if (pushing) {
-                    slideInHorizontally(tween(320)) { it } togetherWith slideOutHorizontally(tween(320)) { -it / 3 } + fadeOut(tween(320), 0.6f)
+                    (slideInHorizontally(tween(460, easing = Glide)) { it * 2 / 5 } + fadeIn(tween(260, 40))) togetherWith
+                        (scaleOut(tween(460, easing = Glide), targetScale = 0.93f) + fadeOut(tween(420), 0.15f))
                 } else {
-                    slideInHorizontally(tween(300)) { -it / 3 } + fadeIn(tween(300), 0.6f) togetherWith slideOutHorizontally(tween(300)) { it }
+                    ((scaleIn(tween(460, easing = Glide), initialScale = 0.93f) + fadeIn(tween(360), 0.15f)) togetherWith
+                        (slideOutHorizontally(tween(420, easing = Glide)) { it * 2 / 5 } + fadeOut(tween(300, 60)))).apply { targetContentZIndex = -1f }
                 }
             },
             label = "nav",
@@ -190,17 +233,28 @@ private fun Shell(
                 when (route) {
                     null -> Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxWidth().padding(top = insets.top)) {
-                            when (tab) {
-                                Tab.Discover -> DiscoverScreen(social, actions, onOpen = { viewing = it; viewingFromDeck = true }, onFilters = { filters = true })
-                                Tab.Plans -> PlansScreen(social, actions, onOpen = { push(Route.Plan(it)) }, onHost = { push(Route.Host) })
-                                Tab.Matches -> MatchesScreen(social, actions, clock) { push(Route.Thread(it)) }
-                                Tab.Profile -> ProfileScreen(
-                                    social, actions, device, screenTime,
-                                    onEdit = { push(Route.EditProfile) },
-                                    onPreview = { social.me?.profile?.let { viewing = it; viewingFromDeck = false } },
-                                    onFilters = { filters = true },
-                                    onScreenTime = { push(Route.ScreenTime) },
-                                )
+                            // Changing tabs: the old one goes quickly, the new one rises into place
+                            AnimatedContent(
+                                tab,
+                                transitionSpec = {
+                                    (fadeIn(tween(320, 80, Emphasized)) + scaleIn(tween(420, 80, Emphasized), initialScale = 0.965f)) togetherWith fadeOut(tween(110))
+                                },
+                                label = "tab",
+                            ) { shown ->
+                                Arrival {
+                                    when (shown) {
+                                        Tab.Discover -> DiscoverScreen(social, actions, onOpen = { viewing = it; viewingFromDeck = true }, onFilters = { filters = true })
+                                        Tab.Plans -> PlansScreen(social, actions, onOpen = { push(Route.Plan(it)) }, onHost = { push(Route.Host) })
+                                        Tab.Matches -> MatchesScreen(social, actions, clock) { push(Route.Thread(it)) }
+                                        Tab.Profile -> ProfileScreen(
+                                            social, actions, device, screenTime,
+                                            onEdit = { push(Route.EditProfile) },
+                                            onPreview = { social.me?.profile?.let { viewing = it; viewingFromDeck = false } },
+                                            onFilters = { filters = true },
+                                            onScreenTime = { push(Route.ScreenTime) },
+                                        )
+                                    }
+                                }
                             }
                         }
                         TabBar(tab, dot = social.newMatches.isNotEmpty()) { tab = it }
@@ -273,7 +327,7 @@ private fun Shell(
 @Composable
 private fun TabBar(current: Tab, dot: Boolean, onSelect: (Tab) -> Unit) {
     val insets = LocalInsets.current
-    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = insets.bottom + 10.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = insets.bottom + 10.dp).afterIntro(), contentAlignment = Alignment.Center) {
         Row(
             Modifier.widthIn(max = 440.dp).fillMaxWidth().height(62.dp).clip(Shapes.Capsule).barGlass()
                 .rim(Shapes.Capsule, strong = true).padding(6.dp),
@@ -282,9 +336,10 @@ private fun TabBar(current: Tab, dot: Boolean, onSelect: (Tab) -> Unit) {
             Tab.entries.forEach { t ->
                 val on = t == current
                 val w by animateFloatAsState(if (on) 1.9f else 1f, spring(dampingRatio = 0.7f, stiffness = 420f), label = "tab")
+                val fill by animateFloatAsState(if (on) 1f else 0f, tween(260, easing = Glide), label = "pill")
                 Row(
                     Modifier.weight(w).fillMaxHeight().clip(Shapes.Capsule)
-                        .background(if (on) Palette.Accent else Color.Transparent)
+                        .background(Palette.Accent.copy(alpha = fill))
                         .tap { onSelect(t) },
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,

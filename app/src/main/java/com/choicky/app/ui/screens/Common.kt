@@ -1,5 +1,7 @@
 package com.choicky.app.ui.screens
 
+import com.choicky.app.ui.components.lit
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import com.choicky.app.ui.components.Check
 import androidx.compose.ui.input.pointer.pointerInput
@@ -301,9 +303,17 @@ fun HobbyPicker(selected: List<String>, onChange: (List<String>) -> Unit, modifi
 /** One hobby, a tile you tap: outlined until it's yours, then sand with a check. */
 @Composable
 private fun HobbyTile(name: String, on: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val ink by animateColorAsState(
+        when {
+            on -> Palette.OnAccent
+            enabled -> Palette.Label
+            else -> Palette.Label3
+        },
+        tween(200),
+        label = "ink",
+    )
     Row(
-        modifier.heightIn(min = 58.dp).clip(Shapes.Thumb)
-            .background(if (on) Palette.Accent else groupFill)
+        modifier.heightIn(min = 58.dp).lit(on, Shapes.Thumb, base = groupFill)
             .then(if (on) Modifier else Modifier.rim(Shapes.Thumb))
             .pressable(enabled = enabled, haptic = true, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -312,11 +322,7 @@ private fun HobbyTile(name: String, on: Boolean, enabled: Boolean, modifier: Mod
         Text(
             name,
             style = Ty.callout.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium),
-            color = when {
-                on -> Palette.OnAccent
-                enabled -> Palette.Label
-                else -> Palette.Label3
-            },
+            color = ink,
             modifier = Modifier.weight(1f),
             maxLines = 2,
         )
@@ -328,8 +334,7 @@ private fun HobbyTile(name: String, on: Boolean, enabled: Boolean, modifier: Mod
 @Composable
 fun Option(title: String, subtitle: String?, on: Boolean, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 64.dp).clip(Shapes.Group)
-            .background(if (on) Palette.Accent.copy(alpha = 0.12f) else groupFill)
+        modifier.fillMaxWidth().heightIn(min = 64.dp).lit(on, Shapes.Group, base = groupFill, color = Palette.Accent.copy(alpha = 0.12f))
             .then(if (on) Modifier.border(1.5.dp, Palette.Accent, Shapes.Group) else Modifier.rim(Shapes.Group))
             .pressable(haptic = true, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 14.dp),

@@ -1,6 +1,9 @@
 package com.choicky.app.ui.screens
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -45,7 +48,10 @@ import com.choicky.app.ui.components.Field
 import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.LocalInsets
 import com.choicky.app.ui.components.LocalSite
-import com.choicky.app.ui.components.Mark
+import com.choicky.app.ui.components.GlowMark
+import com.choicky.app.ui.components.INTRO_MARK
+import com.choicky.app.ui.components.LocalIntro
+import com.choicky.app.ui.components.arrive
 import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.Spinner
 import com.choicky.app.ui.components.tap
@@ -62,38 +68,62 @@ import kotlinx.coroutines.delay
 @Composable
 fun WelcomeScreen(social: SocialState, actions: SocialActions, onCreate: () -> Unit, onSignIn: () -> Unit) {
     val insets = LocalInsets.current
-    val rise = remember { Animatable(24f) }
-    val cast = remember { Animatable(0f) }
+    val intro = LocalIntro.current
+    // Straight after the opening, its mark and name glide into place here: start where they land.
+    val handedOver = remember { !intro.done }
+    val rise = remember { Animatable(if (handedOver) 0f else 24f) }
+    val cast = remember { Animatable(if (handedOver) 1f else 0f) }
     LaunchedEffect(Unit) { rise.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 120f)) }
     LaunchedEffect(Unit) {
         delay(280)
         cast.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
     }
+    DisposableEffect(Unit) {
+        onDispose {
+            intro.markAt = null
+            intro.nameAt = null
+        }
+    }
+    val shown = if (handedOver && !intro.done) 0f else 1f
     Box(Modifier.fillMaxSize().padding(top = insets.top, bottom = insets.bottom)) {
         Column(
             Modifier.align(Alignment.Center).padding(horizontal = 32.dp).padding(bottom = 120.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(Modifier.onGloballyPositioned { intro.markAt = it.boundsInRoot() }, contentAlignment = Alignment.Center) {
                 // The mark's own light, warming the dark behind it as the shadow ring slides out
                 Box(
                     Modifier.size(260.dp).graphicsLayer { alpha = 0.35f + 0.65f * cast.value }
                         .background(Brush.radialGradient(listOf(Palette.Glow.copy(alpha = 0.22f), Palette.Clay.copy(alpha = 0.06f), Color.Transparent))),
                 )
-                Mark(112.dp, Modifier.graphicsLayer { translationY = rise.value.dp.toPx() }, cast = cast.value)
+                GlowMark(
+                    INTRO_MARK,
+                    Modifier.graphicsLayer {
+                        alpha = shown
+                        translationY = rise.value.dp.toPx()
+                    },
+                    cast = cast.value,
+                )
             }
             Gap(18.dp)
-            Text("Choicky", style = Ty.largeTitle.copy(fontSize = 58.sp, lineHeight = 60.sp), color = Palette.Label)
+            Text(
+                "Choicky",
+                style = Ty.largeTitle.copy(fontSize = 58.sp, lineHeight = 60.sp),
+                color = Palette.Label,
+                modifier = Modifier.onGloballyPositioned { intro.nameAt = it.boundsInRoot() }.graphicsLayer { alpha = shown },
+            )
             Gap(8.dp)
             Text(
                 "Meet people through the things you love doing.",
                 style = Ty.body,
                 color = Palette.Label2,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.arrive(0, distance = 10.dp),
             )
         }
-        Column(
-            Modifier.align(Alignment.BottomCenter).widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+        // Nothing to tap until the opening has handed over
+        if (intro.open) Column(
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp).arrive(2),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when (val phase = social.phase) {
