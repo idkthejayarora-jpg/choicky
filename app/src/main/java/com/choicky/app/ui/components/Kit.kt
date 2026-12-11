@@ -12,6 +12,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.ui.unit.em
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -56,6 +60,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -90,9 +95,9 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /*
- * The whole component kit. iOS conventions, dark appearance: grouped inset
- * lists, continuous corners, one accent, glass only on the bars that float
- * over content. Nothing decorative.
+ * The whole component kit, in Choicky's own language: warm black, sand light,
+ * capsules and soft cards with a faint sand edge, Instrument Serif for the
+ * moments that matter. Glass only on the things that float over content.
  */
 
 // ---------------------------------------------------------------- backdrop
@@ -120,11 +125,11 @@ val LocalGlassBackdrop = staticCompositionLocalOf<GlassBackdrop> { NoBlur }
 @Composable
 fun Modifier.glassLayer(z: Float): Modifier = with(LocalGlassBackdrop.current) { this@glassLayer.layer(z) }
 
-/** A bar's glass: real blur where the phone can, a near-opaque tint where it can't. */
+/** A bar's glass: clear and lightly frosted where the phone can blur, clear where it can't. */
 @Composable
 fun Modifier.barGlass(): Modifier {
     val b = LocalGlassBackdrop.current
-    return if (b.blurs) with(b) { this@barGlass.frost(Palette.Bar.copy(alpha = 0.72f), 24.dp) } else background(Palette.Bar.copy(alpha = 0.96f))
+    return if (b.blurs) with(b) { this@barGlass.frost(Color(0x26F1E6D5), 24.dp) } else background(Color(0x1FF1E6D5))
 }
 
 /** System bar sizes: [top] status bar, [bottom] navigation bar, [ime] bottom including the keyboard. */
@@ -140,57 +145,54 @@ val LocalSite = staticCompositionLocalOf { "" }
 
 // ------------------------------------------------------------------ shapes
 
-/** iOS continuous ("squircle") corners: the curve eases into the straight edge. */
-class ContinuousShape(private val radius: Dp) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val w = size.width
-        val h = size.height
-        val k = 1.52866483f
-        val r = min(with(density) { radius.toPx() }, min(w, h) / 2f / k)
-        val p = Path().apply {
-            moveTo(k * r, 0f)
-            lineTo(w - k * r, 0f)
-            cubicTo(w - 1.08849323f * r, 0f, w - 0.86840689f * r, 0f, w - 0.63149399f * r, 0.07491100f * r)
-            cubicTo(w - 0.37282392f * r, 0.16905899f * r, w - 0.16905899f * r, 0.37282392f * r, w - 0.07491100f * r, 0.63149399f * r)
-            cubicTo(w, 0.86840689f * r, w, 1.08849323f * r, w, k * r)
-            lineTo(w, h - k * r)
-            cubicTo(w, h - 1.08849323f * r, w, h - 0.86840689f * r, w - 0.07491100f * r, h - 0.63149399f * r)
-            cubicTo(w - 0.16905899f * r, h - 0.37282392f * r, w - 0.37282392f * r, h - 0.16905899f * r, w - 0.63149399f * r, h - 0.07491100f * r)
-            cubicTo(w - 0.86840689f * r, h, w - 1.08849323f * r, h, w - k * r, h)
-            lineTo(k * r, h)
-            cubicTo(1.08849323f * r, h, 0.86840689f * r, h, 0.63149399f * r, h - 0.07491100f * r)
-            cubicTo(0.37282392f * r, h - 0.16905899f * r, 0.16905899f * r, h - 0.37282392f * r, 0.07491100f * r, h - 0.63149399f * r)
-            cubicTo(0f, h - 0.86840689f * r, 0f, h - 1.08849323f * r, 0f, h - k * r)
-            lineTo(0f, k * r)
-            cubicTo(0f, 1.08849323f * r, 0f, 0.86840689f * r, 0.07491100f * r, 0.63149399f * r)
-            cubicTo(0.16905899f * r, 0.37282392f * r, 0.37282392f * r, 0.16905899f * r, 0.63149399f * r, 0.07491100f * r)
-            cubicTo(0.86840689f * r, 0f, 1.08849323f * r, 0f, k * r, 0f)
-            close()
-        }
-        return Outline.Generic(p)
-    }
-}
-
 /**
  * True inside a sheet. A sheet's surface is a step lighter than the page,
  * so the groups, fields and chips on it step up one shade too.
  */
 val LocalRaised = staticCompositionLocalOf { false }
 
-/** Fill for grouped rows and fields: one step above what they sit on. */
+/** Glass for cards, rows and fields: see-through cream over the warm backdrop. A step denser in a sheet. */
 val groupFill: Color
-    @Composable get() = if (LocalRaised.current) Palette.Surface2 else Palette.Surface
+    @Composable get() = if (LocalRaised.current) Color(0x1FF1E6D5) else Color(0x14F1E6D5)
 
-/** Fill for chips and gray buttons: two steps above. */
+/** Glass for controls: a step denser than the cards they sit on. */
 val controlFill: Color
-    @Composable get() = if (LocalRaised.current) Palette.Surface3 else Palette.Surface2
+    @Composable get() = if (LocalRaised.current) Color(0x2BF1E6D5) else Color(0x1FF1E6D5)
+
+/**
+ * The edge of a piece of glass: a hairline that catches the light at the top left, where the
+ * light comes from, fades along the sides, and glints again at the bottom right.
+ */
+fun Modifier.rim(shape: Shape, strong: Boolean = false): Modifier = border(
+    1.dp,
+    Brush.linearGradient(
+        listOf(
+            Palette.Glow.copy(alpha = if (strong) 0.6f else 0.42f),
+            Palette.Accent.copy(alpha = 0.12f),
+            Palette.Accent.copy(alpha = 0.05f),
+            Palette.Accent.copy(alpha = if (strong) 0.28f else 0.18f),
+        ),
+    ),
+    shape,
+)
+
+/**
+ * The room every screen sits in: warm black lit from above right, a little umber low on the
+ * left and the logo's peach low on the right, so the glass on it has light to hold.
+ */
+fun Modifier.backdrop(): Modifier = background(Palette.Bg).drawBehind {
+    val m = size.maxDimension
+    drawRect(Brush.radialGradient(listOf(Color(0x3DCDB69A), Color(0x149A8068), Color.Transparent), center = Offset(size.width * 0.95f, -size.height * 0.04f), radius = m * 0.62f))
+    drawRect(Brush.radialGradient(listOf(Color(0x33655447), Color.Transparent), center = Offset(size.width * 0.02f, size.height * 0.9f), radius = m * 0.55f))
+    drawRect(Brush.radialGradient(listOf(Color(0x22D2AC87), Color.Transparent), center = Offset(size.width * 1.02f, size.height * 1.0f), radius = m * 0.38f))
+}
 
 object Shapes {
-    val Card = ContinuousShape(22.dp)
-    val Group = ContinuousShape(12.dp)
-    val Field = ContinuousShape(12.dp)
-    val Button = ContinuousShape(14.dp)
-    val Thumb = ContinuousShape(10.dp)
+    val Card = RoundedCornerShape(30.dp)
+    val Group = RoundedCornerShape(22.dp)
+    val Field = RoundedCornerShape(18.dp)
+    val Button = RoundedCornerShape(50)
+    val Thumb = RoundedCornerShape(14.dp)
     val Capsule = RoundedCornerShape(50)
 }
 
@@ -209,18 +211,18 @@ fun Divider(modifier: Modifier = Modifier, inset: Dp = 0.dp) {
     Box(modifier.padding(start = inset).fillMaxWidth().height(HAIRLINE.dp).background(Palette.Separator))
 }
 
-/** Dims and shrinks a touch while pressed, like a UIButton. */
+/** Squeezes a little while pressed, and springs back. */
 @Composable
 fun Modifier.pressable(enabled: Boolean = true, haptic: Boolean = false, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "press")
+    val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), label = "press")
     val haptics = LocalHapticFeedback.current
     return this
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
-            alpha = if (pressed) 0.7f else 1f
+            alpha = if (pressed) 0.88f else 1f
         }
         .clickable(interactionSource = source, indication = null, enabled = enabled) {
             if (haptic) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -237,7 +239,7 @@ fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier =
 
 enum class ButtonStyle { Filled, Gray, Plain, Destructive }
 
-/** A full-width iOS "large" button. [loading] swaps the label for a spinner. */
+/** A capsule button. Filled is warm sand light; Gray is an outline; [loading] swaps the label for the rings. */
 @Composable
 fun Button(
     text: String,
@@ -247,26 +249,33 @@ fun Button(
     loading: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val (bg, fg) = when (style) {
-        ButtonStyle.Filled -> Palette.Accent to Palette.OnAccent
-        ButtonStyle.Gray -> controlFill to Palette.Label
-        ButtonStyle.Plain -> Color.Transparent to Palette.Accent
-        ButtonStyle.Destructive -> controlFill to Palette.Red
-    }
     val off = !enabled && !loading
+    val fg = when {
+        off -> Palette.Label3
+        style == ButtonStyle.Filled -> Palette.OnAccent
+        style == ButtonStyle.Plain -> Palette.Accent
+        style == ButtonStyle.Destructive -> Palette.Red
+        else -> Palette.Label
+    }
+    val fill = when {
+        style == ButtonStyle.Filled && !off -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFFE2CDB2), Palette.Accent, Color(0xFFBFA484))))
+        style == ButtonStyle.Filled -> Modifier.background(controlFill)
+        style == ButtonStyle.Plain -> Modifier
+        else -> Modifier.border(1.dp, if (style == ButtonStyle.Destructive) Palette.Red.copy(alpha = 0.5f) else Palette.EdgeStrong, Shapes.Button)
+    }
     Box(
         modifier
-            .heightIn(min = 52.dp)
+            .heightIn(min = 56.dp)
             .clip(Shapes.Button)
-            .background(if (off && style == ButtonStyle.Filled) controlFill else bg)
-            .pressable(enabled = enabled && !loading, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .then(fill)
+            .pressable(enabled = enabled && !loading, haptic = true, onClick = onClick)
+            .padding(horizontal = 22.dp, vertical = 15.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (loading) {
-            Spinner(color = fg, size = 20.dp)
+            Spinner(color = fg, size = 22.dp)
         } else {
-            Text(text, style = Ty.headline, color = if (off) Palette.Label3 else fg, textAlign = TextAlign.Center)
+            Text(text, style = Ty.headline, color = fg, textAlign = TextAlign.Center)
         }
     }
 }
@@ -285,7 +294,9 @@ fun RoundButton(
     onClick: () -> Unit,
 ) {
     Box(
-        modifier.size(size).clip(CircleShape).background(background).pressable(enabled = enabled, haptic = true, onClick = onClick),
+        modifier.size(size).clip(CircleShape).background(background)
+            .then(if (background == Palette.Surface2 || background == Color.Transparent) Modifier.rim(CircleShape) else Modifier)
+            .pressable(enabled = enabled, haptic = true, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         GlyphIcon(glyph, if (enabled) tint else Palette.Label3, size = iconSize, description = description)
@@ -297,37 +308,40 @@ fun RoundButton(
 fun BarButton(text: String, modifier: Modifier = Modifier, bold: Boolean = false, color: Color = Palette.Accent, enabled: Boolean = true, onClick: () -> Unit) {
     Text(
         text,
-        style = if (bold) Ty.headline else Ty.body,
+        style = if (bold) Ty.headline else Ty.body.copy(fontWeight = FontWeight.Medium),
         color = if (enabled) color else Palette.Label3,
         modifier = modifier.pressable(enabled = enabled, onClick = onClick).padding(horizontal = 8.dp, vertical = 10.dp),
     )
 }
 
-/** The iOS activity indicator: eight spokes fading round. */
+/** Waiting: the logo's two rings, the shadow ring sliding out from the lit one and back. */
 @Composable
-fun Spinner(modifier: Modifier = Modifier, color: Color = Palette.Label2, size: Dp = 22.dp) {
-    var step by remember { mutableStateOf(0) }
+fun Spinner(modifier: Modifier = Modifier, color: Color = Palette.Accent, size: Dp = 26.dp) {
+    var t by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
+        val start = withFrameNanosCompat()
         while (true) {
-            delay(90)
-            step = (step + 1) % 8
+            val now = withFrameNanosCompat()
+            t = ((now - start) / 1_000_000_000.0).toFloat()
         }
     }
     Canvas(modifier.size(size)) {
-        val r = this.size.minDimension / 2f
-        repeat(8) { i ->
-            val a = (i * 45.0 - 90.0) * PI / 180.0
-            val age = (step - i + 8) % 8
-            val c = Offset(center.x + cos(a).toFloat() * r * 0.62f, center.y + sin(a).toFloat() * r * 0.62f)
-            val o = Offset(center.x + cos(a).toFloat() * r, center.y + sin(a).toFloat() * r)
-            drawLine(color.copy(alpha = color.alpha * (1f - age / 9f)), c, o, strokeWidth = r * 0.2f, cap = StrokeCap.Round)
-        }
+        val r = this.size.minDimension * 0.3f
+        val w = this.size.minDimension * 0.075f
+        val k = (0.5f - 0.5f * cos(t * 2.6f)) // 0..1..0
+        val lit = Offset(center.x + r * 0.5f, center.y)
+        val shadow = Offset(lit.x - r * 1.05f * k, center.y)
+        drawCircle(color.copy(alpha = color.alpha * 0.45f), r, shadow, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
+        drawCircle(color, r, lit, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
     }
 }
 
+/** The next frame's time, in nanoseconds. */
+private suspend fun withFrameNanosCompat(): Long = androidx.compose.runtime.withFrameNanos { it }
+
 // ------------------------------------------------------------------ fields
 
-/** An iOS text field on a filled background. */
+/** A text field: a soft card whose sand edge lights up while you type. */
 @Composable
 fun Field(
     value: String,
@@ -342,8 +356,12 @@ fun Field(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     var reveal by remember { mutableStateOf(false) }
+    val focus = remember { MutableInteractionSource() }
+    val focused by focus.collectIsFocusedAsState()
     Row(
-        modifier.fillMaxWidth().heightIn(min = 52.dp).clip(Shapes.Field).background(groupFill).padding(start = 16.dp, end = 12.dp),
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Shapes.Field).background(groupFill)
+            .then(if (focused) Modifier.border(1.dp, Palette.Accent.copy(alpha = 0.75f), Shapes.Field) else Modifier.rim(Shapes.Field))
+            .padding(start = 18.dp, end = 12.dp),
         verticalAlignment = if (lines > 1) Alignment.Top else Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f).padding(vertical = 15.dp)) {
@@ -357,6 +375,7 @@ fun Field(
                 minLines = lines,
                 maxLines = if (lines == 1) 1 else lines + 4,
                 keyboardOptions = if (password) keyboard.copy(keyboardType = KeyboardType.Password) else keyboard,
+                interactionSource = focus,
                 visualTransformation = if (password && !reveal) PasswordVisualTransformation() else VisualTransformation.None,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -375,24 +394,24 @@ fun Field(
 
 // ------------------------------------------------------------ grouped list
 
+/** A section label: small, spaced capitals with a sand dot, as on the website. */
 @Composable
 fun Header(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text.uppercase(),
-        style = Ty.footnote,
-        color = Palette.Label2,
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 26.dp, bottom = 7.dp),
-    )
+    Row(modifier.padding(start = 6.dp, end = 16.dp, top = 28.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(5.dp).clip(CircleShape).background(Palette.Accent))
+        HGap(8.dp)
+        Text(text.uppercase(), style = Ty.caption.copy(letterSpacing = 0.16.em, fontWeight = FontWeight.SemiBold), color = Palette.Clay)
+    }
 }
 
 @Composable
 fun Footer(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = Ty.footnote, color = Palette.Label2, modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 7.dp))
+    Text(text, style = Ty.footnote, color = Palette.Label3, modifier = modifier.padding(start = 6.dp, end = 16.dp, top = 9.dp))
 }
 
 @Composable
 fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(Shapes.Group).background(groupFill), content = content)
+    Column(modifier.fillMaxWidth().clip(Shapes.Group).background(groupFill).rim(Shapes.Group), content = content)
 }
 
 /**
@@ -417,16 +436,16 @@ fun Cell(
     Column(
         modifier
             .fillMaxWidth()
-            .background(if (pressed) Palette.Surface3 else Color.Transparent)
+            .background(if (pressed) Palette.Surface2 else Color.Transparent)
             .then(if (onClick != null) Modifier.clickable(interactionSource = source, indication = null, onClick = onClick) else Modifier),
     ) {
-        Row(Modifier.heightIn(min = 46.dp).padding(start = 16.dp, end = 14.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 56.dp).padding(start = 18.dp, end = 16.dp, top = 13.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             if (leading != null) {
                 leading()
                 HGap(12.dp)
             }
             Column(Modifier.weight(1f)) {
-                Text(title, style = Ty.body, color = titleColor)
+                Text(title, style = Ty.body.copy(fontWeight = FontWeight.Medium), color = titleColor)
                 if (subtitle != null) Text(subtitle, style = Ty.footnote, color = Palette.Label2)
             }
             if (value != null) {
@@ -438,64 +457,74 @@ fun Cell(
                 trailing()
             }
             if (chevron) {
-                HGap(6.dp)
-                GlyphIcon(Glyph.Chevron, Palette.Label3, size = 14.dp)
+                HGap(8.dp)
+                GlyphIcon(Glyph.Chevron, Palette.Accent.copy(alpha = 0.7f), size = 13.dp)
             }
         }
-        if (divider) Divider(inset = if (leading != null) 60.dp else 16.dp)
+        if (divider) Box(Modifier.padding(start = if (leading != null) 62.dp else 18.dp, end = 18.dp).fillMaxWidth().height(1.dp).background(Palette.Edge))
     }
 }
 
-/** iOS switch: green when on. */
+/** A switch: a sand capsule with a dark knob when on, a quiet outline when off. */
 @Composable
 fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val knob by animateDpAsState(if (checked) 20.dp else 0.dp, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium), label = "knob")
+    val knob by animateDpAsState(if (checked) 20.dp else 0.dp, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "knob")
     val haptics = LocalHapticFeedback.current
     Box(
         modifier
-            .size(width = 51.dp, height = 31.dp)
+            .size(width = 50.dp, height = 30.dp)
             .clip(Shapes.Capsule)
-            .background(if (checked) Palette.Accent else Palette.Surface3)
+            .background(if (checked) Palette.Accent else Palette.Surface2)
+            .border(1.dp, if (checked) Color.Transparent else Palette.EdgeStrong, Shapes.Capsule)
             .tap {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onChange(!checked)
             }
-            .padding(2.dp),
+            .padding(3.dp),
     ) {
-        Box(Modifier.offset(x = knob).size(27.dp).clip(CircleShape).background(Color.White))
+        Box(Modifier.offset(x = knob).size(24.dp).clip(CircleShape).background(if (checked) Palette.OnAccent else Palette.Label2))
     }
 }
 
 /** A circle that fills with a check, for multi-select rows. */
 @Composable
 fun Check(checked: Boolean, modifier: Modifier = Modifier) {
+    val pop by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = 600f), label = "check")
     Box(
-        modifier.size(22.dp).clip(CircleShape).background(if (checked) Palette.Accent else Palette.Surface3),
+        modifier.size(24.dp).clip(CircleShape).border(1.5.dp, if (checked) Color.Transparent else Palette.EdgeStrong, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) GlyphIcon(Glyph.Check, Palette.OnAccent, size = 13.dp)
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { scaleX = pop; scaleY = pop; alpha = pop.coerceIn(0f, 1f) }.clip(CircleShape).background(Palette.Accent),
+            contentAlignment = Alignment.Center,
+        ) { GlyphIcon(Glyph.Check, Palette.OnAccent, size = 13.dp) }
     }
 }
 
 // ------------------------------------------------------------------ chips
 
-/** A pill. Selected chips invert to white on black, the quietest strong state. */
+/** A capsule: an outline when off; sand, with a check, when on. */
 @Composable
 fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: (() -> Unit)? = null) {
-    Box(
+    Row(
         modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 40.dp)
             .clip(Shapes.Capsule)
-            .background(if (selected) Palette.Label else controlFill)
+            .background(if (selected) Palette.Accent else Color.Transparent)
+            .border(1.dp, if (selected) Color.Transparent else if (enabled) Palette.EdgeStrong else Palette.Edge, Shapes.Capsule)
             .then(if (onClick != null) Modifier.pressable(enabled = enabled, haptic = true, onClick = onClick) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selected) {
+            GlyphIcon(Glyph.Check, Palette.OnAccent, size = 12.dp)
+            HGap(6.dp)
+        }
         Text(
             text,
-            style = Ty.subhead.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+            style = Ty.subhead.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium),
             color = when {
-                selected -> Color.Black
+                selected -> Palette.OnAccent
                 enabled -> Palette.Label
                 else -> Palette.Label3
             },
@@ -515,17 +544,22 @@ fun ChipRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> U
     Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
-/** iOS segmented control. */
+/** Choosing one of a few: a capsule track with a sand pill that slides to the choice. */
 @Composable
 fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
-    Row(modifier.fillMaxWidth().height(34.dp).clip(Shapes.Thumb).background(controlFill).padding(2.dp)) {
-        options.forEach { o ->
-            val on = o == selected
-            Box(
-                Modifier.weight(1f).fillMaxHeight().clip(ContinuousShape(8.dp)).background(if (on) Palette.Surface3 else Color.Transparent).tap { onSelect(o) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(label(o), style = Ty.footnote.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium), color = Palette.Label, maxLines = 1)
+    val index = options.indexOf(selected).coerceAtLeast(0)
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier.fillMaxWidth().height(42.dp).clip(Shapes.Capsule).background(controlFill).rim(Shapes.Capsule).padding(3.dp),
+    ) {
+        val w = maxWidth / options.size
+        val x by animateDpAsState(w * index, spring(dampingRatio = 0.75f, stiffness = 500f), label = "segment")
+        Box(Modifier.offset(x = x).width(w).fillMaxHeight().clip(Shapes.Capsule).background(Palette.Accent))
+        Row(Modifier.fillMaxSize()) {
+            options.forEach { o ->
+                val on = o == selected
+                Box(Modifier.weight(1f).fillMaxHeight().tap { onSelect(o) }, contentAlignment = Alignment.Center) {
+                    Text(label(o), style = Ty.subhead.copy(fontWeight = FontWeight.SemiBold), color = if (on) Palette.OnAccent else Palette.Label2, maxLines = 1)
+                }
             }
         }
     }
@@ -535,8 +569,8 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
 @Composable
 fun Progress(fraction: Float, modifier: Modifier = Modifier) {
     val f by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(320), label = "progress")
-    Box(modifier.fillMaxWidth().height(3.dp).clip(Shapes.Capsule).background(Palette.Surface2)) {
-        Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(Shapes.Capsule).background(Palette.Label))
+    Box(modifier.fillMaxWidth().height(4.dp).clip(Shapes.Capsule).background(Palette.Surface2)) {
+        Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(Shapes.Capsule).background(Brush.horizontalGradient(listOf(Palette.Clay, Palette.Accent, Palette.Glow))))
     }
 }
 
@@ -546,12 +580,12 @@ fun Progress(fraction: Float, modifier: Modifier = Modifier) {
 @Composable
 fun LargeTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
     Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = Ty.largeTitle, color = Palette.Label, modifier = Modifier.weight(1f))
+        Text(text, style = Ty.largeTitle, color = Palette.Label, modifier = Modifier.weight(1f).padding(top = 4.dp))
         trailing()
     }
 }
 
-/** A pushed screen's bar: back chevron, centred title, trailing actions. */
+/** A pushed screen's bar: a round back button, the title in serif, trailing actions. */
 @Composable
 fun NavBar(
     title: String = "",
@@ -562,18 +596,18 @@ fun NavBar(
     center: (@Composable () -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
-    Box(modifier.fillMaxWidth().then(if (glass) Modifier.barGlass() else Modifier).height(48.dp).padding(horizontal = 6.dp)) {
+    Box(modifier.fillMaxWidth().then(if (glass) Modifier.barGlass() else Modifier).height(58.dp).padding(horizontal = 12.dp)) {
         if (onBack != null) {
-            Row(
-                Modifier.align(Alignment.CenterStart).pressable(onClick = onBack).padding(horizontal = 6.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                Modifier.align(Alignment.CenterStart).size(42.dp).clip(CircleShape).background(controlFill).rim(CircleShape)
+                    .pressable(haptic = true, onClick = onBack),
+                contentAlignment = Alignment.Center,
             ) {
-                GlyphIcon(Glyph.Back, Palette.Accent, size = 22.dp, description = "Back")
-                if (backLabel != null) Text(backLabel, style = Ty.body, color = Palette.Accent)
+                GlyphIcon(Glyph.Back, Palette.Label, size = 18.dp, description = backLabel?.let { "Back to $it" } ?: "Back")
             }
         }
         Box(Modifier.align(Alignment.Center).widthIn(max = 240.dp)) {
-            if (center != null) center() else Text(title, style = Ty.headline, color = Palette.Label, maxLines = 1)
+            if (center != null) center() else Text(title, style = Ty.title2.copy(fontSize = 23.sp), color = Palette.Label, maxLines = 1)
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, content = trailing)
     }
@@ -599,21 +633,20 @@ fun Page(
     }
 }
 
-/** An empty state: a title and a line, centred. */
+/** An empty state: the mark, a serif title and a line, centred. */
 @Composable
 fun Empty(title: String, body: String, modifier: Modifier = Modifier, glyph: Glyph? = null, action: (@Composable () -> Unit)? = null) {
     Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (glyph != null) {
-            GlyphIcon(glyph, Palette.Label3, size = 44.dp)
-            Gap(14.dp)
-        }
-        Text(title, style = Ty.title3, color = Palette.Label, textAlign = TextAlign.Center)
-        Gap(6.dp)
+        Mark(88.dp)
+        Gap(20.dp)
+        Text(title, style = Ty.title2, color = Palette.Label, textAlign = TextAlign.Center)
+        Gap(8.dp)
         Text(body, style = Ty.subhead, color = Palette.Label2, textAlign = TextAlign.Center)
         if (action != null) {
-            Gap(20.dp)
+            Gap(22.dp)
             action()
         }
+        @Suppress("UNUSED_EXPRESSION") glyph
     }
 }
 
@@ -643,8 +676,9 @@ fun Sheet(visible: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = insets.top + 40.dp)
                     .graphicsLayer { translationY = drag.coerceAtLeast(0f) }
-                    .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
-                    .background(Palette.Surface)
+                    .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF211E1B), Palette.Surface)))
+                    .rim(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), strong = true)
                     .tap { },
             ) {
                 Box(
@@ -656,7 +690,7 @@ fun Sheet(visible: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier
                     },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.size(width = 36.dp, height = 5.dp).clip(Shapes.Capsule).background(Palette.Label3))
+                    Box(Modifier.size(width = 40.dp, height = 5.dp).clip(Shapes.Capsule).background(Palette.Accent.copy(alpha = 0.45f)))
                 }
                 Column(Modifier.padding(bottom = insets.ime)) {
                     CompositionLocalProvider(LocalRaised provides true) { content() }
@@ -666,7 +700,7 @@ fun Sheet(visible: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier
     }
 }
 
-/** An iOS alert: title, message, and a row of buttons. */
+/** A question that needs an answer: a card with a serif title and two capsules. */
 @Composable
 fun Alert(
     visible: Boolean,
@@ -679,22 +713,18 @@ fun Alert(
     onDismiss: () -> Unit,
 ) {
     AnimatedVisibility(visible, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).tap(onClick = onDismiss), contentAlignment = Alignment.Center) {
-            Column(Modifier.width(280.dp).clip(Shapes.Group).background(Palette.Surface2).tap { }) {
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(title, style = Ty.headline, color = Palette.Label, textAlign = TextAlign.Center)
-                    Gap(4.dp)
-                    Text(message, style = Ty.footnote, color = Palette.Label, textAlign = TextAlign.Center)
-                }
-                Divider()
-                Row(Modifier.height(46.dp)) {
-                    Box(Modifier.weight(1f).fillMaxHeight().tap(onClick = onDismiss), contentAlignment = Alignment.Center) {
-                        Text(cancel, style = Ty.body, color = Palette.Accent)
-                    }
-                    Box(Modifier.width(HAIRLINE.dp).fillMaxHeight().background(Palette.Separator))
-                    Box(Modifier.weight(1f).fillMaxHeight().tap { onDismiss(); onConfirm() }, contentAlignment = Alignment.Center) {
-                        Text(confirm, style = Ty.headline, color = if (destructive) Palette.Red else Palette.Accent)
-                    }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).tap(onClick = onDismiss), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.widthIn(max = 340.dp).padding(horizontal = 28.dp).clip(Shapes.Card).background(Palette.Surface).rim(Shapes.Card, strong = true).tap { }
+                    .padding(22.dp),
+            ) {
+                Text(title, style = Ty.title2, color = Palette.Label)
+                Gap(8.dp)
+                Text(message, style = Ty.subhead, color = Palette.Label2)
+                Gap(22.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(cancel, Modifier.weight(1f), style = ButtonStyle.Gray, onClick = onDismiss)
+                    Button(confirm, Modifier.weight(1f), style = if (destructive) ButtonStyle.Destructive else ButtonStyle.Filled) { onDismiss(); onConfirm() }
                 }
             }
         }
@@ -721,7 +751,8 @@ fun BoxScope.Toast(notice: Notice?, onDismiss: () -> Unit) {
     ) {
         val n = last ?: return@AnimatedVisibility
         Row(
-            Modifier.widthIn(max = 560.dp).clip(Shapes.Capsule).background(Palette.Surface2).tap(onClick = onDismiss).padding(horizontal = 18.dp, vertical = 12.dp),
+            Modifier.widthIn(max = 560.dp).clip(Shapes.Capsule).background(Palette.Surface2).rim(Shapes.Capsule, strong = true).tap(onClick = onDismiss)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (n.error) {

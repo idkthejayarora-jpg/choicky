@@ -1,6 +1,20 @@
 package com.choicky.app.ui.screens
 
 import androidx.compose.foundation.background
+import com.choicky.app.ui.components.Check
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +48,7 @@ import com.choicky.app.ui.components.Glyph
 import com.choicky.app.ui.components.GlyphIcon
 import com.choicky.app.ui.components.Group
 import com.choicky.app.ui.components.groupFill
+import com.choicky.app.ui.components.rim
 import com.choicky.app.ui.components.Cell
 import com.choicky.app.ui.components.HGap
 import com.choicky.app.ui.components.NavBar
@@ -180,22 +195,156 @@ fun List<String>.movedToFront(id: String): List<String> = listOf(id) + filterNot
 
 // ----------------------------------------------------------------- hobbies
 
-/** Every hobby, grouped by kind. Between five and ten. */
+/**
+ * Picking five to ten of 48 hobbies without a wall of capsules: your picks sit on top (tap one
+ * to let it go), the six kinds are tabs with how many you've picked in each, and one kind at a
+ * time shows its eight as tiles. Swipe sideways, or tap a tab, to move between kinds.
+ */
 @Composable
 fun HobbyPicker(selected: List<String>, onChange: (List<String>) -> Unit, modifier: Modifier = Modifier) {
     val full = selected.size >= SocialLimits.HOBBIES_MAX
+    var kind by remember { mutableStateOf(Stat.entries.first()) }
+    var forward by remember { mutableStateOf(true) }
+    fun go(to: Stat) {
+        forward = to.ordinal > kind.ordinal
+        kind = to
+    }
     Column(modifier.fillMaxWidth()) {
-        Stat.entries.forEach { stat ->
-            Text(stat.label, style = Ty.headline, color = Palette.Label, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
-            ChipFlow {
-                Hobbies.of(stat).forEach { h ->
-                    val on = h.id in selected
-                    Chip(h.name, on, enabled = on || !full) {
-                        onChange(if (on) selected - h.id else if (full) selected else selected + h.id)
+        // Your picks
+        AnimatedVisibility(selected.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                selected.forEach { id ->
+                    Row(
+                        Modifier.clip(Shapes.Capsule).background(Palette.Accent).pressable(haptic = true) { onChange(selected - id) }
+                            .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(hobbyName(id), style = Ty.subhead.copy(fontWeight = FontWeight.SemiBold), color = Palette.OnAccent, maxLines = 1)
+                        HGap(6.dp)
+                        GlyphIcon(Glyph.Close, Palette.OnAccent.copy(alpha = 0.6f), size = 11.dp, description = "Remove ${hobbyName(id)}")
                     }
                 }
             }
         }
+        // The kinds, with how many you've picked in each
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat.entries.forEach { stat ->
+                val on = stat == kind
+                val count = Hobbies.of(stat).count { it.id in selected }
+                Row(
+                    Modifier.clip(Shapes.Capsule)
+                        .background(if (on) Palette.Label else Color.Transparent)
+                        .border(1.dp, if (on) Color.Transparent else Palette.EdgeStrong, Shapes.Capsule)
+                        .pressable(haptic = true) { go(stat) }
+                        .padding(horizontal = 15.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stat.label, style = Ty.subhead.copy(fontWeight = FontWeight.SemiBold), color = if (on) Palette.Bg else Palette.Label)
+                    if (count > 0) {
+                        HGap(7.dp)
+                        Box(Modifier.size(20.dp).clip(CircleShape).background(Palette.Accent), contentAlignment = Alignment.Center) {
+                            Text("$count", style = Ty.caption.copy(fontWeight = FontWeight.Bold), color = Palette.OnAccent)
+                        }
+                    }
+                }
+            }
+        }
+        Gap(18.dp)
+        // One kind at a time; swipe to the next
+        var dragged by remember { mutableStateOf(0f) }
+        AnimatedContent(
+            kind,
+            modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        val i = kind.ordinal
+                        if (dragged < -80f && i < Stat.entries.lastIndex) go(Stat.entries[i + 1])
+                        if (dragged > 80f && i > 0) go(Stat.entries[i - 1])
+                        dragged = 0f
+                    },
+                    onDragCancel = { dragged = 0f },
+                ) { _, dx -> dragged += dx }
+            },
+            transitionSpec = {
+                val dir = if (forward) 1 else -1
+                (slideInHorizontally(tween(260)) { it / 4 * dir } + fadeIn(tween(200))) togetherWith
+                    (slideOutHorizontally(tween(220)) { -it / 4 * dir } + fadeOut(tween(140)))
+            },
+            label = "kind",
+        ) { stat ->
+            Column(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(stat.label, style = Ty.title2, color = Palette.Label)
+                    HGap(10.dp)
+                    Text(stat.blurb, style = Ty.footnote, color = Palette.Label3, modifier = Modifier.padding(bottom = 4.dp))
+                }
+                Gap(14.dp)
+                Hobbies.of(stat).chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        pair.forEach { h ->
+                            val on = h.id in selected
+                            HobbyTile(h.name, on, enabled = on || !full, Modifier.weight(1f)) {
+                                onChange(if (on) selected - h.id else if (full) selected else selected + h.id)
+                            }
+                        }
+                        if (pair.size == 1) Box(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One hobby, a tile you tap: outlined until it's yours, then sand with a check. */
+@Composable
+private fun HobbyTile(name: String, on: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.heightIn(min = 58.dp).clip(Shapes.Thumb)
+            .background(if (on) Palette.Accent else groupFill)
+            .then(if (on) Modifier else Modifier.rim(Shapes.Thumb))
+            .pressable(enabled = enabled, haptic = true, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            name,
+            style = Ty.callout.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium),
+            color = when {
+                on -> Palette.OnAccent
+                enabled -> Palette.Label
+                else -> Palette.Label3
+            },
+            modifier = Modifier.weight(1f),
+            maxLines = 2,
+        )
+        if (on) GlyphIcon(Glyph.Check, Palette.OnAccent, size = 14.dp)
+    }
+}
+
+/** One answer among a few: a card you tap, with a check. */
+@Composable
+fun Option(title: String, subtitle: String?, on: Boolean, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 64.dp).clip(Shapes.Group)
+            .background(if (on) Palette.Accent.copy(alpha = 0.12f) else groupFill)
+            .then(if (on) Modifier.border(1.5.dp, Palette.Accent, Shapes.Group) else Modifier.rim(Shapes.Group))
+            .pressable(haptic = true, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leading != null) {
+            leading()
+            HGap(14.dp)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Ty.body.copy(fontWeight = FontWeight.Medium), color = Palette.Label)
+            if (subtitle != null) Text(subtitle, style = Ty.footnote, color = Palette.Label2)
+        }
+        HGap(12.dp)
+        Check(on)
     }
 }
 
@@ -240,7 +389,7 @@ fun PromptsEditor(
             (0 until SocialLimits.PROMPTS).forEach { i ->
                 val a = answers.getOrNull(i)
                 Column(
-                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(Shapes.Group).background(groupFill).pressable { open(minOf(i, answers.size)) }.padding(16.dp),
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(Shapes.Group).background(groupFill).rim(Shapes.Group).pressable { open(minOf(i, answers.size)) }.padding(16.dp),
                 ) {
                     if (a == null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -307,10 +456,8 @@ fun PromptsEditor(
 @Composable
 fun CountLine(text: String, ok: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-        if (ok) {
-            GlyphIcon(Glyph.Check, Palette.Green, size = 14.dp)
-            HGap(6.dp)
-        }
-        Text(text, style = Ty.footnote, color = if (ok) Palette.Label2 else Palette.Label2)
+        Box(Modifier.size(8.dp).clip(CircleShape).background(if (ok) Palette.Accent else Palette.Surface3))
+        HGap(8.dp)
+        Text(text, style = Ty.footnote.copy(fontWeight = FontWeight.Medium), color = if (ok) Palette.Accent else Palette.Label2)
     }
 }

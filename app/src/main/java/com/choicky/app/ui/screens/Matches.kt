@@ -1,5 +1,7 @@
 package com.choicky.app.ui.screens
 
+import com.choicky.app.ui.components.rim
+import com.choicky.app.ui.components.groupFill
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -197,7 +199,7 @@ fun ThreadScreen(
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
             Box(
-                Modifier.weight(1f).heightIn(min = 38.dp).clip(RoundedCornerShape(19.dp)).background(Palette.Surface).padding(horizontal = 14.dp, vertical = 9.dp),
+                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(groupFill).rim(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 11.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (draft.isEmpty()) Text("Message", style = Ty.body, color = Palette.Label3)

@@ -17,14 +17,9 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /**
- * The iOS dark-appearance system colours, and nothing else. One accent (blue)
- * for actions; red only for destructive actions and errors; green only for
- * switches. Photos carry the colour.
- */
-/**
  * Warm black glass. The neutrals come from one brown ramp (#171615 #38312B #655447 #9A8068
- * #CDB69A #F1E6D5): near-black surfaces, cream text, and sand as the accent where iOS would
- * use blue. Sand is light, so anything sitting on it uses [OnAccent], not white.
+ * #CDB69A #F1E6D5): near-black surfaces, cream text, sand as the accent. Sand is light, so
+ * anything sitting on it uses [OnAccent], not white.
  */
 object Palette {
     val Bg = Color(0xFF0C0B0A)
@@ -46,6 +41,12 @@ object Palette {
     val Green = Color(0xFF7FCF8E)
     val Orange = Color(0xFFE8A867)
 
+    /** Hairline edges on cards and controls: sand, faint. */
+    val Edge = Color(0x24CDB69A)
+    val EdgeStrong = Color(0x4DCDB69A)
+    /** The logo's light, for the like and match moments. */
+    val Glow = Color(0xFFF7DCC0)
+    val Peach = Color(0xFFEBC7A3)
     val Accent = Sand
     /** Text and icons on an [Accent] fill. */
     val OnAccent = Color(0xFF171615)
@@ -58,7 +59,10 @@ data class ChoickyFonts(val text: FontFamily = FontFamily.Default, val display: 
 
 val LocalFonts = staticCompositionLocalOf { ChoickyFonts() }
 
-/** The iOS text styles, set in Inter (Display cut from 20 pt up, as Apple splits SF Pro). */
+/**
+ * Choicky's own type: Instrument Serif for names, titles and the big moments (the website's serif),
+ * Instrument Sans for everything you read and tap. The style names are kept from the old scale.
+ */
 @Immutable
 data class TypeScale(
     val largeTitle: TextStyle,
@@ -77,16 +81,16 @@ data class TypeScale(
             val d = f.display
             val t = f.text
             return TypeScale(
-                largeTitle = TextStyle(fontFamily = d, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 41.sp, letterSpacing = (-0.022).em),
-                title1 = TextStyle(fontFamily = d, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.02).em),
-                title2 = TextStyle(fontFamily = d, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.017).em),
-                title3 = TextStyle(fontFamily = d, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 25.sp, letterSpacing = (-0.015).em),
-                headline = TextStyle(fontFamily = t, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-0.014).em),
-                body = TextStyle(fontFamily = t, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 22.sp, letterSpacing = (-0.014).em),
-                callout = TextStyle(fontFamily = t, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 21.sp, letterSpacing = (-0.012).em),
-                subhead = TextStyle(fontFamily = t, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = (-0.01).em),
-                footnote = TextStyle(fontFamily = t, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = (-0.006).em),
-                caption = TextStyle(fontFamily = t, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
+                largeTitle = TextStyle(fontFamily = d, fontWeight = FontWeight.Normal, fontSize = 42.sp, lineHeight = 44.sp, letterSpacing = (-0.012).em),
+                title1 = TextStyle(fontFamily = d, fontWeight = FontWeight.Normal, fontSize = 34.sp, lineHeight = 37.sp, letterSpacing = (-0.01).em),
+                title2 = TextStyle(fontFamily = d, fontWeight = FontWeight.Normal, fontSize = 27.sp, lineHeight = 31.sp, letterSpacing = (-0.006).em),
+                title3 = TextStyle(fontFamily = t, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, lineHeight = 24.sp, letterSpacing = (-0.01).em),
+                headline = TextStyle(fontFamily = t, fontWeight = FontWeight.SemiBold, fontSize = 16.5.sp, lineHeight = 22.sp),
+                body = TextStyle(fontFamily = t, fontWeight = FontWeight.Normal, fontSize = 16.5.sp, lineHeight = 23.sp),
+                callout = TextStyle(fontFamily = t, fontWeight = FontWeight.Normal, fontSize = 15.5.sp, lineHeight = 21.sp),
+                subhead = TextStyle(fontFamily = t, fontWeight = FontWeight.Normal, fontSize = 14.5.sp, lineHeight = 20.sp),
+                footnote = TextStyle(fontFamily = t, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
+                caption = TextStyle(fontFamily = t, fontWeight = FontWeight.Medium, fontSize = 11.5.sp, lineHeight = 15.sp, letterSpacing = 0.02.em),
             )
         }
     }

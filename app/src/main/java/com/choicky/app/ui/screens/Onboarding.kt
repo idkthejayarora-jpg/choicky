@@ -1,6 +1,18 @@
 package com.choicky.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import com.choicky.app.ui.components.pressable
+import com.choicky.app.ui.components.groupFill
+import com.choicky.app.ui.components.rim
+import com.choicky.app.ui.components.Shapes
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -203,21 +215,19 @@ fun OnboardingScreen(
 
 @Composable
 private fun Question(title: String, subtitle: String? = null) {
-    Gap(20.dp)
-    Text(title, style = Ty.title1, color = Palette.Label)
+    Gap(18.dp)
+    Text(title, style = Ty.largeTitle.copy(fontSize = 38.sp, lineHeight = 41.sp), color = Palette.Label)
     if (subtitle != null) {
-        Gap(6.dp)
+        Gap(10.dp)
         Text(subtitle, style = Ty.subhead, color = Palette.Label2)
     }
-    Gap(24.dp)
+    Gap(26.dp)
 }
 
 @Composable
 private fun <T> Choices(options: List<T>, isOn: (T) -> Boolean, label: (T) -> String, subtitle: (T) -> String? = { null }, onTap: (T) -> Unit) {
-    Group {
-        options.forEachIndexed { i, o ->
-            Cell(label(o), subtitle = subtitle(o), divider = i < options.lastIndex, onClick = { onTap(o) }) { Check(isOn(o)) }
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        options.forEach { o -> Option(label(o), subtitle(o), isOn(o)) { onTap(o) } }
     }
 }
 
@@ -292,17 +302,23 @@ private fun ColumnScope.StepContent(
         }
         Step.CITY -> {
             Question("Where do you live?", "You'll see people and plans in this city.")
-            Group {
-                Cell(
-                    "Use my location for distance",
-                    subtitle = if (d.location != null) "On. Rounded to about 1 km." else "Optional",
-                    leading = { GlyphIcon(Glyph.Location, Palette.Accent, size = 20.dp) },
-                    divider = false,
-                    onClick = { device.locate { set(d.copy(location = it)) } },
-                ) { if (d.location != null) GlyphIcon(Glyph.Check, Palette.Accent, size = 16.dp) }
+            Option(
+                "Use my location for distance",
+                if (d.location != null) "On. Rounded to about 1 km." else "Optional. Shows how far people are.",
+                on = d.location != null,
+                leading = {
+                    Box(Modifier.size(38.dp).clip(CircleShape).background(Palette.Accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                        GlyphIcon(Glyph.Location, Palette.Accent, size = 19.dp)
+                    }
+                },
+            ) { device.locate { set(d.copy(location = it)) } }
+            Header("Your city")
+            Cities.all.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { c -> CityTile(c.name, d.city == c.id, Modifier.weight(1f)) { set(d.copy(city = c.id)) } }
+                    if (pair.size == 1) Box(Modifier.weight(1f))
+                }
             }
-            Header("City")
-            Choices(Cities.all, { d.city == it.id }, { it.name }) { set(d.copy(city = it.id)) }
         }
         Step.PHOTOS -> {
             Question("Add your photos", "Four to six. Clear, recent, and just you. The first one leads your profile.")
@@ -339,5 +355,21 @@ private fun ColumnScope.StepContent(
                 Text("Setting up your profile…", style = Ty.footnote, color = Palette.Label2, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
         }
+    }
+}
+
+/** A city you tap: its name in serif; sand when it's yours. */
+@Composable
+private fun CityTile(name: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.height(74.dp).clip(Shapes.Group)
+            .background(if (on) Palette.Accent else groupFill)
+            .then(if (on) Modifier else Modifier.rim(Shapes.Group))
+            .pressable(haptic = true, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        Text(name, style = Ty.title2.copy(fontSize = 24.sp), color = if (on) Palette.OnAccent else Palette.Label, maxLines = 1)
+        if (on) GlyphIcon(Glyph.Check, Palette.OnAccent, size = 14.dp, modifier = Modifier.align(Alignment.TopEnd))
     }
 }

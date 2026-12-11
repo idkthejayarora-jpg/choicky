@@ -516,8 +516,11 @@ def build_profile() -> None:
     wait_text(r"4 added", timeout=90)
     shot("06_photos")
     next_step(r"What do you love doing\?")
-    for h in ("Chess", "Coding", "Books", "Running", "Bouldering"):
-        tap_text(h, timeout=10)
+    # Hobbies come in six kinds, one kind on screen at a time: tap the kind, then its hobbies.
+    for kind, names in (("Mind", ("Chess", "Coding")), ("Learning", ("Books",)), ("Active", ("Running", "Bouldering"))):
+        tap_text(kind, timeout=10)
+        for h in names:
+            tap_text(h, timeout=10)
     wait_text(r"5 picked")
     shot("07_hobbies")
     next_step(r"Three prompts")

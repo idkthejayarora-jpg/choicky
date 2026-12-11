@@ -39,7 +39,7 @@ import com.choicky.app.ui.components.Cell
 import com.choicky.app.ui.components.Check
 import com.choicky.app.ui.components.Chip
 import com.choicky.app.ui.components.ChipFlow
-import com.choicky.app.ui.components.ContinuousShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.choicky.app.ui.components.Field
 import com.choicky.app.ui.components.Footer
 import com.choicky.app.ui.components.Gap
@@ -294,7 +294,7 @@ fun ScreenTimeScreen(st: ScreenTime, actions: ScreenTimeActions, onBack: () -> U
 
 @Composable
 fun AppIcon(name: String, icon: ImageBitmap?, size: Dp = 32.dp) {
-    val shape = ContinuousShape(size * 0.24f)
+    val shape = RoundedCornerShape(size * 0.3f)
     if (icon != null) {
         Image(icon, contentDescription = null, modifier = Modifier.size(size).clip(shape))
     } else {

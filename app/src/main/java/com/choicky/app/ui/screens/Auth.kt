@@ -1,6 +1,10 @@
 package com.choicky.app.ui.screens
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -31,6 +35,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.choicky.app.net.SocialActions
 import com.choicky.app.net.SocialPhase
 import com.choicky.app.net.SocialState
@@ -69,9 +74,16 @@ fun WelcomeScreen(social: SocialState, actions: SocialActions, onCreate: () -> U
             Modifier.align(Alignment.Center).padding(horizontal = 32.dp).padding(bottom = 120.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Mark(112.dp, Modifier.graphicsLayer { translationY = rise.value.dp.toPx() }, cast = cast.value)
+            Box(contentAlignment = Alignment.Center) {
+                // The mark's own light, warming the dark behind it as the shadow ring slides out
+                Box(
+                    Modifier.size(260.dp).graphicsLayer { alpha = 0.35f + 0.65f * cast.value }
+                        .background(Brush.radialGradient(listOf(Palette.Glow.copy(alpha = 0.22f), Palette.Clay.copy(alpha = 0.06f), Color.Transparent))),
+                )
+                Mark(112.dp, Modifier.graphicsLayer { translationY = rise.value.dp.toPx() }, cast = cast.value)
+            }
             Gap(18.dp)
-            Text("Choicky", style = Ty.largeTitle, color = Palette.Label)
+            Text("Choicky", style = Ty.largeTitle.copy(fontSize = 58.sp, lineHeight = 60.sp), color = Palette.Label)
             Gap(8.dp)
             Text(
                 "Meet people through the things you love doing.",

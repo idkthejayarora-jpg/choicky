@@ -1,6 +1,16 @@
 package com.choicky.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import com.choicky.app.ui.components.Shapes
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -33,7 +43,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.choicky.app.net.SocialActions
 import com.choicky.app.net.SocialPhase
 import com.choicky.app.net.SocialState
@@ -41,13 +50,14 @@ import com.choicky.app.ui.BackSlot
 import com.choicky.app.ui.Device
 import com.choicky.app.ui.ScreenTime
 import com.choicky.app.ui.ScreenTimeActions
-import com.choicky.app.ui.components.Divider
 import com.choicky.app.ui.components.Glyph
 import com.choicky.app.ui.components.GlyphIcon
 import com.choicky.app.ui.components.LocalInsets
 import com.choicky.app.ui.components.Sheet
 import com.choicky.app.ui.components.Toast
 import com.choicky.app.ui.components.barGlass
+import com.choicky.app.ui.components.rim
+import com.choicky.app.ui.components.backdrop
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
@@ -61,7 +71,7 @@ enum class Tab(val label: String, val glyph: Glyph) {
     Profile("Profile", Glyph.Person),
 }
 
-/** Screens pushed over the tabs, iOS navigation-stack style. */
+/** Screens pushed over the tabs. */
 sealed interface Route {
     data class Thread(val matchId: String) : Route
     data class Plan(val id: String) : Route
@@ -94,7 +104,7 @@ fun ChoickyRoot(
     openPlans: Int = 0,
     start: Start = Start(),
 ) {
-    Box(Modifier.fillMaxSize().background(Palette.Bg)) {
+    Box(Modifier.fillMaxSize().backdrop()) {
         when (social.phase) {
             SocialPhase.NeedsProfile -> OnboardingScreen(social, actions, device, clock, back, start.step, start.draft)
             SocialPhase.Ready -> Shell(social, actions, device, clock, back, screenTime, screenTimeActions, openPlans, start)
@@ -175,7 +185,7 @@ private fun Shell(
             },
             label = "nav",
         ) { route ->
-            Box(Modifier.fillMaxSize().background(Palette.Bg)) {
+            Box(Modifier.fillMaxSize().backdrop()) {
                 when (route) {
                     null -> Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxWidth().padding(top = insets.top)) {
@@ -255,33 +265,46 @@ private fun Shell(
     }
 }
 
+/**
+ * The tabs: a floating capsule dock. The current tab is a sand pill with its name; the others
+ * are just their icons (each still carries its name for screen readers).
+ */
 @Composable
 private fun TabBar(current: Tab, dot: Boolean, onSelect: (Tab) -> Unit) {
     val insets = LocalInsets.current
-    Column(Modifier.fillMaxWidth().barGlass()) {
-        Divider()
-        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp)) {
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = insets.bottom + 10.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.widthIn(max = 440.dp).fillMaxWidth().height(62.dp).clip(Shapes.Capsule).barGlass()
+                .rim(Shapes.Capsule, strong = true).padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Tab.entries.forEach { t ->
                 val on = t == current
-                Column(
-                    Modifier.weight(1f).fillMaxSize().tap { onSelect(t) }.padding(top = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                val w by animateFloatAsState(if (on) 1.9f else 1f, spring(dampingRatio = 0.7f, stiffness = 420f), label = "tab")
+                Row(
+                    Modifier.weight(w).fillMaxHeight().clip(Shapes.Capsule)
+                        .background(if (on) Palette.Accent else Color.Transparent)
+                        .tap { onSelect(t) },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box {
-                        GlyphIcon(t.glyph, if (on) Palette.Accent else Palette.Label2, size = 25.dp)
+                        GlyphIcon(t.glyph, if (on) Palette.OnAccent else Palette.Label2, size = 21.dp, description = if (on) null else t.label)
                         if (dot && t == Tab.Matches) {
-                            Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-1).dp).size(9.dp).clip(CircleShape).background(Palette.Red))
+                            Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(9.dp).clip(CircleShape).background(Palette.Glow))
                         }
                     }
-                    Text(
-                        t.label,
-                        style = Ty.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium),
-                        color = if (on) Palette.Accent else Palette.Label2,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
+                    AnimatedVisibility(on, enter = fadeIn(tween(220)) + expandHorizontally(), exit = fadeOut(tween(120)) + shrinkHorizontally()) {
+                        Text(
+                            t.label,
+                            style = Ty.subhead.copy(fontWeight = FontWeight.SemiBold),
+                            color = Palette.OnAccent,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
                 }
             }
         }
-        Box(Modifier.height(insets.bottom))
     }
 }
