@@ -23,11 +23,15 @@ numbers.
 **The logo** is flat: the lit ring in a gradient from tan to pale cream,
 the shadow ring in a single sand, and the overlap tinted. Use it wherever the
 mark is small or has to be read quickly: the app icon, the favicon, the site's
-header and footer, the app's welcome screen, notifications.
+header and footer, notifications, and anywhere in the app's screens.
 
-**The glow** is the same mark lit: the lit ring blooms on its bright side and
-the overlap fills with light. It belongs where there's room and time for it:
-the end of the film, and the animated mark at the end of the home page. Don't
+**The glow** is the same mark lit: the lit ring is sharp and blooms on its
+bright side; the shadow ring is drawn plainly where it stands alone, and goes
+soft, out of focus, where it passes inside the lit ring and merges into its
+light; the overlap fills with light. It belongs where there's room and time
+for it: the end of the film, the animated mark at the end of the home page,
+and the app's opening animation and welcome screen (drawn in Compose by
+`Mark.kt`, to the same recipe). Don't
 use it small (under about 120px wide the glow turns to mud) or on light
 backgrounds (a glow needs the dark).
 

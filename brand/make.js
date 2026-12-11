@@ -61,19 +61,29 @@ ${rounded ? `<rect width="64" height="64" rx="14" fill="url(#room)"/><rect x=".5
 }
 
 // ---------------------------------------------------------------- the glow: for the film and the site
+// The lit ring is sharp and glowing. The shadow ring is drawn plainly where it stands alone, and
+// goes soft, out of focus, where it passes inside the lit ring and merges into its light. The
+// switch happens under the lit ring's line, so there's no seam.
 function glow(id, w = 1.35) {
-  const blur = (name, n) => `<filter id="${id}${name}" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="${n}"/></filter>`;
+  const blur = (name, n, pad = 40) => `<filter id="${id}${name}" x="-${pad}%" y="-${pad}%" width="${100 + 2 * pad}%" height="${100 + 2 * pad}%"><feGaussianBlur stdDeviation="${n}"/></filter>`;
+  const field = `maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="80"`;
+  const disc = (fill) => `<circle cx="${f(L[0])}" cy="${f(L[1])}" r="${R}" fill="${fill}" filter="url(#${id}feather)"/>`;
   return {
     defs: [
       grad(`${id}lit`, L[0] - R, L[0] + R, LIT_STOPS),
       grad(`${id}sh`, S[0] - R, S[0] + R, SHADOW_STOPS),
+      grad(`${id}merge`, S[0] - R, S[0] + R, [[0, C.sand, 0.58], [0.75, C.sand, 0.7], [1, C.tan, 0.76]]),
       grad(`${id}glow`, L[0] - R, L[0] + R + 4, [[0, C.tan, 0.12], [0.6, C.tan, 0.35], [1, C.peach, 0.95]]),
       grad(`${id}lens`, L[0] - R, S[0] + R, [[0, C.tan, 0], [0.55, C.tan, 0.16], [1, C.peach, 0.62]]),
-      blur("soft", 1.2), blur("bloom", 3.2), blur("edge", 0.35),
+      blur("soft", 1.2), blur("bloom", 3.2), blur("edge", 0.35), blur("defocus", 1.3, 30), blur("feather", 0.8, 10),
+      // Inside the lit ring, and everywhere else
+      `<mask id="${id}in" ${field}>${disc("#fff")}</mask>`,
+      `<mask id="${id}out" ${field}><rect width="120" height="80" fill="#fff"/>${disc("#000")}</mask>`,
     ].join(""),
-    // Classes name the parts the site and the film animate.
+    // Classes name the parts the site and the film animate (both halves of the shadow are gm-shadow).
     body: `<path class="gm-lens" d="${LENS}" fill="url(#${id}lens)" filter="url(#${id}soft)"/>
-  <path class="gm-shadow" d="${ring(S)}" fill="none" stroke="url(#${id}sh)" stroke-width="${f(w * 0.92)}" stroke-opacity=".92" filter="url(#${id}edge)"/>
+  <g mask="url(#${id}out)"><path class="gm-shadow" d="${ring(S)}" fill="none" stroke="url(#${id}sh)" stroke-width="${f(w * 0.92)}" stroke-opacity=".92" filter="url(#${id}edge)"/></g>
+  <g mask="url(#${id}in)"><path class="gm-shadow" d="${ring(S)}" fill="none" stroke="url(#${id}merge)" stroke-width="${f(w * 1.9)}" filter="url(#${id}defocus)"/></g>
   <g class="gm-glow"><path d="${ring(L)}" fill="none" stroke="url(#${id}glow)" stroke-width="${f(w * 3.4)}" filter="url(#${id}bloom)"/><path d="${ring(L)}" fill="none" stroke="url(#${id}lit)" stroke-width="${f(w * 1.8)}" stroke-opacity=".45" filter="url(#${id}soft)"/></g>
   <path class="gm-lit" d="${ring(L)}" pathLength="1" fill="none" stroke="url(#${id}lit)" stroke-width="${f(w)}"/>`,
   };

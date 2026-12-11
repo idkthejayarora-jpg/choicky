@@ -307,8 +307,9 @@ footer .fine { display: flex; flex-wrap: wrap; justify-content: space-between; g
   .get .btn.primary { width: 100%; }
 }
 
-/* The glowing mark at the end of the home page: the lit ring draws itself in light,
-   its shadow slides out from behind it, the overlap fills with light, then it breathes. */
+/* The glowing mark at the end of the home page: the lit ring draws itself in light, its
+   shadow slides out from behind it (soft where it merges into the lit ring), the overlap
+   fills with light, then it breathes. */
 .glowmark-wrap { margin: 0 auto clamp(22px, 4vw, 40px); width: min(360px, 74vw); }
 .glowmark { display: block; width: 100%; height: auto; overflow: visible; }
 .glowmark .gm-lit { stroke-linecap: round; }
