@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import kotlin.concurrent.thread
 
-/** Runs the nudge check when its alarm fires, and puts the alarm back after a reboot or an update. */
+/** Runs the nudge check when its alarm fires, and puts it and the plan reminders back after a reboot or an update. */
 class NudgeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
@@ -21,7 +21,10 @@ class NudgeReceiver : BroadcastReceiver() {
                     }
                 }
             }
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Nudger.schedule(app)
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                Nudger.schedule(app)
+                PlanAlarms.restore(app)
+            }
         }
     }
 }

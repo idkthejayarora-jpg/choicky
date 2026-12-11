@@ -1,5 +1,13 @@
 package com.choicky.app.ui.screens
 
+import androidx.compose.foundation.layout.Arrangement
+import com.choicky.app.ui.components.pressable
+import com.choicky.app.ui.components.rim
+import com.choicky.app.ui.components.groupFill
+import com.choicky.app.ui.components.GlyphIcon
+import com.choicky.app.ui.components.LocalSite
+import com.choicky.app.ui.CalendarEvent
+import com.choicky.app.ui.Device
 import com.choicky.app.ui.components.arrive
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -157,8 +165,9 @@ private fun PlanRow(p: PlanSummary, onClick: () -> Unit) {
 
 /** One plan. The venue and guest list appear once you've joined; the host can cancel or remove someone. */
 @Composable
-fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, onBack: () -> Unit) {
+fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, device: Device, onBack: () -> Unit) {
     val insets = LocalInsets.current
+    val site = LocalSite.current
     LaunchedEffect(id) { actions.openPlan(id) }
     val detail: PlanDetail? = social.openPlan?.takeIf { it.plan.id == id }
         ?: (social.myPlans + social.plans).firstOrNull { it.id == id }?.let { PlanDetail(it) }
@@ -186,6 +195,7 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, on
                         Cell("Venue shown when you join", titleColor = Palette.Label2, divider = false)
                     }
                 }
+                if (!p.cancelled && !p.checkInOpen) PlanActions(p, device)
                 if (p.note.isNotBlank()) {
                     Header("From ${p.host.name}")
                     Group { Text(p.note, style = Ty.body, color = Palette.Label, modifier = Modifier.padding(16.dp)) }
@@ -221,6 +231,13 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, on
                     full -> Button("Plan is full", Modifier.fillMaxWidth(), enabled = false) {}
                     else -> Button("Join", Modifier.fillMaxWidth(), loading = social.busy) { actions.joinPlan(p.id) }
                 }
+                // A link anyone can open: the plan's public side, and a way into Choicky to join it.
+                if (p.audience == Audience.EVERYONE && !p.cancelled && !p.checkInOpen && site.isNotEmpty()) {
+                    Gap(4.dp)
+                    Button("Share plan", Modifier.fillMaxWidth(), style = ButtonStyle.Plain) {
+                        device.share("${p.title}, ${planTime(p.startsAt)} in ${p.area}. Want to come? $site/p/${p.id}")
+                    }
+                }
                 Footer("Meet in a public place and tell someone where you're going. If anything feels off, leave and report them.")
             }
         }
@@ -230,6 +247,40 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, on
         Alert(removing != null, "Remove from plan?", "They won't be able to join again.", "Remove", destructive = true, onConfirm = {
             removing?.let { (plan, user) -> actions.removeFromPlan(plan, user) }
         }, onDismiss = { removing = null })
+    }
+}
+
+/**
+ * For a plan you're going to (the venue is yours to see): get there, keep it in your calendar,
+ * and tell someone where you'll be, which is the plan safety advice made one tap.
+ */
+@Composable
+private fun PlanActions(p: PlanSummary, device: Device) {
+    val venue = p.venue ?: return
+    val start = runCatching { Instant.parse(p.startsAt).toEpochMilli() }.getOrNull() ?: return
+    val place = listOf(venue, p.area, cityName(p.city)).joinToString(", ")
+    Gap(12.dp)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ActionTile(Glyph.Location, "Directions", Modifier.weight(1f)) { device.openMaps(place) }
+        ActionTile(Glyph.Calendar, "Calendar", Modifier.weight(1f)) {
+            val notes = listOfNotNull(p.note.takeIf { it.isNotBlank() }, "Hosted by ${p.host.name}, on Choicky.").joinToString("\n\n")
+            device.addToCalendar(CalendarEvent(p.title, start, start + 2 * 60 * 60 * 1000L, place, notes))
+        }
+        ActionTile(Glyph.Send, "Tell a friend", Modifier.weight(1f)) {
+            device.share("I'm going to ${p.title}, ${planTime(p.startsAt)}, at $place, with a group from Choicky hosted by ${p.host.name}.")
+        }
+    }
+}
+
+@Composable
+private fun ActionTile(glyph: Glyph, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(Shapes.Group).background(groupFill).rim(Shapes.Group).pressable(haptic = true, onClick = onClick).padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        GlyphIcon(glyph, Palette.Accent, size = 20.dp)
+        Gap(6.dp)
+        Text(label, style = Ty.footnote.copy(fontWeight = FontWeight.Medium), color = Palette.Label, maxLines = 1)
     }
 }
 

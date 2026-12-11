@@ -64,6 +64,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Shared plan links ("Open in Choicky" on /p/{id}) and plan reminders open the plan. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="choicky" android:host="plan" />
+            </intent-filter>
         </activity>
 
         <!-- Lets Android's installer read a downloaded update, and only that. -->
@@ -76,6 +83,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/update_paths" />
         </provider>
+
+        <!-- Plan reminders: the evening before and two hours before a plan you're going to. -->
+        <receiver
+            android:name=".service.PlanReminderReceiver"
+            android:exported="false" />
 
         <!-- The screen-time nudge: its alarm, and rescheduling after a reboot or an update. -->
         <receiver

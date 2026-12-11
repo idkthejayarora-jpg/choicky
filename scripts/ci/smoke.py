@@ -21,11 +21,13 @@ whole first day of a new user:
      screen appears;
   5. "Send a message" opens the chat; a message goes out, the other
      person sees it through the API, and their reply shows up in the app;
-  6. the Plans and Profile tabs open, and after a force-stop the app comes
-     back signed in;
-  7. with the nudge on and a 1-minute limit, a minute of YouTube makes the
+  6. the Plans and Profile tabs open;
+  7. a plan shared as a link: its page leaves the venue out, the link opens
+     it in the app, and joining shows the venue, Directions, and sets two
+     reminders; after a force-stop the app comes back signed in;
+  8. with the nudge on and a 1-minute limit, a minute of YouTube makes the
      background check post the screen-time notification;
-  8. nothing crashed along the way.
+  9. nothing crashed along the way.
 
 Release build: the welcome screen appears (saying the build has no server,
 if none is baked in), survives a restart, and nothing crashes. A release
@@ -597,6 +599,46 @@ def match_and_chat(partner: str) -> None:
     log("chat: sent and received")
 
 
+def shared_plan(partner: str) -> None:
+    """
+    A plan shared as a link: its public page shows the plan but not the venue; the link opens
+    it in the app; joining shows the venue and what to do with it, and sets its reminders.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    starts = (datetime.now(timezone.utc) + timedelta(days=3)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    venue = "Gate 2, by the chess tables"
+    made = api("POST", "/api/plans", partner, body={
+        "hobby": "chess", "title": "Sunday chess in the park", "startsAt": starts, "area": "Koregaon Park",
+        "venue": venue, "capacity": 6, "note": "",
+    })
+    pid = made["plan"]["id"]
+    with urllib.request.urlopen(f"{SERVER}/p/{pid}", timeout=30) as r:
+        page = r.read().decode()
+    if "Sunday chess in the park" not in page or venue in page:
+        raise RuntimeError("the shared plan page should show the plan and never its venue")
+    log("shared page: shows the plan, not the venue")
+
+    sh(f"am start -W -a android.intent.action.VIEW -d choicky://plan/{pid} {PKG}")
+    wait_text(r"Sunday chess in the park", timeout=30)
+    shot("16_shared_plan")
+    tap_text(r"Join")
+    wait_text(venue, timeout=20)
+    wait_text(r"Directions")
+    shot("17_plan_actions")
+    deadline = time.time() + 15
+    count = 0
+    while time.time() < deadline:
+        count = sh("dumpsys alarm", check=False).count("com.choicky.app.action.PLAN_REMINDER")
+        if count >= 2:
+            break
+        time.sleep(1)
+    if count < 2:
+        raise RuntimeError(f"joining a plan three days out should set two reminders; found {count}")
+    log(f"reminders: {count} set for the plan")
+    sh("input keyevent 4")  # back to Plans
+
+
 def tabs() -> None:
     sh("input keyevent 4")  # back from the chat to Matches
     wait_text(r"Matches")
@@ -707,6 +749,7 @@ def full_run() -> None:
     build_profile()
     match_and_chat(partner)
     tabs()
+    shared_plan(partner)
 
     log("restarting: the session should survive")
     sh(f"am force-stop {PKG}")

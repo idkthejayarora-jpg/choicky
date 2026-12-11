@@ -134,7 +134,7 @@ class SocialController(
         val matches = api.matches()
         val plans = api.plans(_state.value.planFilter)
         val mine = api.plans(null, mine = true)
-        set { it.copy(matches = matches, plans = plans, myPlans = mine) }
+        set { it.copy(matches = matches, plans = plans, myPlans = mine, plansLoaded = true) }
     }
 
     /** Reloads the deck, plans and chats, e.g. when the app comes back to the front. */
@@ -290,7 +290,7 @@ class SocialController(
         run(busy = false) { api ->
             val plans = api.plans(filter)
             val mine = api.plans(null, mine = true)
-            set { it.copy(plans = plans, myPlans = mine) }
+            set { it.copy(plans = plans, myPlans = mine, plansLoaded = true) }
         }
     }
 
@@ -303,7 +303,7 @@ class SocialController(
     private fun planChanged(api: SocialApi, detail: PlanDetail, message: String? = null) {
         val plans = api.plans(_state.value.planFilter)
         val mine = api.plans(null, mine = true)
-        set { it.copy(openPlan = detail, plans = plans, myPlans = mine) }
+        set { it.copy(openPlan = detail, plans = plans, myPlans = mine, plansLoaded = true) }
         message?.let { say(it) }
     }
 

@@ -1,5 +1,12 @@
 package com.choicky.app
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.choicky.app.net.SocialPhase
+import com.choicky.app.ui.CalendarEvent
+import com.choicky.app.service.PlanAlarms
+import android.provider.CalendarContract
+import android.net.Uri
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -74,6 +81,8 @@ class MainActivity : ComponentActivity() {
     private val screenTime = mutableStateOf(ScreenTime())
     /** Goes up when the nudge notification asks for the Plans tab. */
     private val homeRequest = mutableIntStateOf(0)
+    /** A plan to open, from a shared link or a reminder (choicky://plan/{id}). */
+    private val planRequest = mutableStateOf<String?>(null)
     private val nudge by lazy { NudgePrefs(this) }
     /** Installed catalogue apps with their icons, loaded once per activity. */
     private var installed: List<InstalledApp>? = null
@@ -168,6 +177,43 @@ class MainActivity : ComponentActivity() {
         override fun checkForUpdate(manual: Boolean) = updater.check(manual)
         override fun startUpdate() = updater.start(this@MainActivity)
         override fun dismissUpdate() = updater.dismiss()
+
+        override fun openMaps(query: String) {
+            val q = Uri.encode(query)
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q")))
+            } catch (_: ActivityNotFoundException) {
+                // No maps app: maps in the browser.
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=$q")))
+                } catch (_: ActivityNotFoundException) {
+                    choicky.social.tell("No maps app on this phone.")
+                }
+            }
+        }
+
+        override fun addToCalendar(event: CalendarEvent) {
+            val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.startMillis)
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.endMillis)
+                .putExtra(CalendarContract.Events.TITLE, event.title)
+                .putExtra(CalendarContract.Events.EVENT_LOCATION, event.location)
+                .putExtra(CalendarContract.Events.DESCRIPTION, event.notes)
+            try {
+                startActivity(intent)
+            } catch (_: ActivityNotFoundException) {
+                choicky.social.tell("No calendar app on this phone.")
+            }
+        }
+
+        override fun share(text: String) {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            try {
+                startActivity(Intent.createChooser(send, null))
+            } catch (_: ActivityNotFoundException) {
+                choicky.social.tell("Nothing on this phone can share that.")
+            }
+        }
     }
 
     private val photos by lazy {
@@ -184,7 +230,20 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val social = choicky.social
-        if (savedInstanceState == null) debugServer(intent)
+        if (savedInstanceState == null) {
+            debugServer(intent)
+            planLink(intent)
+        }
+        // Plan reminders follow your plans: set when you join or host, cleared when you leave,
+        // when a plan is cancelled, or when you sign out.
+        lifecycleScope.launch {
+            social.state.map { Triple(it.phase, it.plansLoaded, it.myPlans) }.distinctUntilChanged().collect { (phase, loaded, mine) ->
+                when {
+                    phase == SocialPhase.Ready && loaded -> withContext(Dispatchers.IO) { PlanAlarms.sync(applicationContext, mine) }
+                    phase == SocialPhase.SignedOut -> withContext(Dispatchers.IO) { PlanAlarms.sync(applicationContext, emptyList()) }
+                }
+            }
+        }
         // A copy built by CI with a run number checks for a newer release once per launch.
         // Local builds (version 1) and the emulator test's debug builds don't.
         if (savedInstanceState == null && !BuildConfig.DEBUG && BuildConfig.VERSION_CODE > 1) updater.check(manual = false)
@@ -225,6 +284,8 @@ class MainActivity : ComponentActivity() {
                                 screenTime = screenTime.value,
                                 screenTimeActions = screenTimeActions,
                                 openPlans = homeRequest.intValue,
+                                openPlan = planRequest.value,
+                                onPlanOpened = { planRequest.value = null },
                             )
                         }
                         // The opening animation, once per launch, over whatever comes first
@@ -239,6 +300,15 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(Nudger.EXTRA_OPEN_PLANS, false)) homeRequest.intValue++
         debugServer(intent)
+        planLink(intent)
+    }
+
+    /** choicky://plan/{id}, from a shared plan's page or a reminder: opens that plan (after sign-up, for someone new). */
+    private fun planLink(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != "choicky" || data.host != "plan") return
+        val id = data.lastPathSegment?.takeIf { it.matches(Regex("[0-9a-fA-F-]{36}")) } ?: return
+        planRequest.value = id
     }
 
     /**
@@ -255,8 +325,9 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         refreshScreenTime()
         choicky.social.refresh()
-        // Puts the alarm back if the system dropped it (force stop clears alarms).
+        // Puts the alarms back if the system dropped them (force stop clears alarms).
         Nudger.schedule(this)
+        lifecycleScope.launch(Dispatchers.IO) { PlanAlarms.restore(applicationContext) }
         // Back from "Install unknown apps": carry on with the update if it's allowed now.
         updater.resume(this)
     }

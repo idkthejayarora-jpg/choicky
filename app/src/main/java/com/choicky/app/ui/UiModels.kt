@@ -63,7 +63,17 @@ interface Device {
     fun startUpdate() = Unit
     /** Puts the update card away until the next launch. */
     fun dismissUpdate() = Unit
+
+    /** Opens a maps app searching for [query] (a venue, its area and city), or maps in the browser. */
+    fun openMaps(query: String) = Unit
+    /** Opens the calendar app with a new event filled in, to save or not; needs no calendar permission. */
+    fun addToCalendar(event: CalendarEvent) = Unit
+    /** The share sheet, with [text] ready to send. */
+    fun share(text: String) = Unit
 }
+
+/** A plan as a calendar event. Times are epoch milliseconds. */
+data class CalendarEvent(val title: String, val startMillis: Long, val endMillis: Long, val location: String, val notes: String)
 
 /** Where an in-app update is up to. */
 sealed interface UpdateState {

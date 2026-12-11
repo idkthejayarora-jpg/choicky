@@ -117,6 +117,9 @@ fun ChoickyRoot(
     screenTimeActions: ScreenTimeActions,
     openPlans: Int = 0,
     start: Start = Start(),
+    /** A plan to open, from a shared link or a reminder; waits until there's an account to open it in. */
+    openPlan: String? = null,
+    onPlanOpened: () -> Unit = {},
 ) {
     // Signing up or in, and which: null on the welcome screen.
     var creating by remember { mutableStateOf(start.creating) }
@@ -151,7 +154,7 @@ fun ChoickyRoot(
             Box(Modifier.fillMaxSize().backdrop()) {
                 when (s) {
                     Stage.Onboarding -> OnboardingScreen(social, actions, device, clock, back, start.step, start.draft)
-                    Stage.App -> Shell(social, actions, device, clock, back, screenTime, screenTimeActions, openPlans, start)
+                    Stage.App -> Shell(social, actions, device, clock, back, screenTime, screenTimeActions, openPlans, start, openPlan, onPlanOpened)
                     Stage.Account -> {
                         val mode = creating ?: true
                         AccountScreen(mode, social, actions, onBack = { creating = null }, onSwitch = { creating = !mode })
@@ -176,6 +179,8 @@ private fun Shell(
     screenTimeActions: ScreenTimeActions,
     openPlans: Int,
     start: Start,
+    openPlan: String?,
+    onPlanOpened: () -> Unit,
 ) {
     val insets = LocalInsets.current
     var tab by rememberSaveable { mutableStateOf(start.tab) }
@@ -201,6 +206,15 @@ private fun Shell(
         if (openPlans > 0) {
             stack.clear()
             tab = Tab.Plans
+        }
+    }
+
+    LaunchedEffect(openPlan) {
+        if (openPlan != null) {
+            stack.clear()
+            tab = Tab.Plans
+            push(Route.Plan(openPlan))
+            onPlanOpened()
         }
     }
 
@@ -268,7 +282,7 @@ private fun Shell(
                         TabBar(tab, dot = social.newMatches.isNotEmpty()) { tab = it }
                     }
                     is Route.Thread -> ThreadScreen(route.matchId, social, actions, onBack = ::pop, onProfile = { viewing = it.other; viewingFromDeck = false })
-                    is Route.Plan -> PlanDetailScreen(route.id, social, actions, onBack = ::pop)
+                    is Route.Plan -> PlanDetailScreen(route.id, social, actions, device, onBack = ::pop)
                     Route.Host -> HostPlanScreen(social, actions, clock, onBack = ::pop, onPosted = { id -> pop(); push(Route.Plan(id)) })
                     Route.EditProfile -> EditProfileScreen(social, actions, clock, onBack = ::pop)
                     Route.ScreenTime -> ScreenTimeScreen(screenTime, screenTimeActions, onBack = ::pop)

@@ -45,6 +45,8 @@ data class SocialState(
     val matches: List<MatchSummary> = emptyList(),
     val plans: List<PlanSummary> = emptyList(),
     val myPlans: List<PlanSummary> = emptyList(),
+    /** [myPlans] has come from the server at least once since signing in (so empty means none, not not-yet). */
+    val plansLoaded: Boolean = false,
     val planFilter: Stat? = null,
     val openPlan: PlanDetail? = null,
     /** Messages by match id, oldest first. */
