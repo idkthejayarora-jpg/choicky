@@ -97,4 +97,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.haze)
+    // The background check for matches, messages and plan changes while the app is closed.
+    implementation(libs.androidx.work)
 }

@@ -162,6 +162,33 @@ data class PlanSummary(
     val checkInOpen: Boolean = false,
 )
 
+/**
+ * What happened since a moment, so the app can tell someone while it's closed. The app sends
+ * [now] back as the next `since`, so nothing is told twice. Likes are only counted, never named:
+ * they go into one digest a day at most, so nobody is pulled back to the app for each one.
+ */
+@Serializable
+data class Updates(
+    val now: String,
+    val matches: List<NewMatch> = emptyList(),
+    val messages: List<NewMessages> = emptyList(),
+    val plans: List<PlanChange> = emptyList(),
+    val likes: Int = 0,
+)
+
+@Serializable
+data class NewMatch(val matchId: String, val name: String)
+
+/** Messages from [name] since then: how many, and the latest. */
+@Serializable
+data class NewMessages(val matchId: String, val name: String, val count: Int, val last: String)
+
+@Serializable
+data class PlanChange(val planId: String, val title: String, val kind: PlanChangeKind)
+
+@Serializable
+enum class PlanChangeKind { CANCELLED, REMOVED }
+
 /** [marked] is who you said came, while check-in is open. */
 @Serializable
 data class PlanDetail(val plan: PlanSummary, val attendees: List<PersonRef> = emptyList(), val marked: List<String> = emptyList())

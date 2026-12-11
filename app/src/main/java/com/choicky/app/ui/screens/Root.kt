@@ -120,6 +120,9 @@ fun ChoickyRoot(
     /** A plan to open, from a shared link or a reminder; waits until there's an account to open it in. */
     openPlan: String? = null,
     onPlanOpened: () -> Unit = {},
+    /** A chat to open, from a match or message notification. */
+    openChat: String? = null,
+    onChatOpened: () -> Unit = {},
 ) {
     // Signing up or in, and which: null on the welcome screen.
     var creating by remember { mutableStateOf(start.creating) }
@@ -154,7 +157,7 @@ fun ChoickyRoot(
             Box(Modifier.fillMaxSize().backdrop()) {
                 when (s) {
                     Stage.Onboarding -> OnboardingScreen(social, actions, device, clock, back, start.step, start.draft)
-                    Stage.App -> Shell(social, actions, device, clock, back, screenTime, screenTimeActions, openPlans, start, openPlan, onPlanOpened)
+                    Stage.App -> Shell(social, actions, device, clock, back, screenTime, screenTimeActions, openPlans, start, openPlan, onPlanOpened, openChat, onChatOpened)
                     Stage.Account -> {
                         val mode = creating ?: true
                         AccountScreen(mode, social, actions, onBack = { creating = null }, onSwitch = { creating = !mode })
@@ -181,6 +184,8 @@ private fun Shell(
     start: Start,
     openPlan: String?,
     onPlanOpened: () -> Unit,
+    openChat: String?,
+    onChatOpened: () -> Unit,
 ) {
     val insets = LocalInsets.current
     var tab by rememberSaveable { mutableStateOf(start.tab) }
@@ -215,6 +220,15 @@ private fun Shell(
             tab = Tab.Plans
             push(Route.Plan(openPlan))
             onPlanOpened()
+        }
+    }
+
+    LaunchedEffect(openChat) {
+        if (openChat != null) {
+            stack.clear()
+            tab = Tab.Matches
+            push(Route.Thread(openChat))
+            onChatOpened()
         }
     }
 

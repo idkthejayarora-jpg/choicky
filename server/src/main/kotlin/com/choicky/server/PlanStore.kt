@@ -195,7 +195,7 @@ class PlanStore(private val db: Db, private val clock: Clock) {
             if (p.cancelled) return@tx
             if (!now().isBefore(p.startsAt)) throw started()
             val others = (one("SELECT count(*) FROM plan_members WHERE plan_id = ?", id) { it.getInt(1) } ?: 1) - 1
-            update("UPDATE plans SET cancelled = true WHERE id = ?", id)
+            update("UPDATE plans SET cancelled = true, cancelled_at = ? WHERE id = ?", now(), id)
             if (others > 0 && !now().isBefore(p.startsAt.minus(Duration.ofHours(Credit.LATE_CANCEL_HOURS)))) {
                 credit(viewer, CreditKind.LATE_CANCEL, "plan:$id", now())
             }
@@ -209,7 +209,13 @@ class PlanStore(private val db: Db, private val clock: Clock) {
             if (p.host != viewer) throw forbidden("Only the host can remove people.")
             if (user == viewer) throw badRequest("Cancel the plan instead.")
             if (!now().isBefore(p.startsAt)) throw conflict("The plan has started. If something happened, report them.", "plan_started")
-            update("DELETE FROM plan_members WHERE plan_id = ? AND user_id = ?", id, user)
+            if (update("DELETE FROM plan_members WHERE plan_id = ? AND user_id = ?", id, user) > 0) {
+                update(
+                    """INSERT INTO plan_removals (plan_id, user_id, removed_at) VALUES (?, ?, ?)
+                       ON CONFLICT (plan_id, user_id) DO UPDATE SET removed_at = excluded.removed_at""",
+                    id, user, now(),
+                )
+            }
         }
         return detail(viewer, id)
     }

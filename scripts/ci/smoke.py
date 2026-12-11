@@ -24,7 +24,8 @@ whole first day of a new user:
   6. the Plans and Profile tabs open;
   7. a plan shared as a link: its page leaves the venue out, the link opens
      it in the app, and joining shows the venue, Directions, and sets two
-     reminders; after a force-stop the app comes back signed in;
+     reminders; with the app in the background, a message from the match
+     becomes a notification; after a force-stop the app comes back signed in;
   8. with the nudge on and a 1-minute limit, a minute of YouTube makes the
      background check post the screen-time notification;
   9. nothing crashed along the way.
@@ -639,6 +640,25 @@ def shared_plan(partner: str) -> None:
     sh("input keyevent 4")  # back to Plans
 
 
+def alerts(partner: str) -> None:
+    """With the app in the background, a message from a match turns into a notification."""
+    mid = api("GET", "/api/matches", partner)[0]["id"]
+    # Debug builds take --ei check_updates <seconds>: one background check that long from now.
+    sh(f"am start -n {MAIN} --ei check_updates 12")
+    time.sleep(2)
+    sh("input keyevent 3")  # home: from here the app is in the background
+    time.sleep(5)  # leaves room for the emulator's clock being a little off the server's
+    text = "Bring the travel chess set"
+    api("POST", f"/api/matches/{mid}/messages", partner, body={"body": text})
+    deadline = time.time() + 90
+    while time.time() < deadline:
+        if text in sh("dumpsys notification --noredact", check=False):
+            log("alerts: a message sent while the app was closed arrived as a notification")
+            return
+        time.sleep(2)
+    raise RuntimeError("a message sent while the app was in the background didn't become a notification")
+
+
 def tabs() -> None:
     sh("input keyevent 4")  # back from the chat to Matches
     wait_text(r"Matches")
@@ -750,6 +770,7 @@ def full_run() -> None:
     match_and_chat(partner)
     tabs()
     shared_plan(partner)
+    alerts(partner)
 
     log("restarting: the session should survive")
     sh(f"am force-stop {PKG}")

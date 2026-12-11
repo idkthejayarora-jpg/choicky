@@ -372,6 +372,13 @@ private fun Route.peopleRoutes(s: Services) {
 }
 
 private fun Route.chatRoutes(s: Services) {
+    // What happened since the app last looked, for its background check (see SocialStore.updates).
+    get("/updates") {
+        val me = call.user(s)
+        val since = call.request.queryParameters["since"]?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
+            ?: java.time.Instant.now(s.clock).minus(java.time.Duration.ofHours(1))
+        call.respond(io { s.need(s.social).updates(me, since) })
+    }
     get("/matches") {
         val me = call.user(s)
         call.respond(io { s.need(s.social).matches(me) })

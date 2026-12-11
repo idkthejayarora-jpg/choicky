@@ -1,5 +1,7 @@
 package com.choicky.server
 
+import com.choicky.core.social.PlanChangeKind
+import com.choicky.core.social.Updates
 import com.choicky.core.social.Answer
 import com.choicky.core.social.ApiError
 import com.choicky.core.social.AttendanceInput
@@ -563,6 +565,50 @@ class ServerTest {
         query("SELECT user_id, kind, points FROM credit_events ORDER BY id") {
             Triple(it.uuid("user_id").toString(), it.getString("kind"), it.getDouble("points"))
         }
+    }
+
+    @Test
+    fun updates_tell_what_happened_since_and_nothing_twice() = run { c ->
+        val (u, uId) = c.user("una@example.com", profile("Una"))
+        val (v, vId) = c.user("ved@example.com", profile("Ved", gender = Gender.MAN))
+        val start = clock.now.minusSeconds(1).toString()
+        suspend fun updates(token: String, since: String) = c.get("/api/updates?since=$since") { bearerAuth(token) }.body<Updates>()
+
+        c.swipe(v, uId, true)
+        val match = c.swipe(u, vId, true).match!!
+        c.post("/api/matches/${match.id}/messages") { bearerAuth(v); json(MessageInput("Chess on Sunday?")) }
+        c.post("/api/matches/${match.id}/messages") { bearerAuth(v); json(MessageInput("Vaishali at 10?")) }
+        c.post("/api/matches/${match.id}/messages") { bearerAuth(u); json(MessageInput("Yes!")) }
+
+        val first = updates(u, start)
+        assertEquals(listOf("Ved"), first.matches.map { it.name })
+        assertEquals(1, first.messages.size)
+        assertEquals(2, first.messages.single().count, "only what the other person sent")
+        assertEquals("Vaishali at 10?", first.messages.single().last)
+        assertEquals(1, first.likes)
+
+        // Asking again from the server's "now" tells nothing twice.
+        clock.now = clock.now.plusSeconds(5)
+        val again = updates(u, first.now)
+        assertTrue(again.matches.isEmpty() && again.messages.isEmpty() && again.likes == 0)
+
+        // Plans: cancelled by the host, or being removed by them.
+        val p1 = c.post("/api/plans") { bearerAuth(v); json(plan(title = "Saturday long run")) }.body<PlanDetail>().plan
+        val p2 = c.post("/api/plans") { bearerAuth(v); json(plan(title = "Sunday chess", hobby = "chess")) }.body<PlanDetail>().plan
+        c.post("/api/plans/${p1.id}/join") { bearerAuth(u) }
+        c.post("/api/plans/${p2.id}/join") { bearerAuth(u) }
+        val beforePlans = clock.now.minusSeconds(1).toString()
+        clock.now = clock.now.plusSeconds(5)
+        c.post("/api/plans/${p1.id}/cancel") { bearerAuth(v) }
+        c.post("/api/plans/${p2.id}/remove") { bearerAuth(v); json(UserRef(uId)) }
+        val plans = updates(u, beforePlans).plans
+        assertEquals(setOf(p1.id to PlanChangeKind.CANCELLED, p2.id to PlanChangeKind.REMOVED), plans.map { it.planId to it.kind }.toSet())
+        assertTrue(updates(v, beforePlans).plans.isEmpty(), "the host isn't told about their own changes")
+
+        // Someone blocked is never mentioned.
+        c.post("/api/blocks") { bearerAuth(u); json(UserRef(vId)) }
+        val blocked = updates(u, start)
+        assertTrue(blocked.matches.isEmpty() && blocked.messages.isEmpty() && blocked.likes == 0)
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.choicky.app.ui.screens
 
+import com.choicky.app.ui.components.Spinner
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.choicky.app.ui.components.arrive
 import com.choicky.app.ui.components.rim
@@ -149,8 +151,17 @@ fun ThreadScreen(
         onDispose { actions.closeThread(matchId) }
     }
     val match = social.matches.firstOrNull { it.id == matchId }
-    LaunchedEffect(match == null) { if (match == null) onBack() }
-    if (match == null) return
+    // A match opened from a notification may still be loading; one that's gone (unmatched) closes.
+    LaunchedEffect(match == null) {
+        if (match == null) {
+            delay(4_000)
+            onBack()
+        }
+    }
+    if (match == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
+        return
+    }
     val messages = social.threads[matchId].orEmpty()
     val me = social.me?.userId
     val list = rememberLazyListState()

@@ -2,8 +2,6 @@ package com.choicky.app.service
 
 import android.Manifest
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -36,7 +34,7 @@ object PlanAlarms {
     const val ACTION_REMIND = "com.choicky.app.action.PLAN_REMINDER"
     private const val PREFS = "plan_alarms"
     private const val KEY = "plans"
-    private const val CHANNEL = "plans"
+    private const val CHANNEL = Alerts.PLANS
     private const val TAG = "PlanAlarms"
 
     private data class Planned(val id: String, val title: String, val startMillis: Long, val place: String)
@@ -138,13 +136,8 @@ object PlanAlarms {
         }
     }
 
-    private fun channel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val c = NotificationChannel(CHANNEL, "Plan reminders", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "The evening before and two hours before a plan you're going to"
-        }
-        context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(c)
-    }
+    /** The same "Plans" channel as a plan being cancelled (see [Alerts.channels]). */
+    private fun channel(context: Context) = Alerts.channels(context)
 
     private fun load(context: Context): List<Planned> {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return emptyList()

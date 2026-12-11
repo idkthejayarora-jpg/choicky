@@ -1,5 +1,8 @@
 package com.choicky.app
 
+import com.choicky.app.service.AlertPrefs
+import com.choicky.app.service.AppVisibility
+import com.choicky.app.service.UpdatesWorker
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.choicky.app.net.SocialPhase
@@ -83,6 +86,8 @@ class MainActivity : ComponentActivity() {
     private val homeRequest = mutableIntStateOf(0)
     /** A plan to open, from a shared link or a reminder (choicky://plan/{id}). */
     private val planRequest = mutableStateOf<String?>(null)
+    /** A chat to open, from a match or message notification (choicky://chat/{matchId}). */
+    private val chatRequest = mutableStateOf<String?>(null)
     private val nudge by lazy { NudgePrefs(this) }
     /** Installed catalogue apps with their icons, loaded once per activity. */
     private var installed: List<InstalledApp>? = null
@@ -244,6 +249,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // The background check for matches and messages runs while you're signed in, and stops when you sign out.
+        lifecycleScope.launch {
+            social.state.map { it.phase }.distinctUntilChanged().collect { phase ->
+                when (phase) {
+                    SocialPhase.Ready -> UpdatesWorker.schedule(applicationContext)
+                    SocialPhase.SignedOut -> UpdatesWorker.stop(applicationContext)
+                    else -> Unit
+                }
+            }
+        }
         // A copy built by CI with a run number checks for a newer release once per launch.
         // Local builds (version 1) and the emulator test's debug builds don't.
         if (savedInstanceState == null && !BuildConfig.DEBUG && BuildConfig.VERSION_CODE > 1) updater.check(manual = false)
@@ -286,6 +301,8 @@ class MainActivity : ComponentActivity() {
                                 openPlans = homeRequest.intValue,
                                 openPlan = planRequest.value,
                                 onPlanOpened = { planRequest.value = null },
+                                openChat = chatRequest.value,
+                                onChatOpened = { chatRequest.value = null },
                             )
                         }
                         // The opening animation, once per launch, over whatever comes first
@@ -303,12 +320,34 @@ class MainActivity : ComponentActivity() {
         planLink(intent)
     }
 
-    /** choicky://plan/{id}, from a shared plan's page or a reminder: opens that plan (after sign-up, for someone new). */
+    /**
+     * choicky://plan/{id}, from a shared plan's page or a reminder, opens that plan (after
+     * sign-up, for someone new); choicky://chat/{matchId}, from a notification, opens the chat.
+     * Debug builds also take --ei check_updates <seconds> to run the background check soon.
+     */
     private fun planLink(intent: Intent?) {
+        if (BuildConfig.DEBUG && intent?.hasExtra(EXTRA_CHECK_UPDATES) == true) {
+            UpdatesWorker.runSoon(applicationContext, intent.getIntExtra(EXTRA_CHECK_UPDATES, 5).toLong())
+        }
         val data = intent?.data ?: return
-        if (data.scheme != "choicky" || data.host != "plan") return
+        if (data.scheme != "choicky") return
         val id = data.lastPathSegment?.takeIf { it.matches(Regex("[0-9a-fA-F-]{36}")) } ?: return
-        planRequest.value = id
+        when (data.host) {
+            "plan" -> planRequest.value = id
+            "chat" -> chatRequest.value = id
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppVisibility.foreground = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppVisibility.foreground = false
+        // Whatever arrived while the app was open has been seen: the background check starts from here.
+        AlertPrefs(applicationContext).since = java.time.Instant.now().toString()
     }
 
     /**
@@ -366,6 +405,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val EXTRA_SERVER = "server"
+        const val EXTRA_CHECK_UPDATES = "check_updates"
     }
 
     private val screenTimeActions = object : ScreenTimeActions {

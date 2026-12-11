@@ -1,5 +1,6 @@
 package com.choicky.app.net
 
+import com.choicky.core.social.Updates
 import com.choicky.core.Stat
 import com.choicky.core.social.ApiError
 import com.choicky.core.social.AttendanceInput
@@ -71,6 +72,8 @@ class SocialApi(baseUrl: String, private val token: String?) {
     fun person(id: String): PublicProfile = call("GET", "/api/people/${enc(id)}", NONE)
 
     fun matches(): List<MatchSummary> = call("GET", "/api/matches", NONE)
+    /** What happened after [since] (an instant), for the background check. */
+    fun updates(since: String): Updates = call("GET", "/api/updates?since=${enc(since)}", NONE)
     fun unmatch(id: String): Unit = call("DELETE", "/api/matches/${enc(id)}", NONE)
     fun messages(id: String, after: Long): List<Message> = call("GET", "/api/matches/${enc(id)}/messages?after=$after", NONE)
     fun send(id: String, body: String): Message = call("POST", "/api/matches/${enc(id)}/messages", MessageInput(body))

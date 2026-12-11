@@ -64,12 +64,15 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Shared plan links ("Open in Choicky" on /p/{id}) and plan reminders open the plan. -->
+            <!-- Shared plan links ("Open in Choicky" on /p/{id}) and plan reminders open the plan;
+                 match and message notifications open the chat. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="choicky" android:host="plan" />
+                <data android:scheme="choicky" />
+                <data android:host="plan" />
+                <data android:host="chat" />
             </intent-filter>
         </activity>
 

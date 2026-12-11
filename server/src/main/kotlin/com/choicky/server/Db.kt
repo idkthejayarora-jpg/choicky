@@ -341,4 +341,19 @@ private val MIGRATIONS = listOf(
     );
     CREATE INDEX deleted_accounts_at ON deleted_accounts(deleted_at)
     """.trimIndent(),
+    // 6: what changed and when, so the app can tell people while it's closed (SocialStore.updates):
+    // when a plan was cancelled, and who a host removed from a plan.
+    """
+    ALTER TABLE plans ADD COLUMN cancelled_at timestamptz;
+    CREATE TABLE plan_removals (
+        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        removed_at timestamptz NOT NULL,
+        PRIMARY KEY (plan_id, user_id)
+    );
+    CREATE INDEX plan_removals_user ON plan_removals(user_id, removed_at);
+    CREATE INDEX messages_time ON messages(created_at);
+    CREATE INDEX matches_a_time ON matches(a, created_at);
+    CREATE INDEX matches_b_time ON matches(b, created_at)
+    """.trimIndent(),
 )

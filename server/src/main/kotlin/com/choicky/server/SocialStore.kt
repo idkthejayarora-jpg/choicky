@@ -1,5 +1,10 @@
 package com.choicky.server
 
+import com.choicky.core.social.PlanChangeKind
+import com.choicky.core.social.PlanChange
+import com.choicky.core.social.NewMessages
+import com.choicky.core.social.NewMatch
+import com.choicky.core.social.Updates
 import com.choicky.core.social.Answer
 import com.choicky.core.social.Cities
 import com.choicky.core.social.Credit
@@ -152,7 +157,7 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
                WHERE pl.id = m.plan_id AND m.user_id = ? AND pl.host_id <> ? AND pl.audience = 'WOMEN' AND pl.starts_at > ?""",
             user, user, now(),
         )
-        update("UPDATE plans SET cancelled = true WHERE host_id = ? AND audience = 'WOMEN' AND starts_at > ? AND NOT cancelled", user, now())
+        update("UPDATE plans SET cancelled = true, cancelled_at = ? WHERE host_id = ? AND audience = 'WOMEN' AND starts_at > ? AND NOT cancelled", now(), user, now())
     }
 
     fun setLocation(user: UUID, lat: Double, lng: Double) = db.tx {
@@ -349,6 +354,51 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
     /** Forgets deleted accounts' registration records once the law no longer asks for them. */
     fun purgeDeletedAccounts(): Int = db.tx {
         update("DELETE FROM deleted_accounts WHERE deleted_at < ?", now().minus(REGISTRATION_KEPT))
+    }
+
+    // ---- updates ----
+
+    /**
+     * What happened for [viewer] after [since], for the app to tell them while it's closed: new
+     * matches, messages from each match, plans of theirs cancelled or that they were removed
+     * from, and a count of likes. Blocked people never appear. [since] is held to the last week,
+     * so an app that wakes after months doesn't get a flood.
+     */
+    fun updates(viewer: UUID, since: Instant): Updates = db.tx {
+        val now = now()
+        val from = since.coerceIn(now.minus(java.time.Duration.ofDays(7)), now)
+        val other = "CASE WHEN m.a = ? THEN m.b ELSE m.a END"
+        val notBlocked = """NOT EXISTS (SELECT 1 FROM blocks bl
+            WHERE (bl.blocker = ? AND bl.blocked = $other) OR (bl.blocker = $other AND bl.blocked = ?))"""
+        val matches = query(
+            """SELECT m.id, p.name FROM matches m JOIN profiles p ON p.user_id = $other
+               WHERE (m.a = ? OR m.b = ?) AND m.created_at > ? AND $notBlocked
+               ORDER BY m.created_at""",
+            viewer, viewer, viewer, from, viewer, viewer, viewer, viewer,
+        ) { NewMatch(it.uuid("id").toString(), it.getString("name")) }
+        val messages = query(
+            """SELECT m.id, p.name, count(*) AS n, (array_agg(msg.body ORDER BY msg.id DESC))[1] AS last
+               FROM messages msg JOIN matches m ON m.id = msg.match_id JOIN profiles p ON p.user_id = $other
+               WHERE (m.a = ? OR m.b = ?) AND msg.sender <> ? AND msg.created_at > ? AND $notBlocked
+               GROUP BY m.id, p.name ORDER BY max(msg.id)""",
+            viewer, viewer, viewer, viewer, from, viewer, viewer, viewer, viewer,
+        ) { NewMessages(it.uuid("id").toString(), it.getString("name"), it.getInt("n"), it.getString("last")) }
+        val cancelled = query(
+            """SELECT pl.id, pl.title FROM plans pl JOIN plan_members pm ON pm.plan_id = pl.id AND pm.user_id = ?
+               WHERE pl.cancelled AND pl.cancelled_at > ? AND pl.host_id <> ?""",
+            viewer, from, viewer,
+        ) { PlanChange(it.uuid("id").toString(), it.getString("title"), PlanChangeKind.CANCELLED) }
+        val removed = query(
+            """SELECT pl.id, pl.title FROM plan_removals r JOIN plans pl ON pl.id = r.plan_id
+               WHERE r.user_id = ? AND r.removed_at > ?""",
+            viewer, from,
+        ) { PlanChange(it.uuid("id").toString(), it.getString("title"), PlanChangeKind.REMOVED) }
+        val likes = one(
+            """SELECT count(*) FROM swipes s WHERE s.to_id = ? AND s.liked AND s.created_at > ?
+                 AND NOT EXISTS (SELECT 1 FROM blocks bl WHERE (bl.blocker = ? AND bl.blocked = s.from_id) OR (bl.blocker = s.from_id AND bl.blocked = ?))""",
+            viewer, from, viewer, viewer,
+        ) { it.getInt(1) } ?: 0
+        Updates(now.toString(), matches, messages, cancelled + removed, likes)
     }
 
     // ---- helpers ----
