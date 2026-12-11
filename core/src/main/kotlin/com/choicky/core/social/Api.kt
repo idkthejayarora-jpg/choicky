@@ -20,12 +20,17 @@ data class AuthReply(val token: String, val userId: String, val hasProfile: Bool
 @Serializable
 data class Answer(val prompt: String, val text: String)
 
+/**
+ * A profile. Sign-up asks for the essentials (name, birthday, gender, city, hobbies), which is
+ * enough for Plans; [lookingFor], the prompt answers and photos come later, when someone opens
+ * Discover (see [readyForDiscover]).
+ */
 @Serializable
 data class ProfileInput(
     val name: String,
     val birthDate: String,
     val gender: Gender,
-    val lookingFor: LookingFor,
+    val lookingFor: LookingFor? = null,
     val religion: Religion? = null,
     val city: String,
     val hobbies: List<String>,
@@ -59,7 +64,8 @@ data class PublicProfile(
     val age: Int,
     val city: String,
     val gender: Gender,
-    val lookingFor: LookingFor,
+    /** Null until they've set up Discover. */
+    val lookingFor: LookingFor? = null,
     val religion: Religion? = null,
     val hobbies: List<String>,
     val answers: List<Answer>,

@@ -1,5 +1,6 @@
 package com.choicky.app.net
 
+import com.choicky.core.social.readyForDiscover
 import com.choicky.core.Stat
 import com.choicky.core.social.Filters
 import com.choicky.core.social.Gender
@@ -27,7 +28,7 @@ sealed interface SocialPhase {
     /** Signed in, but the server couldn't be reached at start-up. */
     data class Offline(val message: String) : SocialPhase
     data object SignedOut : SocialPhase
-    /** Signed in without a finished profile: photos, hobbies and prompts still to do. */
+    /** Signed in without a profile yet: sign-up's essentials (name, birthday, gender, city, hobbies) still to do. */
     data object NeedsProfile : SocialPhase
     data object Ready : SocialPhase
 }
@@ -58,6 +59,9 @@ data class SocialState(
     val photos: List<String> get() = me?.photos.orEmpty()
     val filters: Filters get() = me?.filters ?: Filters()
 
+    /** Set up for Discover (photos, prompts, what you're looking for), so the deck can be shown. */
+    val discoverReady: Boolean get() = me?.input?.readyForDiscover(photos.size) == true
+
     /** The next plan you host or joined that hasn't started. */
     val nextPlan: PlanSummary? get() = myPlans.filter { !it.cancelled && !it.checkInOpen }.minByOrNull { it.startsAt }
 
@@ -79,7 +83,11 @@ interface SocialActions {
     fun deletePhoto(id: String)
     fun reorderPhotos(ids: List<String>)
     /** The last step of sign-up: saves the profile, who to show, and where you are, in that order. */
-    fun finishProfile(input: ProfileInput, showMe: List<Gender>, location: LocationInput?)
+    /**
+     * Saves the profile from sign-up or from setting up Discover, then reloads. [showMe] is
+     * Discover's "who you'd like to see", null at sign-up, which doesn't ask it yet.
+     */
+    fun finishProfile(input: ProfileInput, showMe: List<Gender>?, location: LocationInput?)
     fun saveProfile(input: ProfileInput)
     fun saveFilters(filters: Filters)
     fun setLocation(location: LocationInput)
@@ -116,7 +124,7 @@ object NoSocial : SocialActions {
     override fun uploadPhoto(jpeg: ByteArray) = Unit
     override fun deletePhoto(id: String) = Unit
     override fun reorderPhotos(ids: List<String>) = Unit
-    override fun finishProfile(input: ProfileInput, showMe: List<Gender>, location: LocationInput?) = Unit
+    override fun finishProfile(input: ProfileInput, showMe: List<Gender>?, location: LocationInput?) = Unit
     override fun saveProfile(input: ProfileInput) = Unit
     override fun saveFilters(filters: Filters) = Unit
     override fun setLocation(location: LocationInput) = Unit

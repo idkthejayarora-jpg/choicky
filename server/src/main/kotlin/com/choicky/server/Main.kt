@@ -206,6 +206,10 @@ fun Application.choicky(s: Services) {
             rateLimiter(limit = 300, refillPeriod = 1.minutes)
             requestKey { it.request.origin.remoteHost }
         }
+        register(RateLimitName("public")) {
+            rateLimiter(limit = 120, refillPeriod = 1.minutes)
+            requestKey { it.request.origin.remoteHost }
+        }
         register(RateLimitName("api")) {
             rateLimiter(limit = 240, refillPeriod = 1.minutes)
             requestKey { it.request.headers[HttpHeaders.Authorization] ?: it.request.origin.remoteHost }
@@ -243,6 +247,19 @@ fun Application.choicky(s: Services) {
             }
             rateLimit(RateLimitName("admin")) {
                 route("/admin") { adminRoutes(s) }
+            }
+        }
+
+        // A shared plan: a page for anyone with the link, app or not (see PlanPage).
+        rateLimit(RateLimitName("public")) {
+            get("/p/{id}") {
+                val proto = call.request.headers["X-Forwarded-Proto"] ?: call.request.origin.scheme
+                val origin = "$proto://${call.request.headers[HttpHeaders.Host] ?: call.request.origin.serverHost}"
+                val id = runCatching { java.util.UUID.fromString(call.parameters["id"]) }.getOrNull()
+                val plan = if (id == null || s.plans == null) null else io { s.plans.public(id) }
+                val html = if (plan == null) PlanPage.missing(origin) else PlanPage.html(plan, s.zone, origin)
+                call.response.header(HttpHeaders.CacheControl, "no-cache")
+                call.respondText(html, ContentType.Text.Html, if (plan == null) HttpStatusCode.NotFound else HttpStatusCode.OK)
             }
         }
 

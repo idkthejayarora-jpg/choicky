@@ -10,10 +10,12 @@ whole first day of a new user:
   1. pointed at an address where nothing listens, signing up says it can't
      reach Choicky instead of hanging or crashing;
   2. pointed at the real server, creates an account with email and password;
-  3. builds a profile: name, birthday, gender, who to meet, looking for,
-     religion, city (and location, best effort), four photos through the
-     system photo picker (falling back to the API if the picker can't be
-     driven on this image), five hobbies and three prompts;
+  3. signs up in five steps (name, birthday, gender, city with location,
+     best effort, and five hobbies) and lands in the app, where Discover
+     asks to be set up; setting it up takes who to meet, looking for,
+     religion, four photos through the system photo picker (falling back
+     to the API if the picker can't be driven on this image) and three
+     prompts, after which the deck shows;
   4. another person, made through the API, likes them first; their card
      comes up in Discover, a drag to the right matches, and the match
      screen appears;
@@ -431,8 +433,8 @@ def next_step(title: str) -> None:
     wait_text(title)
 
 
-def profile_until_photos() -> None:
-    """Onboarding from the name step up to the photos step."""
+def signup_profile() -> None:
+    """Sign-up's five steps (name, birthday, gender, city, hobbies), ending on Discover's set-up card."""
     wait_text(r"What.s your first name\?")
     shot("03_name")
     type_into(ME["name"])
@@ -443,12 +445,6 @@ def profile_until_photos() -> None:
     wait_text(r"You.re \d+\.")
     next_step(r"Which best describes you\?")
     tap_text(r"Man")
-    next_step(r"Who would you like to meet\?")
-    tap_text(r"Women")
-    next_step(r"What are you looking for\?")
-    tap_text(r"A relationship")
-    next_step(r"Religion")
-    tap_text(r"Prefer not to say")
     next_step(r"Where do you live\?")
     # Best effort: the emulator's location service varies by image.
     adb("emu", "geo", "fix", "73.8567", "18.5204", check=False)
@@ -460,6 +456,29 @@ def profile_until_photos() -> None:
         log("location: none on this emulator; distance falls back to the city centre")
     tap_text(r"Pune")
     shot("04_city")
+    next_step(r"What do you love doing\?")
+    # Hobbies come in six kinds, one kind on screen at a time: tap the kind, then its hobbies.
+    for kind, names in (("Mind", ("Chess", "Coding")), ("Learning", ("Books",)), ("Active", ("Running", "Bouldering"))):
+        tap_text(kind, timeout=10)
+        for h in names:
+            tap_text(h, timeout=10)
+    wait_text(r"5 picked")
+    shot("05_hobbies")
+    tap_text(r"Finish")
+    # In the app straight away: Plans works, and Discover says what's left to set up.
+    wait_text(r"Set up Discover", timeout=40)
+    shot("06_setup")
+
+
+def discover_until_photos() -> None:
+    """From Discover's set-up card to the photos step: who to meet, what you're looking for, religion."""
+    tap_text(r"Set up Discover")
+    wait_text(r"Who would you like to meet\?")
+    tap_text(r"Women")
+    next_step(r"What are you looking for\?")
+    tap_text(r"A relationship")
+    next_step(r"Religion")
+    tap_text(r"Prefer not to say")
     next_step(r"Add your photos")
 
 
@@ -504,7 +523,8 @@ def pick_photos() -> bool:
 
 
 def build_profile() -> None:
-    profile_until_photos()
+    signup_profile()
+    discover_until_photos()
     if not pick_photos():
         token = app_token()
         for i in range(4):
@@ -512,17 +532,10 @@ def build_profile() -> None:
         log("photos uploaded through the API; restarting so the app loads them")
         sh(f"am force-stop {PKG}")
         launch()
-        profile_until_photos()
+        wait_text(r"Set up Discover", timeout=40)
+        discover_until_photos()
     wait_text(r"4 added", timeout=90)
-    shot("06_photos")
-    next_step(r"What do you love doing\?")
-    # Hobbies come in six kinds, one kind on screen at a time: tap the kind, then its hobbies.
-    for kind, names in (("Mind", ("Chess", "Coding")), ("Learning", ("Books",)), ("Active", ("Running", "Bouldering"))):
-        tap_text(kind, timeout=10)
-        for h in names:
-            tap_text(h, timeout=10)
-    wait_text(r"5 picked")
-    shot("07_hobbies")
+    shot("07_photos")
     next_step(r"Three prompts")
     answers = [
         ("A plan I.d host this weekend", "Bouldering at Baner then breakfast"),
@@ -538,6 +551,11 @@ def build_profile() -> None:
     shot("08_prompts")
     tap_text(r"Finish")
     wait_text(r"Discover", timeout=40)
+    time.sleep(1.5)
+    if find(r"Set up Discover"):
+        shot("missing_discover_ready")
+        print_texts()
+        raise RuntimeError("Discover is still asking to be set up after finishing it")
     shot("09_discover")
 
 

@@ -190,10 +190,10 @@ class SocialController(
         photoOp { api -> api.reorderPhotos(ids).ids }
     }
 
-    override fun finishProfile(input: ProfileInput, showMe: List<Gender>, location: LocationInput?) {
+    override fun finishProfile(input: ProfileInput, showMe: List<Gender>?, location: LocationInput?) {
         run { api ->
             val saved = api.saveProfile(input)
-            api.saveFilters(saved.filters.copy(genders = showMe))
+            if (showMe != null) api.saveFilters(saved.filters.copy(genders = showMe))
             // Best effort: without it, distance falls back to the city centre.
             if (location != null) runCatching { api.setLocation(location) }
             afterMe(api, api.me())
@@ -202,8 +202,10 @@ class SocialController(
 
     override fun saveProfile(input: ProfileInput) {
         run { api ->
+            val wasReady = _state.value.discoverReady
             val me = api.saveProfile(input)
             set { it.copy(me = me) }
+            if (!wasReady && _state.value.discoverReady) loadDeck(api)
             say("Profile saved.")
         }
     }
@@ -226,6 +228,11 @@ class SocialController(
     // ---- discover ----
 
     private fun loadDeck(api: SocialApi) {
+        // Until Discover is set up the server has no deck to give; Discover shows how to set it up instead.
+        if (!_state.value.discoverReady) {
+            set { it.copy(deck = emptyList(), deckLoaded = true) }
+            return
+        }
         val deck = api.deck()
         val gone = synchronized(swiped) { swiped.toSet() }
         set { s ->

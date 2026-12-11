@@ -23,6 +23,7 @@ import com.choicky.core.social.SwipeReply
 import com.choicky.core.social.Tie
 import com.choicky.core.social.ageOn
 import com.choicky.core.social.problems
+import com.choicky.core.social.readyForDiscover
 import com.choicky.core.social.startingAt
 import java.sql.ResultSet
 import java.time.Clock
@@ -42,7 +43,10 @@ private const val PROFILE_COLUMNS = "p.*, u.last_active, u.filters AS user_filte
 
 private val answersJson = ListSerializer(Answer.serializer())
 
-/** A stored profile. Gender and looking-for are null only on accounts from before photos and swiping. */
+/**
+ * A stored profile. Gender is null only on accounts from before photos and swiping (they set up
+ * again). Looking-for is null until someone sets up Discover; a profile without it can use Plans.
+ */
 private data class Row(
     val id: UUID,
     val name: String,
@@ -58,7 +62,7 @@ private data class Row(
     val filters: Filters?,
     val lastActive: Instant,
 ) {
-    val complete: Boolean get() = gender != null && lookingFor != null
+    val complete: Boolean get() = gender != null
 }
 
 class SocialStore(private val db: Db, private val clock: Clock, private val zone: ZoneId, private val json: Json) {
@@ -96,8 +100,12 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         )
         input.problems(today()).firstOrNull()?.let { throw badRequest(it, "invalid_profile") }
         db.tx {
+            // Photos are only needed for Discover, which checks them itself; a profile for Plans needs none.
+            // Setting up Discover (choosing what you're looking for) does need them, so the deck never shows a gap.
             val photos = one("SELECT count(*) FROM photos WHERE user_id = ?", user) { it.getInt(1) } ?: 0
-            if (photos < SocialLimits.PHOTOS_MIN) throw badRequest("Add at least ${SocialLimits.PHOTOS_MIN} photos.", "too_few_photos")
+            if (input.lookingFor != null && photos < SocialLimits.PHOTOS_MIN) {
+                throw badRequest("Add at least ${SocialLimits.PHOTOS_MIN} photos.", "too_few_photos")
+            }
             val genderBefore = one("SELECT gender FROM profiles WHERE user_id = ?", user) { it.getString(1) }
             update(
                 """INSERT INTO profiles (user_id, name, birth_date, city, gender, looking_for, religion, hobbies, answers, updated_at)
@@ -169,14 +177,17 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
      */
     fun discover(viewer: UUID): Deck = db.tx {
         val me = completeRow(viewer) ?: throw profileRequired()
+        if (!readyForDiscover(me)) throw discoverSetup()
+        // The same rule as [readyForDiscover], in SQL: you only see people who'd be let in themselves.
         val pool = query(
             """SELECT $PROFILE_COLUMNS FROM profiles p JOIN users u ON u.id = p.user_id
                WHERE p.city = ? AND p.user_id <> ? AND p.looking_for IS NOT NULL AND p.gender IS NOT NULL
+                 AND jsonb_array_length(p.answers) >= ?
                  AND (SELECT count(*) FROM photos ph WHERE ph.user_id = p.user_id) >= ?
                  AND $NOT_BLOCKED
                ORDER BY u.last_active DESC
                LIMIT 2000""",
-            me.city, viewer, SocialLimits.PHOTOS_MIN, viewer, viewer,
+            me.city, viewer, SocialLimits.PROMPTS, SocialLimits.PHOTOS_MIN, viewer, viewer,
         ) { rowOf(it) }
         val seen = query("SELECT to_id FROM swipes WHERE from_id = ?", viewer) { it.uuid("to_id") }.toSet() +
             query("SELECT CASE WHEN a = ? THEN b ELSE a END AS other FROM matches WHERE a = ? OR b = ?", viewer, viewer, viewer) { it.uuid("other") }
@@ -209,7 +220,8 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         val (lo, hi) = if (viewer.toString() < to.toString()) viewer to to else to to viewer
         one("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "swipe:$lo:$hi") { 1 }
         val me = completeRow(viewer) ?: throw profileRequired()
-        val them = visibleRow(viewer, to)?.takeIf { it.complete } ?: throw notFound()
+        if (!readyForDiscover(me)) throw discoverSetup()
+        val them = visibleRow(viewer, to)?.takeIf { it.complete && readyForDiscover(it) } ?: throw notFound()
         // A retry of a swipe that already landed answers the same way instead of failing.
         val earlier = one("SELECT liked FROM swipes WHERE from_id = ? AND to_id = ?", viewer, to) { it.getBoolean(1) }
         if (earlier != null) return@tx SwipeReply(matchWith(viewer, to)?.let { summaryOf(it, viewer, me) }, likesLeft(viewer))
@@ -343,6 +355,12 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
 
     private fun profileRequired() = conflict("Finish your profile first.", "profile_required")
 
+    private fun discoverSetup() = conflict("Finish your profile to use Discover.", "discover_setup")
+
+    /** Whether they can browse Discover and be seen there: [com.choicky.core.social.discoverMissing] on the stored profile. */
+    private fun Tx.readyForDiscover(r: Row): Boolean =
+        inputOf(r).readyForDiscover(one("SELECT count(*) FROM photos WHERE user_id = ?", r.id) { it.getInt(1) } ?: 0)
+
     companion object {
         /** IT Rules 2021, rule 3(1)(h): registration details stay 180 days after an account is deleted. */
         val REGISTRATION_KEPT: java.time.Duration = java.time.Duration.ofDays(180)
@@ -385,7 +403,8 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
             id = r.id.toString(),
             age = age(r),
             gender = r.gender!!,
-            lookingFor = r.lookingFor!!,
+            // Only people set up for Discover are ever matched on this; for anyone else it's a placeholder.
+            lookingFor = r.lookingFor ?: LookingFor.NOT_SURE,
             religion = r.religion,
             city = r.city,
             lat = r.lat ?: centre?.lat ?: 0.0,
@@ -411,7 +430,7 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
             age = age(r),
             city = r.city,
             gender = r.gender!!,
-            lookingFor = r.lookingFor!!,
+            lookingFor = r.lookingFor,
             religion = r.religion,
             hobbies = r.hobbies,
             answers = r.answers,
@@ -427,7 +446,7 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         name = r.name,
         birthDate = r.birthDate.toString(),
         gender = r.gender!!,
-        lookingFor = r.lookingFor!!,
+        lookingFor = r.lookingFor,
         religion = r.religion,
         city = r.city,
         hobbies = r.hobbies,

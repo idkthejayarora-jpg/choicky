@@ -88,7 +88,7 @@ fun ProfileScreen(
                     Gap(12.dp)
                     if (p != null) {
                         Text("${p.name}, ${p.age}", style = Ty.title2, color = Palette.Label)
-                        Text("${cityName(p.city)} · ${p.lookingFor.short}", style = Ty.subhead, color = Palette.Label2)
+                        Text(listOfNotNull(cityName(p.city), p.lookingFor?.short).joinToString(" · "), style = Ty.subhead, color = Palette.Label2)
                     }
                     Gap(16.dp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

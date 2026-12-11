@@ -1,5 +1,7 @@
 package com.choicky.app.ui.screens
 
+import androidx.compose.runtime.LaunchedEffect
+import com.choicky.core.social.discoverMissing
 import com.choicky.app.ui.components.lit
 import com.choicky.app.ui.components.arrive
 import com.choicky.app.ui.components.Arrival
@@ -110,12 +112,33 @@ data class Draft(
         name = name.trim(),
         birthDate = birthDate?.toString().orEmpty(),
         gender = gender ?: Gender.WOMAN,
-        lookingFor = lookingFor ?: LookingFor.NOT_SURE,
+        lookingFor = lookingFor,
         religion = religion,
         city = city.orEmpty(),
         hobbies = hobbies,
         answers = answers,
     )
+
+    companion object {
+        /** Picks up from a saved profile, for setting up Discover. */
+        fun from(input: ProfileInput, showMe: List<Gender>): Draft {
+            val born = runCatching { LocalDate.parse(input.birthDate) }.getOrNull()
+            return Draft(
+                name = input.name,
+                day = born?.dayOfMonth?.toString()?.padStart(2, '0').orEmpty(),
+                month = born?.monthValue?.toString()?.padStart(2, '0').orEmpty(),
+                year = born?.year?.toString().orEmpty(),
+                gender = input.gender,
+                showMe = showMe,
+                lookingFor = input.lookingFor,
+                religion = input.religion,
+                religionAnswered = input.religion != null || input.lookingFor != null,
+                city = input.city,
+                hobbies = input.hobbies,
+                answers = input.answers,
+            )
+        }
+    }
 }
 
 private val DraftSaver = Saver<Draft, String>(
@@ -125,7 +148,16 @@ private val DraftSaver = Saver<Draft, String>(
 
 enum class Step { NAME, BIRTHDAY, GENDER, SHOW_ME, LOOKING_FOR, RELIGION, CITY, PHOTOS, HOBBIES, PROMPTS }
 
-/** Builds the profile one question per screen, then sends it all at once. */
+/** Sign-up asks only what Plans needs, so people are in within a minute. */
+val SignupSteps = listOf(Step.NAME, Step.BIRTHDAY, Step.GENDER, Step.CITY, Step.HOBBIES)
+
+/** Discover asks the rest when someone opens it: the quick questions first, then photos and prompts. */
+val DiscoverSteps = listOf(Step.SHOW_ME, Step.LOOKING_FOR, Step.RELIGION, Step.PHOTOS, Step.PROMPTS)
+
+/**
+ * Builds the profile one question per screen, then sends it all at once: sign-up's [steps], or
+ * [DiscoverSteps] when setting up Discover ([onClose] then leaves from the first step).
+ */
 @Composable
 fun OnboardingScreen(
     social: SocialState,
@@ -135,6 +167,8 @@ fun OnboardingScreen(
     back: BackSlot,
     startStep: Int = 0,
     startDraft: Draft = Draft(),
+    steps: List<Step> = SignupSteps,
+    onClose: (() -> Unit)? = null,
 ) {
     val insets = LocalInsets.current
     var draft by rememberSaveable(stateSaver = DraftSaver) { mutableStateOf(startDraft) }
@@ -142,13 +176,15 @@ fun OnboardingScreen(
     var forward by remember { mutableStateOf(true) }
     var editingPrompt by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    val step = Step.entries[stepIndex]
+    val step = steps[stepIndex.coerceIn(0, steps.lastIndex)]
+    val last = step == steps.last()
+    val discover = steps == DiscoverSteps
     val today = clock.date
 
     fun go(delta: Int) {
         problem = null
         forward = delta > 0
-        stepIndex = (stepIndex + delta).coerceIn(0, Step.entries.lastIndex)
+        stepIndex = (stepIndex + delta).coerceIn(0, steps.lastIndex)
     }
 
     val photos = social.photos
@@ -166,10 +202,10 @@ fun OnboardingScreen(
     }
 
     fun next() {
-        if (step != Step.PROMPTS) return go(1)
+        if (!last) return go(1)
         val input = draft.input()
-        problem = input.problems(today).firstOrNull()
-        if (problem == null) actions.finishProfile(input, draft.showMe, draft.location)
+        problem = input.problems(today).firstOrNull() ?: if (discover) input.discoverMissing(photos.size).firstOrNull() else null
+        if (problem == null) actions.finishProfile(input, if (discover) draft.showMe else null, draft.location)
     }
 
     back(stepIndex > 0 && !editingPrompt) { go(-1) }
@@ -177,9 +213,9 @@ fun OnboardingScreen(
     Column(Modifier.fillMaxSize().padding(top = insets.top, bottom = insets.ime)) {
         if (!editingPrompt) {
             NavBar(
-                onBack = if (stepIndex > 0) ({ go(-1) }) else null,
-                center = { Progress((stepIndex + 1f) / Step.entries.size, Modifier.widthIn(max = 160.dp).fillMaxWidth()) },
-                trailing = { if (stepIndex == 0) BarButton("Sign out", onClick = actions::signOut) },
+                onBack = if (stepIndex > 0) ({ go(-1) }) else onClose,
+                center = { Progress((stepIndex + 1f) / steps.size, Modifier.widthIn(max = 160.dp).fillMaxWidth()) },
+                trailing = { if (stepIndex == 0 && !discover) BarButton("Sign out", onClick = actions::signOut) },
             )
         }
         AnimatedContent(
@@ -206,15 +242,29 @@ fun OnboardingScreen(
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal = 20.dp, vertical = 12.dp)) {
                 problem?.let { Text(it, style = Ty.footnote, color = Palette.Red, modifier = Modifier.padding(bottom = 10.dp)) }
                 Button(
-                    if (step == Step.PROMPTS) "Finish" else "Continue",
+                    if (last) "Finish" else "Continue",
                     Modifier.fillMaxWidth(),
                     enabled = ready,
-                    loading = social.busy && step == Step.PROMPTS,
+                    loading = social.busy && last,
                     onClick = ::next,
                 )
             }
         }
     }
+}
+
+/**
+ * Setting up Discover from the Discover tab: what you'd like to see, what you're looking for,
+ * religion, then photos and prompts. Starts from the saved profile, and closes once it's saved.
+ */
+@Composable
+fun DiscoverSetupScreen(social: SocialState, actions: SocialActions, device: Device, clock: Clock, back: BackSlot, onClose: () -> Unit) {
+    val me = social.me ?: return
+    val input = me.input ?: return
+    val ready = social.discoverReady
+    LaunchedEffect(ready) { if (ready) onClose() }
+    val start = remember { Draft.from(input, me.filters.genders) }
+    OnboardingScreen(social, actions, device, clock, back, startDraft = start, steps = DiscoverSteps, onClose = onClose)
 }
 
 @Composable

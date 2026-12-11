@@ -1,5 +1,10 @@
 package com.choicky.app.ui.screens
 
+import androidx.compose.ui.text.style.TextAlign
+import com.choicky.core.social.SocialLimits
+import com.choicky.app.ui.components.groupFill
+import com.choicky.app.ui.components.Mark
+import com.choicky.app.ui.components.Check
 import kotlin.math.sin
 import kotlin.math.cos
 import com.choicky.app.ui.components.pressable
@@ -117,7 +122,10 @@ fun DiscoverScreen(
     actions: SocialActions,
     onOpen: (PublicProfile) -> Unit,
     onFilters: () -> Unit,
+    onSetUp: () -> Unit = {},
+    onPlans: () -> Unit = {},
 ) {
+    if (!social.discoverReady) return SetUpDiscover(social, onSetUp, onPlans)
     LaunchedEffect(Unit) { if (!social.deckLoaded) actions.refreshDeck() }
     val scope = rememberCoroutineScope()
     val deck = remember { DeckState(scope) }
@@ -360,7 +368,7 @@ private fun Card(p: PublicProfile, photo: Int, modifier: Modifier, likeAmount: F
                 }
                 Gap(2.dp)
                 Text(
-                    listOfNotNull(p.lookingFor.short, p.distanceKm?.let { Geo.label(it.toDouble()) }).joinToString(" · "),
+                    listOfNotNull(p.lookingFor?.short, p.distanceKm?.let { Geo.label(it.toDouble()) }).joinToString(" · "),
                     style = Ty.subhead,
                     color = Palette.Label2,
                 )
@@ -526,10 +534,67 @@ private fun AnswerBlock(qa: Pair<String, String>?) {
     }
 }
 
+/**
+ * Discover before it's set up: what's left (what you're looking for, photos, prompts) and a way to
+ * do it. Everyone in the deck has a full profile, and so does anyone who browses it. Plans work
+ * already, so there's a way there too.
+ */
+@Composable
+private fun SetUpDiscover(social: SocialState, onSetUp: () -> Unit, onPlans: () -> Unit) {
+    val input = social.me?.input
+    val photos = social.photos.size
+    val answers = input?.answers?.size ?: 0
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp).arrive(0), verticalAlignment = Alignment.CenterVertically) {
+            Text("Discover", style = Ty.title1, color = Palette.Label, modifier = Modifier.weight(1f))
+        }
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Mark(76.dp, Modifier.arrive(1))
+                Gap(18.dp)
+                Text("Set up Discover", style = Ty.title1, color = Palette.Label, textAlign = TextAlign.Center, modifier = Modifier.arrive(1))
+                Gap(8.dp)
+                Text(
+                    "Everyone here shows their photos and prompts, and so do you. A few more things and you're in. Plans work already.",
+                    style = Ty.subhead,
+                    color = Palette.Label2,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.arrive(2),
+                )
+                Gap(22.dp)
+                Column(Modifier.fillMaxWidth().arrive(3).clip(Shapes.Card).background(groupFill).rim(Shapes.Card).padding(vertical = 6.dp)) {
+                    ToDo("What you're looking for", input?.lookingFor?.label ?: "Friends, dating, or not sure yet", input?.lookingFor != null)
+                    ToDo("Photos", "$photos of ${SocialLimits.PHOTOS_MIN}", photos >= SocialLimits.PHOTOS_MIN)
+                    ToDo("Prompts", "$answers of ${SocialLimits.PROMPTS}", answers >= SocialLimits.PROMPTS)
+                }
+                Gap(22.dp)
+                Button("Set up Discover", Modifier.fillMaxWidth().arrive(4), onClick = onSetUp)
+                Gap(4.dp)
+                Button("Browse plans", Modifier.fillMaxWidth().arrive(4), style = ButtonStyle.Plain, onClick = onPlans)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToDo(title: String, detail: String, done: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Check(done)
+        HGap(14.dp)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Ty.body.copy(fontWeight = FontWeight.Medium), color = if (done) Palette.Label2 else Palette.Label)
+            Text(detail, style = Ty.footnote, color = Palette.Label3)
+        }
+    }
+}
+
 @Composable
 private fun Facts(p: PublicProfile) {
     val facts = listOfNotNull(
-        p.lookingFor.label,
+        p.lookingFor?.label,
         cityName(p.city),
         p.distanceKm?.let { Geo.label(it.toDouble()) },
         p.religion?.label,

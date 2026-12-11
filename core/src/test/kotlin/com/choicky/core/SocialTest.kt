@@ -18,7 +18,10 @@ import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.Prompts
 import com.choicky.core.social.Religion
 import com.choicky.core.social.Tie
+import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.discoverMissing
 import com.choicky.core.social.problems
+import com.choicky.core.social.readyForDiscover
 import com.choicky.core.social.startingAt
 import java.time.Instant
 import java.time.LocalDate
@@ -71,13 +74,25 @@ class SocialTest {
     }
 
     @Test
-    fun profile_needs_an_adult_five_hobbies_and_three_answers() {
+    fun profile_needs_an_adult_and_three_hobbies() {
         assertTrue(input().problems(today).isEmpty())
         assertTrue(input(birth = "2010-01-01").problems(today).any { "18" in it })
-        assertTrue(input(hobbies = listOf("running", "chess", "books", "pottery")).problems(today).any { "at least 5" in it })
-        assertTrue(input(answers = Prompts.all.take(2).map { Answer(it.id, "x") }).problems(today).any { "Answer 3" in it })
+        assertTrue(input(hobbies = listOf("running", "chess")).problems(today).any { "at least 3" in it })
+        assertTrue(input(hobbies = listOf("running", "chess", "books")).problems(today).none { "hobbies" in it }, "three is enough to start")
+        assertTrue(input(answers = Prompts.all.take(4).map { Answer(it.id, "x") }).problems(today).any { "at most 3" in it })
         val repeated = List(3) { Answer("host", "x") }
         assertTrue(input(answers = repeated).problems(today).any { "once" in it })
+    }
+
+    @Test
+    fun discover_needs_looking_for_three_answers_and_four_photos() {
+        val short = ProfileInput("Aarav", "1998-04-12", Gender.MAN, null, null, "pune", listOf("running", "chess", "books"), emptyList())
+        assertTrue(short.problems(today).isEmpty(), "a short profile is a valid profile")
+        assertEquals(3, short.discoverMissing(photos = 0).size)
+        assertFalse(short.readyForDiscover(photos = 6))
+        assertTrue(input().readyForDiscover(photos = SocialLimits.PHOTOS_MIN))
+        assertFalse(input().readyForDiscover(photos = SocialLimits.PHOTOS_MIN - 1))
+        assertFalse(input(answers = Prompts.all.take(2).map { Answer(it.id, "x") }).readyForDiscover(photos = 6))
     }
 
     @Test

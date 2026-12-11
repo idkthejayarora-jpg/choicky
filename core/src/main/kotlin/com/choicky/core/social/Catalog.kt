@@ -177,7 +177,7 @@ object SocialLimits {
     const val PHOTO_EDGE_MAX = 1440
     const val PROMPTS = 3
     const val ANSWER_MAX = 200
-    const val HOBBIES_MIN = 5
+    const val HOBBIES_MIN = 3
     const val HOBBIES_MAX = 10
     const val DAILY_LIKES = 30
     const val DECK_SIZE = 20

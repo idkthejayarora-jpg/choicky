@@ -93,6 +93,34 @@ class PlanStore(private val db: Db, private val clock: Clock) {
         return detail(viewer, id)
     }
 
+    /**
+     * What anyone with a shared link may see of a plan, signed in or not: only what the app
+     * already shows everyone in the city (hobby, title, time, area, spots, the host's first
+     * name), never the venue or who's going. Null for plans that are cancelled, have started,
+     * are women-only, or don't exist, so a link can't be used to find any of those.
+     */
+    fun public(id: UUID): PublicPlan? = db.tx {
+        one(
+            """SELECT pl.id, pl.hobby, pl.title, pl.starts_at, pl.city, pl.area, pl.capacity, h.name AS host_name,
+                      (SELECT count(*) FROM plan_members m WHERE m.plan_id = pl.id) AS going
+               FROM plans pl JOIN profiles h ON h.user_id = pl.host_id
+               WHERE pl.id = ? AND NOT pl.cancelled AND pl.audience = 'EVERYONE' AND pl.starts_at > ?""",
+            id, now(),
+        ) {
+            PublicPlan(
+                id = it.uuid("id").toString(),
+                hobby = it.getString("hobby"),
+                title = it.getString("title"),
+                startsAt = it.instant("starts_at"),
+                city = it.getString("city"),
+                area = it.getString("area"),
+                capacity = it.getInt("capacity"),
+                going = it.getInt("going"),
+                host = it.getString("host_name"),
+            )
+        }
+    }
+
     fun detail(viewer: UUID, id: UUID): PlanDetail = db.tx {
         val plan = one("$select WHERE pl.id = ? AND $hostNotBlocked", viewer, id, viewer, viewer) { summary(it, viewer) }
             ?: throw unavailable()

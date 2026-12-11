@@ -288,13 +288,13 @@ class ServerTest {
     }
 
     @Test
-    fun profile_needs_five_hobbies_and_three_answers() = run { c ->
+    fun profile_needs_three_hobbies_and_an_adult() = run { c ->
         val a = c.signUp("dev@example.com")
         repeat(4) { c.upload(a.token) }
         val few = c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Dev").copy(hobbies = listOf("chess", "coding"))) }
         assertEquals("invalid_profile", few.error().error)
-        val noAnswers = c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Dev").copy(answers = answers.take(2))) }
-        assertEquals("invalid_profile", noAnswers.error().error)
+        val tooMany = c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Dev").copy(answers = answers + answers.first().copy(prompt = "extra"))) }
+        assertEquals("invalid_profile", tooMany.error().error)
         val young = c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Dev", birth = "2010-01-01")) }
         assertEquals("invalid_profile", young.error().error)
         val me = c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Dev", birth = "1998-12-07")) }.body<Me>()
@@ -302,6 +302,35 @@ class ServerTest {
         assertEquals(22, me.filters.ageMin, "filters start a few years either side")
         assertEquals(36, me.filters.ageMax)
         assertEquals(4, me.profile!!.photos.size)
+    }
+
+    @Test
+    fun a_short_profile_uses_plans_but_not_discover() = run { c ->
+        // Sign-up's essentials only: no photos, no prompts, nothing about what they're looking for.
+        val short = ProfileInput("Esha", "1997-03-14", Gender.WOMAN, null, null, "pune", listOf("running", "books", "chess"), emptyList())
+        val e = c.signUp("esha@example.com")
+        val me = c.put("/api/me/profile") { bearerAuth(e.token); json(short) }.body<Me>()
+        assertEquals("Esha", me.profile!!.name)
+        assertEquals(null, me.profile!!.lookingFor)
+        assertEquals("discover_setup", c.get("/api/discover") { bearerAuth(e.token) }.error().error)
+
+        // Plans work straight away.
+        val plan = c.post("/api/plans") { bearerAuth(e.token); json(plan()) }
+        assertEquals(HttpStatusCode.OK, plan.status)
+
+        // Someone fully set up never sees her in the deck, and can't swipe on her directly.
+        val f = c.signUp("fay@example.com")
+        repeat(SocialLimits.PHOTOS_MIN) { c.upload(f.token) }
+        c.put("/api/me/profile") { bearerAuth(f.token); json(profile("Fay", gender = Gender.MAN)) }
+        assertTrue(c.deck(f.token).cards.none { it.id == e.userId })
+        assertEquals(HttpStatusCode.NotFound, c.post("/api/swipes") { bearerAuth(f.token); json(SwipeInput(e.userId, true)) }.status)
+
+        // Setting up Discover needs the photos; with them, she's in.
+        val early = c.put("/api/me/profile") { bearerAuth(e.token); json(profile("Esha")) }
+        assertEquals("too_few_photos", early.error().error)
+        repeat(SocialLimits.PHOTOS_MIN) { c.upload(e.token) }
+        assertEquals(HttpStatusCode.OK, c.put("/api/me/profile") { bearerAuth(e.token); json(profile("Esha")) }.status)
+        assertTrue(c.deck(f.token).cards.any { it.id == e.userId })
     }
 
     @Test
@@ -534,6 +563,33 @@ class ServerTest {
         query("SELECT user_id, kind, points FROM credit_events ORDER BY id") {
             Triple(it.uuid("user_id").toString(), it.getString("kind"), it.getDouble("points"))
         }
+    }
+
+    @Test
+    fun a_shared_plan_link_shows_only_what_is_public() = run { c ->
+        val (host, _) = c.user("hana@example.com", profile("Hana"))
+        val (guest, _) = c.user("gus@example.com", profile("Gus", gender = Gender.MAN))
+        val made = c.post("/api/plans") { bearerAuth(host); json(plan(title = "<b>Run & chat</b>")) }.body<PlanDetail>().plan
+        c.post("/api/plans/${made.id}/join") { bearerAuth(guest) }
+
+        val page = c.get("/p/${made.id}")
+        assertEquals(HttpStatusCode.OK, page.status)
+        val html = page.bodyAsText()
+        assertTrue("&lt;b&gt;Run &amp; chat&lt;/b&gt;" in html, "what people typed is escaped")
+        assertFalse("<b>Run" in html)
+        assertTrue("Koregaon Park" in html && "Hana" in html && "2 of 4" in html)
+        assertFalse("Gate 3" in html, "the venue is only for people going")
+        assertFalse("Gus" in html, "nor who's going")
+        assertTrue("choicky://plan/${made.id}" in html && "og:title" in html && "noindex" in html)
+
+        // Women-only, cancelled, unknown or nonsense: the same "not available" page.
+        val women = c.post("/api/plans") { bearerAuth(host); json(plan(title = "Pottery night", hobby = "pottery").copy(audience = Audience.WOMEN)) }.body<PlanDetail>().plan
+        assertEquals(HttpStatusCode.NotFound, c.get("/p/${women.id}").status)
+        assertFalse("Pottery night" in c.get("/p/${women.id}").bodyAsText())
+        c.post("/api/plans/${made.id}/cancel") { bearerAuth(host) }
+        assertEquals(HttpStatusCode.NotFound, c.get("/p/${made.id}").status)
+        assertEquals(HttpStatusCode.NotFound, c.get("/p/${java.util.UUID.randomUUID()}").status)
+        assertEquals(HttpStatusCode.NotFound, c.get("/p/not-a-plan").status)
     }
 
     @Test

@@ -7,7 +7,10 @@ import java.time.Period
 
 fun ageOn(birthDate: LocalDate, today: LocalDate): Int = Period.between(birthDate, today).years
 
-/** Validation shared by the profile builder and the server. Returns human-readable problems; empty means valid. */
+/**
+ * Validation shared by the profile builder and the server. Returns human-readable problems;
+ * empty means valid. A valid profile can use Plans; Discover also needs [readyForDiscover].
+ */
 fun ProfileInput.problems(today: LocalDate): List<String> = buildList {
     if (name.isBlank()) add("Add your first name.")
     if (name.trim().length > SocialLimits.NAME_MAX) add("Keep your name under ${SocialLimits.NAME_MAX} characters.")
@@ -22,7 +25,7 @@ fun ProfileInput.problems(today: LocalDate): List<String> = buildList {
     if (known.size != hobbies.size) add("Some hobbies aren't recognised.")
     if (known.size < SocialLimits.HOBBIES_MIN) add("Pick at least ${SocialLimits.HOBBIES_MIN} hobbies.")
     if (known.size > SocialLimits.HOBBIES_MAX) add("Pick at most ${SocialLimits.HOBBIES_MAX} hobbies.")
-    if (answers.size != SocialLimits.PROMPTS) add("Answer ${SocialLimits.PROMPTS} prompts.")
+    if (answers.size > SocialLimits.PROMPTS) add("Answer at most ${SocialLimits.PROMPTS} prompts.")
     if (answers.map { it.prompt }.distinct().size != answers.size) add("Each prompt can be answered once.")
     answers.forEach { a ->
         if (Prompts[a.prompt] == null) add("One of the prompts isn't recognised.")
@@ -30,6 +33,19 @@ fun ProfileInput.problems(today: LocalDate): List<String> = buildList {
         if (a.text.length > SocialLimits.ANSWER_MAX) add("Keep answers under ${SocialLimits.ANSWER_MAX} characters.")
     }
 }
+
+/**
+ * What a profile still needs before it can browse Discover and be seen there: what you're
+ * looking for, every prompt answered, and enough photos. Empty when it's ready. The same rule
+ * decides who the server lets into the deck.
+ */
+fun ProfileInput.discoverMissing(photos: Int): List<String> = buildList {
+    if (lookingFor == null) add("Say what you're looking for.")
+    if (answers.size < SocialLimits.PROMPTS) add("Answer ${SocialLimits.PROMPTS} prompts.")
+    if (photos < SocialLimits.PHOTOS_MIN) add("Add at least ${SocialLimits.PHOTOS_MIN} photos.")
+}
+
+fun ProfileInput.readyForDiscover(photos: Int): Boolean = discoverMissing(photos).isEmpty()
 
 fun Filters.problems(): List<String> = buildList {
     if (genders.isEmpty()) add("Choose who you'd like to see.")

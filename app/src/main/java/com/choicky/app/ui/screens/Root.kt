@@ -90,6 +90,8 @@ sealed interface Route {
     data object Host : Route
     data object EditProfile : Route
     data object ScreenTime : Route
+    /** Setting up Discover: photos, prompts and the questions sign-up skipped. */
+    data object DiscoverSetup : Route
 }
 
 /** Where to start; previews use it to open a particular screen. */
@@ -243,7 +245,13 @@ private fun Shell(
                             ) { shown ->
                                 Arrival {
                                     when (shown) {
-                                        Tab.Discover -> DiscoverScreen(social, actions, onOpen = { viewing = it; viewingFromDeck = true }, onFilters = { filters = true })
+                                        Tab.Discover -> DiscoverScreen(
+                                            social, actions,
+                                            onOpen = { viewing = it; viewingFromDeck = true },
+                                            onFilters = { filters = true },
+                                            onSetUp = { push(Route.DiscoverSetup) },
+                                            onPlans = { tab = Tab.Plans },
+                                        )
                                         Tab.Plans -> PlansScreen(social, actions, onOpen = { push(Route.Plan(it)) }, onHost = { push(Route.Host) })
                                         Tab.Matches -> MatchesScreen(social, actions, clock) { push(Route.Thread(it)) }
                                         Tab.Profile -> ProfileScreen(
@@ -264,6 +272,7 @@ private fun Shell(
                     Route.Host -> HostPlanScreen(social, actions, clock, onBack = ::pop, onPosted = { id -> pop(); push(Route.Plan(id)) })
                     Route.EditProfile -> EditProfileScreen(social, actions, clock, onBack = ::pop)
                     Route.ScreenTime -> ScreenTimeScreen(screenTime, screenTimeActions, onBack = ::pop)
+                    Route.DiscoverSetup -> DiscoverSetupScreen(social, actions, device, clock, back, onClose = ::pop)
                 }
             }
         }
