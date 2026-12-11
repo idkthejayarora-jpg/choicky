@@ -25,6 +25,9 @@ android {
         // repository variable in CI). Empty means none, and the welcome screen says so.
         val apiUrl = System.getenv("CHOICKY_API_URL").orEmpty().trim().trimEnd('/')
         buildConfigField("String", "SOCIAL_API_URL", "\"$apiUrl\"")
+        // Where in-app updates come from: this repository's GitHub releases.
+        val repo = System.getenv("GITHUB_REPOSITORY") ?: "idkthejayarora-jpg/choicky"
+        buildConfigField("String", "UPDATE_REPO", "\"$repo\"")
     }
 
     signingConfigs {

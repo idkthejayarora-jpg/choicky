@@ -52,6 +52,34 @@ interface Device {
     fun pickPhotos(max: Int)
     /** Asks for approximate location and reports it rounded to about a kilometre, or null if refused or unknown. */
     fun locate(onResult: (LocationInput?) -> Unit)
+
+    /** In-app updates, for an app installed from the website rather than a store. Observable state. */
+    val update: UpdateState get() = UpdateState.None
+    /** The installed app's version, as "0.5.0 (build 50)". */
+    val version: String get() = ""
+    /** Looks for a newer release. [manual] reports "up to date" too, for a tap on Check for updates. */
+    fun checkForUpdate(manual: Boolean) = Unit
+    /** Downloads the newer release in the app, checks it, and hands it to Android's installer. */
+    fun startUpdate() = Unit
+    /** Puts the update card away until the next launch. */
+    fun dismissUpdate() = Unit
+}
+
+/** Where an in-app update is up to. */
+sealed interface UpdateState {
+    /** Nothing to show: not checked yet, or up to date after an automatic check. */
+    data object None : UpdateState
+    data object Checking : UpdateState
+    /** Up to date, after a check someone asked for. */
+    data object UpToDate : UpdateState
+    data class Available(val version: String, val sizeMb: Float, val notes: String) : UpdateState
+    data class Downloading(val version: String, val progress: Float) : UpdateState
+    /** Android needs "Install unknown apps" allowed for Choicky; the settings screen is open. */
+    data class NeedsPermission(val version: String) : UpdateState
+    /** Handed to Android's installer, which asks to confirm. */
+    data class Installing(val version: String) : UpdateState
+    /** [reinstall] is where to get the app by hand, when the update can't go over this copy. */
+    data class Failed(val message: String, val reinstall: String? = null) : UpdateState
 }
 
 object NoDevice : Device {

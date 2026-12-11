@@ -158,6 +158,9 @@ fun ProfileScreen(
                     Cell("Sign out", titleColor = Palette.Accent, onClick = actions::signOut)
                     Cell("Delete account", titleColor = Palette.Red, divider = false, onClick = { deleting = true })
                 }
+
+                Header("App")
+                Group { UpdateRow(device) }
             }
         }
         Alert(

@@ -120,6 +120,7 @@ fun ChoickyRoot(
             }
         }
         Toast(social.notice, actions::dismissNotice)
+        UpdateCard(device)
     }
 }
 

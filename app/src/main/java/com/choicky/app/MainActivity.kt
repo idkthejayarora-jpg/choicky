@@ -43,8 +43,10 @@ import com.choicky.app.platform.NudgePrefs
 import com.choicky.app.platform.Permissions
 import com.choicky.app.platform.PhotoPrep
 import com.choicky.app.platform.UsageReader
+import com.choicky.app.platform.Updater
 import com.choicky.app.service.Nudger
 import com.choicky.app.ui.Device
+import com.choicky.app.ui.UpdateState
 import com.choicky.app.ui.ScreenTime
 import com.choicky.app.ui.ScreenTimeActions
 import com.choicky.app.ui.TrackedApp
@@ -126,6 +128,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** In-app updates from this repository's GitHub releases. */
+    private val updater by lazy {
+        Updater(
+            context = applicationContext,
+            repo = BuildConfig.UPDATE_REPO,
+            currentBuild = BuildConfig.VERSION_CODE,
+            versionName = BuildConfig.VERSION_NAME,
+            getPage = BuildConfig.SOCIAL_API_URL.trimEnd('/').let { site ->
+                if (site.isNotEmpty()) "$site/get.html" else "https://github.com/${BuildConfig.UPDATE_REPO}/releases/latest"
+            },
+        )
+    }
+
     private val device = object : Device {
         override fun pickPhotos(max: Int) {
             if (max <= 0) return
@@ -144,6 +159,12 @@ class MainActivity : ComponentActivity() {
                 locationLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
             }
         }
+
+        override val update: UpdateState get() = updater.state
+        override val version: String get() = updater.version
+        override fun checkForUpdate(manual: Boolean) = updater.check(manual)
+        override fun startUpdate() = updater.start(this@MainActivity)
+        override fun dismissUpdate() = updater.dismiss()
     }
 
     private val photos by lazy {
@@ -161,6 +182,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val social = choicky.social
         if (savedInstanceState == null) debugServer(intent)
+        // A copy built by CI with a run number checks for a newer release once per launch.
+        // Local builds (version 1) and the emulator test's debug builds don't.
+        if (savedInstanceState == null && !BuildConfig.DEBUG && BuildConfig.VERSION_CODE > 1) updater.check(manual = false)
         setContent {
             val haze = remember { HazeGlass(HazeState()) }
             // Screens lay themselves out edge to edge and pad by these; bars draw under the system bars.
@@ -224,6 +248,8 @@ class MainActivity : ComponentActivity() {
         choicky.social.refresh()
         // Puts the alarm back if the system dropped it (force stop clears alarms).
         Nudger.schedule(this)
+        // Back from "Install unknown apps": carry on with the update if it's allowed now.
+        updater.resume(this)
     }
 
     /** Reads settings, permissions and today's usage of the installed social apps. */
