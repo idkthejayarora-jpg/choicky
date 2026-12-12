@@ -21,6 +21,7 @@ whole first day of a new user:
      screen appears;
   5. "Send a message" opens the chat; a message goes out, the other
      person sees it through the API, and their reply shows up in the app;
+     she then asks him to a plan from the chat, and he joins from its card;
   6. the Plans and Profile tabs open;
   7. a plan shared as a link: its page leaves the venue out, the link opens
      it in the app, and joining shows the venue, Directions, and sets two
@@ -600,6 +601,34 @@ def match_and_chat(partner: str) -> None:
     log("chat: sent and received")
 
 
+def invite(partner: str) -> None:
+    """From the chat: Riya asks Sami to a plan she hosts; he joins from the card and sees the venue."""
+    from datetime import datetime, timedelta, timezone
+
+    starts = (datetime.now(timezone.utc) + timedelta(days=4)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    venue = "Boulder Box, by the front desk"
+    made = api("POST", "/api/plans", partner, body={
+        "hobby": "bouldering", "title": "Bouldering after work", "startsAt": starts, "area": "Baner",
+        "venue": venue, "capacity": 6, "note": "",
+    })
+    mid = api("GET", "/api/matches", partner)[0]["id"]
+    api("POST", f"/api/matches/{mid}/messages", partner, body={"body": "", "planId": made["plan"]["id"]})
+    wait_text(r"Bouldering after work", timeout=30)
+    shot("12b_invite")
+    tap_text(r"Join")
+    wait_text(r"View plan", timeout=20)
+    tap_text(r"View plan")
+    wait_text(venue, timeout=20)
+    shot("12c_invited_plan")
+    log("invite: joined a plan from the chat")
+    sh("input keyevent 4")  # back to the chat
+    wait_text(r"Bouldering after work", timeout=15)
+
+
+def reminder_alarms() -> int:
+    return sh("dumpsys alarm", check=False).count("com.choicky.app.action.PLAN_REMINDER")
+
+
 def shared_plan(partner: str) -> None:
     """
     A plan shared as a link: its public page shows the plan but not the venue; the link opens
@@ -623,20 +652,21 @@ def shared_plan(partner: str) -> None:
     sh(f"am start -W -a android.intent.action.VIEW -d choicky://plan/{pid} {PKG}")
     wait_text(r"Sunday chess in the park", timeout=30)
     shot("16_shared_plan")
+    before = reminder_alarms()
     tap_text(r"Join")
     wait_text(venue, timeout=20)
     wait_text(r"Directions")
     shot("17_plan_actions")
     deadline = time.time() + 15
-    count = 0
+    count = before
     while time.time() < deadline:
-        count = sh("dumpsys alarm", check=False).count("com.choicky.app.action.PLAN_REMINDER")
-        if count >= 2:
+        count = reminder_alarms()
+        if count >= before + 2:
             break
         time.sleep(1)
-    if count < 2:
-        raise RuntimeError(f"joining a plan three days out should set two reminders; found {count}")
-    log(f"reminders: {count} set for the plan")
+    if count < before + 2:
+        raise RuntimeError(f"joining a plan three days out should set two more reminders; {before} before, {count} after")
+    log(f"reminders: two more set for the plan ({count} in all)")
     sh("input keyevent 4")  # back to Plans
 
 
@@ -768,6 +798,7 @@ def full_run() -> None:
     tap_text(r"Create account")
     build_profile()
     match_and_chat(partner)
+    invite(partner)
     tabs()
     shared_plan(partner)
     alerts(partner)

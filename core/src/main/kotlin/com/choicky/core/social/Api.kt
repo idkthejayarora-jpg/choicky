@@ -110,10 +110,15 @@ data class PhotoOrder(val ids: List<String>)
 data class PhotoList(val ids: List<String>)
 
 @Serializable
-data class Message(val id: Long, val from: String, val body: String, val at: String)
+data class Message(val id: Long, val from: String, val body: String, val at: String, val plan: PlanInvite? = null)
 
+/** A message, or with [planId] an invitation to a plan you host or joined ([body] may then be blank). */
 @Serializable
-data class MessageInput(val body: String)
+data class MessageInput(val body: String, val planId: String? = null)
+
+/** The plan a message invites someone to: enough for its card in the chat. */
+@Serializable
+data class PlanInvite(val id: String, val hobby: String, val title: String, val startsAt: String, val area: String, val cancelled: Boolean = false)
 
 @Serializable
 data class MatchSummary(val id: String, val other: PublicProfile, val lastMessage: Message? = null, val createdAt: String)

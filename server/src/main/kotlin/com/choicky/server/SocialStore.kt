@@ -1,5 +1,6 @@
 package com.choicky.server
 
+import com.choicky.core.social.PlanInvite
 import com.choicky.core.social.PlanChangeKind
 import com.choicky.core.social.PlanChange
 import com.choicky.core.social.NewMessages
@@ -45,6 +46,11 @@ private const val NOT_BLOCKED = """NOT EXISTS (SELECT 1 FROM blocks b
     WHERE (b.blocker = ? AND b.blocked = p.user_id) OR (b.blocker = p.user_id AND b.blocked = ?))"""
 
 private const val PROFILE_COLUMNS = "p.*, u.last_active, u.filters AS user_filters"
+
+/** A message with the plan it invites to, if any. */
+private const val MESSAGE_SELECT = """SELECT msg.id, msg.sender, msg.body, msg.created_at, msg.plan_id,
+    pl.hobby AS plan_hobby, pl.title AS plan_title, pl.starts_at AS plan_starts, pl.area AS plan_area, pl.cancelled AS plan_cancelled
+    FROM messages msg LEFT JOIN plans pl ON pl.id = msg.plan_id"""
 
 private val answersJson = ListSerializer(Answer.serializer())
 
@@ -259,7 +265,7 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
             "SELECT CASE WHEN a = ? THEN b ELSE a END AS other, created_at FROM matches WHERE id = ?", viewer, matchId,
         ) { it.uuid("other") to it.instant("created_at") } ?: return null
         val p = visibleRow(viewer, other)?.takeIf { it.complete } ?: return null
-        val last = one("SELECT id, sender, body, created_at FROM messages WHERE match_id = ? ORDER BY id DESC LIMIT 1", matchId) { messageOf(it) }
+        val last = one("$MESSAGE_SELECT WHERE msg.match_id = ? ORDER BY msg.id DESC LIMIT 1", matchId) { messageOf(it) }
         return MatchSummary(matchId.toString(), publicOf(p, me, ids(other), ties = ties), last, created.toString())
     }
 
@@ -288,22 +294,34 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
     fun messages(viewer: UUID, matchId: UUID, after: Long): List<Message> = db.tx {
         val other = matchOther(viewer, matchId)
         if (blockedEitherWay(viewer, other)) throw notFound()
-        query(
-            "SELECT id, sender, body, created_at FROM messages WHERE match_id = ? AND id > ? ORDER BY id LIMIT 200",
-            matchId, after,
-        ) { messageOf(it) }
+        query("$MESSAGE_SELECT WHERE msg.match_id = ? AND msg.id > ? ORDER BY msg.id LIMIT 200", matchId, after) { messageOf(it) }
     }
 
-    fun send(viewer: UUID, matchId: UUID, raw: String): Message = db.tx {
+    /**
+     * A message, or with [planId] an invitation to a plan. Only a plan you host or joined, open to
+     * everyone, that hasn't started or been cancelled: a chat can't pass on a women-only plan, or
+     * one you couldn't get into yourself. A blank invitation gets a line of its own.
+     */
+    fun send(viewer: UUID, matchId: UUID, raw: String, planId: String? = null): Message = db.tx {
         val other = matchOther(viewer, matchId)
         if (blockedEitherWay(viewer, other)) throw notFound()
-        val body = raw.trim()
+        val plan = planId?.let { pid ->
+            val id = parseId(pid)
+            one(
+                """SELECT pl.title FROM plans pl
+                   WHERE pl.id = ? AND NOT pl.cancelled AND pl.starts_at > ? AND pl.audience = 'EVERYONE'
+                     AND (pl.host_id = ? OR EXISTS (SELECT 1 FROM plan_members m WHERE m.plan_id = pl.id AND m.user_id = ?))""",
+                id, now(), viewer, viewer,
+            ) { id to it.getString("title") } ?: throw badRequest("You can invite people to plans you're going to that are open to everyone.", "invalid_invite")
+        }
+        val body = raw.trim().ifEmpty { plan?.let { "Want to come to ${it.second}?" }.orEmpty() }
         if (body.isEmpty()) throw badRequest("Write something first.")
         if (body.length > SocialLimits.MESSAGE_MAX) throw badRequest("Keep messages under ${SocialLimits.MESSAGE_MAX} characters.")
-        one(
-            "INSERT INTO messages (match_id, sender, body, created_at) VALUES (?, ?, ?, ?) RETURNING id, sender, body, created_at",
-            matchId, viewer, body, now(),
-        ) { messageOf(it) }!!
+        val id = one(
+            "INSERT INTO messages (match_id, sender, body, created_at, plan_id) VALUES (?, ?, ?, ?, ?) RETURNING id",
+            matchId, viewer, body, now(), plan?.first,
+        ) { it.getLong(1) }!!
+        one("$MESSAGE_SELECT WHERE msg.id = ?", id) { messageOf(it) }!!
     }
 
     // ---- safety ----
@@ -524,5 +542,15 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         from = rs.uuid("sender").toString(),
         body = rs.getString("body"),
         at = rs.instant("created_at").toString(),
+        plan = rs.getString("plan_id")?.let { pid ->
+            PlanInvite(
+                id = pid,
+                hobby = rs.getString("plan_hobby"),
+                title = rs.getString("plan_title"),
+                startsAt = rs.instant("plan_starts").toString(),
+                area = rs.getString("plan_area"),
+                cancelled = rs.getBoolean("plan_cancelled"),
+            )
+        },
     )
 }

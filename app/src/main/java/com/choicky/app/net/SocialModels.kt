@@ -110,6 +110,8 @@ interface SocialActions {
     fun openThread(matchId: String)
     fun closeThread(matchId: String)
     fun send(matchId: String, body: String)
+    /** Asks the match to a plan you host or joined: a message with the plan's card. */
+    fun invite(matchId: String, planId: String)
     fun unmatch(matchId: String)
     fun block(userId: String)
     fun report(userId: String, reason: String)
@@ -146,6 +148,7 @@ object NoSocial : SocialActions {
     override fun openThread(matchId: String) = Unit
     override fun closeThread(matchId: String) = Unit
     override fun send(matchId: String, body: String) = Unit
+    override fun invite(matchId: String, planId: String) = Unit
     override fun unmatch(matchId: String) = Unit
     override fun block(userId: String) = Unit
     override fun report(userId: String, reason: String) = Unit

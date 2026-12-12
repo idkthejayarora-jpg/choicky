@@ -87,7 +87,8 @@ private enum class Stage { Welcome, Account, Onboarding, App }
 sealed interface Route {
     data class Thread(val matchId: String) : Route
     data class Plan(val id: String) : Route
-    data object Host : Route
+    /** Hosting a plan; [hobby] starts it on a hobby, e.g. one you share with a match. */
+    data class Host(val hobby: String? = null) : Route
     data object EditProfile : Route
     data object ScreenTime : Route
     /** Setting up Discover: photos, prompts and the questions sign-up skipped. */
@@ -280,7 +281,7 @@ private fun Shell(
                                             onSetUp = { push(Route.DiscoverSetup) },
                                             onPlans = { tab = Tab.Plans },
                                         )
-                                        Tab.Plans -> PlansScreen(social, actions, onOpen = { push(Route.Plan(it)) }, onHost = { push(Route.Host) })
+                                        Tab.Plans -> PlansScreen(social, actions, onOpen = { push(Route.Plan(it)) }, onHost = { push(Route.Host()) })
                                         Tab.Matches -> MatchesScreen(social, actions, clock) { push(Route.Thread(it)) }
                                         Tab.Profile -> ProfileScreen(
                                             social, actions, device, screenTime,
@@ -295,9 +296,14 @@ private fun Shell(
                         }
                         TabBar(tab, dot = social.newMatches.isNotEmpty()) { tab = it }
                     }
-                    is Route.Thread -> ThreadScreen(route.matchId, social, actions, onBack = ::pop, onProfile = { viewing = it.other; viewingFromDeck = false })
+                    is Route.Thread -> ThreadScreen(
+                        route.matchId, social, actions, onBack = ::pop,
+                        onProfile = { viewing = it.other; viewingFromDeck = false },
+                        onPlan = { push(Route.Plan(it)) },
+                        onHost = { hobby -> push(Route.Host(hobby)) },
+                    )
                     is Route.Plan -> PlanDetailScreen(route.id, social, actions, device, onBack = ::pop)
-                    Route.Host -> HostPlanScreen(social, actions, clock, onBack = ::pop, onPosted = { id -> pop(); push(Route.Plan(id)) })
+                    is Route.Host -> HostPlanScreen(social, actions, clock, onBack = ::pop, onPosted = { id -> pop(); push(Route.Plan(id)) }, startHobby = route.hobby)
                     Route.EditProfile -> EditProfileScreen(social, actions, clock, onBack = ::pop)
                     Route.ScreenTime -> ScreenTimeScreen(screenTime, screenTimeActions, onBack = ::pop)
                     Route.DiscoverSetup -> DiscoverSetupScreen(social, actions, device, clock, back, onClose = ::pop)

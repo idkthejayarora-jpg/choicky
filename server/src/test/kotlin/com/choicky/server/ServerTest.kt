@@ -612,6 +612,42 @@ class ServerTest {
     }
 
     @Test
+    fun a_match_can_be_invited_to_a_plan_you_are_going_to() = run { c ->
+        val (u, uId) = c.user("ula@example.com", profile("Ula"))
+        val (v, vId) = c.user("vik@example.com", profile("Vik", gender = Gender.MAN))
+        val (w, _) = c.user("wes@example.com", profile("Wes", gender = Gender.MAN))
+        c.swipe(v, uId, true)
+        val match = c.swipe(u, vId, true).match!!
+        suspend fun invite(token: String, planId: String, body: String = "") =
+            c.post("/api/matches/${match.id}/messages") { bearerAuth(token); json(MessageInput(body, planId)) }
+
+        // Ula hosts a run; an invitation with no words of its own gets a line.
+        val run = c.post("/api/plans") { bearerAuth(u); json(plan(title = "Saturday long run", capacity = 2)) }.body<PlanDetail>().plan
+        val sent = invite(u, run.id).body<Message>()
+        assertEquals("Want to come to Saturday long run?", sent.body)
+        assertEquals(run.id, sent.plan?.id)
+        assertEquals("Saturday long run", sent.plan?.title)
+        val read = c.get("/api/matches/${match.id}/messages") { bearerAuth(v) }.body<List<Message>>().single()
+        assertEquals("Koregaon Park", read.plan?.area, "the card shows the public side of the plan")
+
+        // Joining from the card is an ordinary join, and the plan's capacity still holds.
+        assertEquals(HttpStatusCode.OK, c.post("/api/plans/${run.id}/join") { bearerAuth(v) }.status)
+        assertEquals(HttpStatusCode.Conflict, c.post("/api/plans/${run.id}/join") { bearerAuth(w) }.status, "two places, both taken")
+
+        // Only plans the sender is on, open to everyone, not cancelled or started.
+        val theirs = c.post("/api/plans") { bearerAuth(w); json(plan(title = "Chess at the cafe", hobby = "chess")) }.body<PlanDetail>().plan
+        assertEquals("invalid_invite", invite(u, theirs.id).error().error, "not on that plan")
+        val women = c.post("/api/plans") { bearerAuth(u); json(plan(title = "Pottery night", hobby = "pottery").copy(audience = Audience.WOMEN)) }.body<PlanDetail>().plan
+        assertEquals("invalid_invite", invite(u, women.id).error().error, "a women-only plan can't be passed on")
+        val soon = c.post("/api/plans") { bearerAuth(u); json(plan(title = "Morning yoga", hobby = "yoga", inHours = 1)) }.body<PlanDetail>().plan
+        c.post("/api/plans/${soon.id}/cancel") { bearerAuth(u) }
+        assertEquals("invalid_invite", invite(u, soon.id).error().error, "cancelled")
+        val later = c.post("/api/plans") { bearerAuth(u); json(plan(title = "Evening ride", hobby = "cycling", inHours = 2)) }.body<PlanDetail>().plan
+        clock.now = clock.now.plusSeconds(3 * 3600)
+        assertEquals("invalid_invite", invite(u, later.id).error().error, "started")
+    }
+
+    @Test
     fun a_shared_plan_link_shows_only_what_is_public() = run { c ->
         val (host, _) = c.user("hana@example.com", profile("Hana"))
         val (guest, _) = c.user("gus@example.com", profile("Gus", gender = Gender.MAN))

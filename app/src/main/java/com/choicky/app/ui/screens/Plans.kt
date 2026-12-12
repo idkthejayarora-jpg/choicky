@@ -324,10 +324,10 @@ private val StartTimes = listOf(
 
 /** Host a plan: hobby, title, when, where, how many. */
 @Composable
-fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, onBack: () -> Unit, onPosted: (String) -> Unit) {
+fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, onBack: () -> Unit, onPosted: (String) -> Unit, startHobby: String? = null) {
     val insets = LocalInsets.current
     val myHobbies = social.me?.profile?.hobbies.orEmpty()
-    var hobby by remember { mutableStateOf(myHobbies.firstOrNull() ?: Hobbies.all.first().id) }
+    var hobby by remember { mutableStateOf(startHobby?.takeIf { Hobbies[it] != null } ?: myHobbies.firstOrNull() ?: Hobbies.all.first().id) }
     var showAll by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
     var dayOffset by remember { mutableIntStateOf(1) }

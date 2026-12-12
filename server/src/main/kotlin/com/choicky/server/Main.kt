@@ -396,7 +396,7 @@ private fun Route.chatRoutes(s: Services) {
     post("/matches/{id}/messages") {
         val me = call.user(s)
         val body = call.receive<MessageInput>()
-        call.respond(io { s.need(s.social).send(me, call.param("id"), body.body) })
+        call.respond(io { s.need(s.social).send(me, call.param("id"), body.body, body.planId) })
     }
 }
 

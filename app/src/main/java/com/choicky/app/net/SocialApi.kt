@@ -76,7 +76,7 @@ class SocialApi(baseUrl: String, private val token: String?) {
     fun updates(since: String): Updates = call("GET", "/api/updates?since=${enc(since)}", NONE)
     fun unmatch(id: String): Unit = call("DELETE", "/api/matches/${enc(id)}", NONE)
     fun messages(id: String, after: Long): List<Message> = call("GET", "/api/matches/${enc(id)}/messages?after=$after", NONE)
-    fun send(id: String, body: String): Message = call("POST", "/api/matches/${enc(id)}/messages", MessageInput(body))
+    fun send(id: String, body: String, planId: String? = null): Message = call("POST", "/api/matches/${enc(id)}/messages", MessageInput(body, planId))
 
     fun plans(stat: Stat?, mine: Boolean = false): List<PlanSummary> {
         val q = when {

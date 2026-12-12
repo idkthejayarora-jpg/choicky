@@ -386,6 +386,10 @@ class SocialController(
         run(busy = false) { api -> merge(matchId, listOf(api.send(matchId, body.trim()))) }
     }
 
+    override fun invite(matchId: String, planId: String) {
+        run(busy = false) { api -> merge(matchId, listOf(api.send(matchId, "", planId))) }
+    }
+
     override fun unmatch(matchId: String) {
         closeThread(matchId)
         run { api ->

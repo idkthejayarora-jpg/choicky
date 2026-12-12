@@ -1,5 +1,10 @@
 package com.choicky.app.ui.screens
 
+import com.choicky.app.ui.components.Sheet
+import com.choicky.core.social.Hobbies
+import com.choicky.core.social.Audience
+import com.choicky.core.social.PlanInvite
+import com.choicky.core.social.Openers
 import com.choicky.app.ui.components.Spinner
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -144,8 +149,11 @@ fun ThreadScreen(
     actions: SocialActions,
     onBack: () -> Unit,
     onProfile: (MatchSummary) -> Unit,
+    onPlan: (String) -> Unit = {},
+    onHost: (String?) -> Unit = {},
 ) {
     val insets = LocalInsets.current
+    var inviting by remember(matchId) { mutableStateOf(false) }
     DisposableEffect(matchId) {
         actions.openThread(matchId)
         onDispose { actions.closeThread(matchId) }
@@ -168,6 +176,7 @@ fun ThreadScreen(
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) list.animateScrollToItem(messages.lastIndex) }
     var draft by remember(matchId) { mutableStateOf("") }
 
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().padding(top = insets.top, bottom = insets.ime)) {
         NavBar(
             onBack = onBack,
@@ -192,8 +201,34 @@ fun ThreadScreen(
                     Text(sharedLine(match.other.name, match.other.sharedHobbies), style = Ty.footnote, color = Palette.Label2, textAlign = TextAlign.Center)
                 }
             }
+            // Nothing said yet: a few ways in, from what you share and what they wrote.
+            if (messages.isEmpty()) {
+                val openers = Openers.suggest(match.other)
+                if (openers.isNotEmpty()) item {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Text("A few ways to start", style = Ty.footnote, color = Palette.Label3, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+                        openers.forEachIndexed { i, line ->
+                            Text(
+                                line,
+                                style = Ty.callout,
+                                color = Palette.Label,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).arrive(i).clip(RoundedCornerShape(18.dp)).background(groupFill)
+                                    .rim(RoundedCornerShape(18.dp)).pressable(haptic = true) { draft = line }.padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                }
+            }
             items(messages, key = { it.id }) { msg ->
                 val mine = msg.from == me
+                val invite = msg.plan
+                if (invite != null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+                    ) { InviteCard(invite, msg.body, mine, social, actions, onPlan) }
+                    return@items
+                }
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                     horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -213,6 +248,15 @@ fun ThreadScreen(
             item { Gap(8.dp) }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.Bottom) {
+            RoundButton(
+                Glyph.Calendar,
+                size = 44.dp,
+                background = groupFill,
+                tint = Palette.Accent,
+                iconSize = 20.dp,
+                description = "Ask to a plan",
+            ) { inviting = true }
+            HGap(8.dp)
             Box(
                 Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(groupFill).rim(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 11.dp),
                 contentAlignment = Alignment.CenterStart,
@@ -241,6 +285,73 @@ fun ThreadScreen(
                 actions.send(matchId, draft)
                 draft = ""
             }
+        }
+    }
+    Sheet(inviting, onDismiss = { inviting = false }) {
+        InvitePicker(
+            social, match,
+            onPick = { planId ->
+                actions.invite(matchId, planId)
+                inviting = false
+            },
+            onHost = { hobby ->
+                inviting = false
+                onHost(hobby)
+            },
+            onClose = { inviting = false },
+        )
+    }
+    }
+}
+
+/**
+ * Asking a match to a plan: your upcoming plans that are open to everyone (a women-only plan
+ * can't be passed on), or hosting one on a hobby you share.
+ */
+@Composable
+private fun InvitePicker(social: SocialState, match: MatchSummary, onPick: (String) -> Unit, onHost: (String?) -> Unit, onClose: () -> Unit) {
+    val plans = social.myPlans.filter { !it.cancelled && !it.checkInOpen && it.audience == Audience.EVERYONE }.sortedBy { it.startsAt }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
+        NavBar("Ask ${match.other.name} to a plan", trailing = { BarButton("Close", onClick = onClose) })
+        if (plans.isEmpty()) {
+            Text("You're not going to any plans yet. Host one and ask ${match.other.name} along.", style = Ty.body, color = Palette.Label2, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+            Gap(8.dp)
+            val shared = match.other.sharedHobbies.firstOrNull()
+            Button(shared?.let { "Host ${Hobbies[it]?.name?.lowercase() ?: "a plan"}" } ?: "Host a plan", Modifier.fillMaxWidth()) { onHost(shared) }
+        } else {
+            Group {
+                plans.forEachIndexed { i, p ->
+                    Cell(p.title, subtitle = "${planTime(p.startsAt)} · ${p.area}", chevron = true, divider = i < plans.lastIndex, onClick = { onPick(p.id) })
+                }
+            }
+            Text(
+                "They get a card they can join from in one tap.",
+                style = Ty.footnote,
+                color = Palette.Label3,
+                modifier = Modifier.padding(start = 4.dp, top = 10.dp),
+            )
+        }
+    }
+}
+
+/** A plan sent in the chat: what, when and where, and Join (or View once you're going). */
+@Composable
+private fun InviteCard(invite: PlanInvite, line: String, mine: Boolean, social: SocialState, actions: SocialActions, onPlan: (String) -> Unit) {
+    val going = social.myPlans.any { it.id == invite.id && !it.cancelled }
+    Column(
+        Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(22.dp)).background(if (mine) Palette.Accent.copy(alpha = 0.14f) else groupFill)
+            .rim(RoundedCornerShape(22.dp)).padding(16.dp),
+    ) {
+        Text(line, style = Ty.callout, color = Palette.Label2)
+        Gap(10.dp)
+        Text(Hobbies[invite.hobby]?.name ?: invite.hobby, style = Ty.footnote, color = Palette.Accent)
+        Text(invite.title, style = Ty.title3, color = Palette.Label)
+        Text("${planTime(invite.startsAt)} · ${invite.area}", style = Ty.footnote, color = Palette.Label2)
+        Gap(12.dp)
+        when {
+            invite.cancelled -> Text("This plan was cancelled.", style = Ty.footnote, color = Palette.Label3)
+            mine || going -> Button("View plan", Modifier.fillMaxWidth(), style = ButtonStyle.Gray) { onPlan(invite.id) }
+            else -> Button("Join", Modifier.fillMaxWidth(), loading = social.busy) { actions.joinPlan(invite.id) }
         }
     }
 }

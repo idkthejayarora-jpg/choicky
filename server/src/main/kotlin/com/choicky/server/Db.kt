@@ -356,4 +356,9 @@ private val MIGRATIONS = listOf(
     CREATE INDEX matches_a_time ON matches(a, created_at);
     CREATE INDEX matches_b_time ON matches(b, created_at)
     """.trimIndent(),
+    // 7: a message can invite the other person to a plan (SocialStore.send); it stays readable if
+    // the plan is later deleted along with its host's account.
+    """
+    ALTER TABLE messages ADD COLUMN plan_id uuid REFERENCES plans(id) ON DELETE SET NULL
+    """.trimIndent(),
 )
