@@ -1,5 +1,7 @@
 package com.choicky.app
 
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import com.choicky.app.service.AlertPrefs
 import com.choicky.app.service.AppVisibility
 import com.choicky.app.service.UpdatesWorker
@@ -249,6 +251,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Android 13+ asks before an app may notify. Ask once, when there's something worth being
+        // told about (a plan you're going to, or a match), rather than at first launch or only
+        // from the screen-time settings, which most people never open.
+        lifecycleScope.launch {
+            social.state.map { it.phase == SocialPhase.Ready && (it.myPlans.any { p -> !p.cancelled } || it.matches.isNotEmpty()) }
+                .distinctUntilChanged()
+                .collect { worth -> if (worth) askNotificationsOnce() }
+        }
         // The background check for matches and messages runs while you're signed in, and stops when you sign out.
         lifecycleScope.launch {
             social.state.map { it.phase }.distinctUntilChanged().collect { phase ->
@@ -318,6 +328,15 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(Nudger.EXTRA_OPEN_PLANS, false)) homeRequest.intValue++
         debugServer(intent)
         planLink(intent)
+    }
+
+    /** The system's notification question, once; the screen-time settings can ask again later. */
+    private fun askNotificationsOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        if (nudge.askedNotifications) return
+        nudge.askedNotifications = true
+        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     /**
