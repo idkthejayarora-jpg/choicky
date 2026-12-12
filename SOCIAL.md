@@ -248,13 +248,13 @@ profile photos) is the usual answer and is on the roadmap.
 
 | Area | In this build | Before public launch | Later |
 |---|---|---|---|
-| Profiles | Hobbies, answers, intent, 18+ | Photos + selfie verification | Age-range preference, distance |
-| Plans | Host, browse, join/leave, cancel, remove; women-only plans; peer check-in; hidden credit | Verification for women-only plans; moderation of reports before they cost credit | Recurring plans; venue/club pages |
-| People | 6 picks/day, part-likes, likes-you, 8 likes/day | — | "Met at" plan recaps |
-| Chats | Polling threads, unmatch | Daily digest notifications | Plan group chats |
-| Safety | Block, report, deletion, venue privacy | Moderation queue, auto-hide on reports | Trusted-contact share for plans |
-| Self-limits | Daily caps; social-media nudge | Count Choicky's own browsing in the nudge | Weekly-picks mode |
-| Auth | Dev codes, review login, Twilio | DLT-registered provider | — |
+| Profiles | Short sign-up (name, birthday, gender, city, 3+ hobbies) straight into the app; Discover set up after (photos, prompts, what you're looking for), and needed on both sides to browse or be seen | Selfie verification | Age-range preference |
+| Plans | Host, browse, join/leave, cancel, remove; women-only plans; peer check-in; hidden credit; directions, add to calendar, "tell a friend where I'll be"; share links (`/p/{id}`, public side only) that open in the app; reminders the evening before and 2 hours before | Verification for women-only plans; moderation of reports before they cost credit | Recurring plans; venue/club pages |
+| Discover | Photo deck ranked by shared hobbies, filters both ways, 30 likes/day, match animation | — | "Met at" plan recaps |
+| Chats | Threads, unmatch; openers for a new match; ask a match to a plan from the chat (a card they join from); notifications for new matches, messages and plan changes while the app is closed (checked every ~15 minutes), likes in one note a day at most | Push (FCM) instead of the periodic check | Plan group chats |
+| Safety | Block, report, deletion, venue privacy | Moderation queue, auto-hide on reports | — |
+| Self-limits | Daily like cap; social-media nudge | Count Choicky's own browsing in the nudge | Weekly-picks mode |
+| Auth | Email and password, lockout after repeated wrong passwords | — | Sign in with Google |
 
 ---
 
