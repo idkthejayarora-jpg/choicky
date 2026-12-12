@@ -263,7 +263,9 @@ fun DiscoverSetupScreen(social: SocialState, actions: SocialActions, device: Dev
     val input = me.input ?: return
     val ready = social.discoverReady
     LaunchedEffect(ready) { if (ready) onClose() }
-    val start = remember { Draft.from(input, me.filters.genders) }
+    // Nothing ticked until Discover is set up: the filters saved with a short profile include
+    // everyone by default, and starting from those would make tapping "Women" untick women.
+    val start = remember { Draft.from(input, if (input.lookingFor == null) emptyList() else me.filters.genders) }
     OnboardingScreen(social, actions, device, clock, back, startDraft = start, steps = DiscoverSteps, onClose = onClose)
 }
 
