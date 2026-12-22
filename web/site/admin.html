@@ -148,6 +148,14 @@
     .answer .q { font-size: 12px; color: var(--ink2); }
     .meter { height: 8px; border-radius: 999px; background: #1b3a5e; overflow: hidden; margin-top: 8px; }
     .meter i { display: block; height: 100%; background: var(--series); border-radius: 999px; }
+    .case { display: grid; gap: 10px; margin-bottom: 12px; }
+    .case .who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .case .who b { font-size: 15px; }
+    .case .what { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .case .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+    .case .chat { display: grid; gap: 6px; max-height: 320px; overflow: auto; }
+    .tag.alert { background: rgba(251,179,21,.14); color: var(--ink); }
+    nav .count { float: right; padding: 0 8px; border-radius: 999px; background: rgba(251,179,21,.18); color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
     .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; padding: 10px 16px; border-radius: 999px; background: #fff; color: #000; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
     .loading { opacity: .55; transition: opacity .2s; }
 
@@ -338,6 +346,12 @@ async function start() {
   const fromHash = location.hash.slice(1);
   go(TITLES[fromHash] ? fromHash : "overview");
 }
+/** How many reports are waiting, beside Reports in the menu. */
+function showWaiting() {
+  const n = vitals?.counts?.reportsOpen || 0;
+  const b = document.querySelector('nav button[data-view="reports"]');
+  b.replaceChildren("Reports", n ? h("span", { class: "count", "aria-label": `${n} to decide` }, nf.format(n)) : "");
+}
 let refreshing = false;
 async function render(force) {
   const root = $("view");
@@ -347,6 +361,7 @@ async function render(force) {
     zone = vitals.server.timezone || zone;
     setStatus();
     const ok = vitals.server.status === "ok";
+    showWaiting();
     const body = await ({ overview, people, plans, reports, server })[view](ok);
     root.replaceChildren(body);
   } catch (e) { handle(e); }
@@ -464,7 +479,7 @@ async function overview(ok) {
       tile("Upcoming plans", nf.format(c.plansUpcoming), `${nf.format(c.plansPast)} done · ${nf.format(c.plansCancelled)} cancelled`),
       tile("Verified at plans", nf.format(c.verifiedAttendances), `${nf.format(c.planJoins)} plan joins`),
       tile("Messages today", nf.format(c.messages24h), `${nf.format(c.messages)} in total (contents never shown)`),
-      tile("Reports in 7 days", nf.format(c.reports7d), `${nf.format(c.reports)} in total · ${nf.format(c.blocks)} blocks`)),
+      tile("Reports to decide", nf.format(c.reportsOpen), `${nf.format(c.held)} held · ${nf.format(c.suspended)} suspended · ${nf.format(c.reports7d)} new in 7 days`)),
     h("div", { class: "filters" }, seg),
     h("div", { class: "grid" }, chartCard("Sign-ups per day", null, series.signups, "sign-ups", { height: 200 })),
     h("div", { class: "grid g3", style: "margin-top:14px" },
@@ -541,11 +556,22 @@ async function person(id) {
     if (typed !== "DELETE") return;
     try { await api("/users/" + encodeURIComponent(id), { method: "DELETE" }); toast("Account deleted"); closeDrawer(); render(true); } catch (e) { handle(e); }
   } }, "Delete account");
+  const post = async (path, body, said) => {
+    try { await api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); toast(said); await render(true); person(id); } catch (e) { handle(e); }
+  };
+  const out = u.suspendedAt || u.heldAt;
+  const suspend = u.suspendedAt ? null : h("button", { class: "btn danger", onclick: () => {
+    const why = prompt(`Suspend ${u.name || u.email}? They're signed out and can't sign back in, their plans are cancelled, and nobody sees them. You can undo it.\n\nWhy? (kept here, never shown to them)`);
+    if (why !== null) post(`/users/${encodeURIComponent(id)}/suspend`, { reason: why }, "Suspended");
+  } }, "Suspend");
+  const letIn = out ? h("button", { class: "btn", onclick: () => { if (confirm(u.suspendedAt ? "End the suspension? They can sign in again. Plans that were cancelled stay cancelled." : "Show them in Discover again?")) post(`/users/${encodeURIComponent(id)}/reinstate`, {}, "Back in"); } }, u.suspendedAt ? "End suspension" : "Release the hold") : null;
   const credit = h("div", { class: "meter", role: "meter", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": u.credit, "aria-label": "Reliability score" }, h("i", {}));
   credit.firstChild.style.width = Math.max(0, Math.min(100, u.credit)) + "%";
   const drawer = h("div", { class: "drawer", role: "dialog", "aria-modal": "true", "aria-label": u.name || u.email },
     h("div", { style: "display:flex;justify-content:space-between;align-items:start;gap:12px" },
-      h("div", {}, h("div", { class: "eyebrow" }, "Person"), h("h2", {}, u.name || "No profile yet"), h("div", { class: "muted" }, u.email || "")),
+      h("div", {}, h("div", { class: "eyebrow" }, "Person"), h("h2", {}, u.name || "No profile yet"), h("div", { class: "muted" }, u.email || ""),
+        u.suspendedAt ? h("div", { style: "margin-top:8px" }, h("span", { class: "tag alert" }, `Suspended ${fmtDate(u.suspendedAt)}`), u.suspendedFor ? h("span", { class: "muted" }, " " + u.suspendedFor) : null) : null,
+        u.heldAt ? h("div", { style: "margin-top:8px" }, h("span", { class: "tag alert" }, "Held out of Discover"), h("span", { class: "muted" }, " until someone decides the reports")) : null),
       h("button", { class: "btn", onclick: closeDrawer, "aria-label": "Close" }, "Close")),
     h("section", {}, h("h3", {}, "Account"), h("dl", { class: "kv" })),
     h("section", {}, h("h3", {}, "Reliability"), h("div", {}, h("b", {}, u.credit.toFixed(1)), h("span", { class: "muted" }, " of 100 · 50 is a newcomer · hidden from everyone, including them")), credit),
@@ -553,8 +579,9 @@ async function person(id) {
     h("section", {}, h("h3", {}, "Hobbies"), h("div", { style: "display:flex;flex-wrap:wrap;gap:6px" }, d.hobbies.length ? d.hobbies.map((x) => h("span", { class: "tag" }, x)) : h("span", { class: "muted" }, "None yet"))),
     h("section", {}, h("h3", {}, "Prompts"), d.answers.length ? d.answers.map((a) => h("div", { class: "answer" }, h("div", { class: "q" }, a.prompt), h("div", {}, a.text))) : h("p", { class: "muted" }, "None yet")),
     h("section", {}, h("h3", {}, "Plans"), d.plans.length ? planTable(d.plans, false) : h("p", { class: "muted" }, "None.")),
-    h("section", {}, h("h3", {}, "Reports about them"), d.reports.length ? d.reports.map((r) => h("div", { class: "answer" }, h("div", { class: "q" }, `${fmtDate(r.at)} · from ${r.reporterName || "a deleted account"}`), h("div", {}, r.reason))) : h("p", { class: "muted" }, "None.")),
-    h("section", {}, h("h3", {}, "Moderation"), h("p", { class: "small", style: "margin-bottom:10px" }, "Message contents are never shown here. Deleting acts at once and is logged on the server."), del));
+    h("section", {}, h("h3", {}, "Reports about them"), d.reports.length ? d.reports.map((r) => h("div", { class: "answer" }, h("div", { class: "q" }, `${fmtDate(r.at)} · ${r.kind} · from ${r.reporterName || "a deleted account"} · ${STATUS[r.status] || r.status}`), h("div", {}, r.reason))) : h("p", { class: "muted" }, "None.")),
+    h("section", {}, h("h3", {}, "Moderation"), h("p", { class: "small", style: "margin-bottom:10px" }, "To stop someone, suspend them: it can be undone, and it keeps their email out. Deleting can't be undone. Messages are never shown here, except a conversation its own reporter sent. Every action is logged on the server."),
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:8px" }, letIn, suspend, del)));
   // The account details, as label and value pairs.
   const kv = drawer.querySelector(".kv");
   [["Age", u.age ?? "—"], ["Gender", u.gender || "—"], ["City", u.city || "—"], ["Looking for", u.lookingFor || "—"], ["Religion", d.religion || "—"],
@@ -594,22 +621,65 @@ async function plans(ok) {
     pager(page, planState));
 }
 
-const reportState = { offset: 0, limit: 50 };
+const STATUS = { OPEN: "To decide", UPHELD: "Upheld", DISMISSED: "Dismissed" };
+const reportState = { status: "open", offset: 0, limit: 50 };
+
+/** Decides a report: what each button does is said before it's done. */
+async function decide(r, verdict) {
+  const name = r.reportedName || "this person";
+  const note = verdict === "suspend"
+    ? prompt(`Suspend ${name}? They're signed out and can't come back, their plans are cancelled, and every open report about them is closed as upheld.\n\nA note for the record:`)
+    : verdict === "uphold"
+      ? prompt(`Uphold this report about ${name}? ${r.met ? "It lowers their reliability." : "They hadn't met, so it only goes on their record."} They stay on Choicky.\n\nA note for the record:`)
+      : prompt("Dismiss this report? Nothing happens to the person reported.\n\nA note for the record:");
+  if (note === null) return;
+  try {
+    await api("/reports/" + r.id, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ verdict, note }) });
+    toast(verdict === "suspend" ? "Suspended" : verdict === "uphold" ? "Upheld" : "Dismissed");
+    render(true);
+  } catch (e) { handle(e); }
+}
+
+/** One report waiting: who, what, the conversation if it was sent, and the three things to do. */
+function reportCase(r) {
+  const chat = h("div", { class: "chat", hidden: true });
+  const show = r.hasChat ? h("button", { class: "btn", onclick: async () => {
+    if (!chat.hidden) { chat.hidden = true; return; }
+    try {
+      const lines = await api(`/reports/${r.id}/chat`);
+      chat.replaceChildren(...lines.map((l) => h("div", { class: "answer" }, h("div", { class: "q" }, `${l.from} · ${fmtDate(l.at)}`), h("div", { class: "what" }, l.body))));
+      chat.hidden = false;
+    } catch (e) { handle(e); }
+  } }, "Conversation they sent") : null;
+  return h("div", { class: "card case" },
+    h("div", { class: "who" }, h("b", {}, r.reportedName || (r.reportedId ? "No profile" : "Deleted account")), h("span", { class: "tag" + (r.kind === "Might be under 18" ? " alert" : "") }, r.kind),
+      h("span", { class: "muted" }, `reported by ${r.reporterName || "a deleted account"} ${ago(r.at)}, ${r.met ? "who had matched or been on a plan with them" : "who hadn't met them"}`)),
+    h("div", { class: "what" }, r.reason), chat,
+    h("div", { class: "acts" }, r.reportedId ? h("button", { class: "btn", onclick: () => person(r.reportedId) }, "Open profile") : null, show,
+      h("button", { class: "btn", onclick: () => decide(r, "dismiss") }, "Dismiss"), h("button", { class: "btn", onclick: () => decide(r, "uphold") }, "Uphold"),
+      r.reportedId ? h("button", { class: "btn danger", onclick: () => decide(r, "suspend") }, "Suspend") : null));
+}
+
 async function reports(ok) {
   if (!ok) return h("div", { class: "card" }, h("p", { class: "muted" }, "No reports until the server has its database."));
-  const page = await api(`/reports?offset=${reportState.offset}&limit=${reportState.limit}`);
-  const rows = page.rows.map((r) => {
-    const tr = h("tr", r.reportedId ? { class: "click", tabindex: 0 } : {},
-      h("td", {}, fmtDate(r.at)), h("td", {}, r.reportedName || (r.reportedId ? "No profile" : "Deleted account")), h("td", {}, h("span", { class: "clip" }, r.reportedEmail || "—")),
-      h("td", {}, r.reporterName || (r.reporterId ? "No profile" : "Deleted account")), h("td", { style: "white-space:normal;min-width:260px" }, r.reason));
-    if (r.reportedId) { tr.addEventListener("click", () => person(r.reportedId)); tr.addEventListener("keydown", (e) => { if (e.key === "Enter") person(r.reportedId); }); }
-    return tr;
-  });
+  const page = await api(`/reports?status=${reportState.status}&offset=${reportState.offset}&limit=${reportState.limit}`);
+  const seg = h("div", { class: "seg", role: "group", "aria-label": "Which reports" }, [["open", "To decide"], ["decided", "Decided"]].map(([k, t]) =>
+    h("button", { "aria-pressed": String(k === reportState.status), onclick: () => { reportState.status = k; reportState.offset = 0; render(); } }, t)));
+  const decided = () => h("div", { class: "tablewrap" }, h("table", {},
+    h("thead", {}, h("tr", {}, ["When", "Reported", "About", "What happened", "Decision", "Note"].map((c) => h("th", {}, c)))),
+    h("tbody", {}, page.rows.map((r) => {
+      const tr = h("tr", r.reportedId ? { class: "click", tabindex: 0 } : {},
+        h("td", {}, fmtDate(r.at)), h("td", {}, r.reportedName || (r.reportedId ? "No profile" : "Deleted account")), h("td", {}, r.kind),
+        h("td", { style: "white-space:normal;min-width:240px" }, r.reason), h("td", {}, h("span", { class: "tag" }, STATUS[r.status] || r.status), r.resolvedAt ? " " + fmtDate(r.resolvedAt) : null),
+        h("td", { style: "white-space:normal" }, r.note || "—"));
+      if (r.reportedId) { tr.addEventListener("click", () => person(r.reportedId)); tr.addEventListener("keydown", (e) => { if (e.key === "Enter") person(r.reportedId); }); }
+      return tr;
+    }))));
   return h("div", {},
-    h("div", { class: "filters" }, h("span", { class: "muted" }, `${nf.format(page.total)} reports · acknowledge within 24 hours, resolve within 15 days`), h("span", { style: "margin-left:auto" }),
+    h("div", { class: "filters" }, seg, h("span", { class: "muted" }, reportState.status === "open" ? "Most serious first. Acknowledge within 24 hours, resolve within 15 days." : `${nf.format(page.total)} decided`), h("span", { style: "margin-left:auto" }),
       h("button", { class: "btn", onclick: () => download("reports.csv") }, "Export CSV")),
-    page.rows.length ? h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["When", "Reported", "Their email", "Reported by", "What happened"].map((c) => h("th", {}, c)))), h("tbody", {}, rows)))
-      : h("p", { class: "empty" }, "No reports. Good."),
+    !page.rows.length ? h("p", { class: "empty" }, reportState.status === "open" ? "Nothing waiting. Good." : "Nothing decided yet.")
+      : reportState.status === "open" ? page.rows.map(reportCase) : decided(),
     pager(page, reportState));
 }
 

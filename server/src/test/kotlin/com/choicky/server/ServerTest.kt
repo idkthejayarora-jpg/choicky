@@ -156,6 +156,8 @@ class ServerTest : ServerHarness() {
         assertEquals(22, me.filters.ageMin, "filters start a few years either side")
         assertEquals(36, me.filters.ageMax)
         assertEquals(4, me.profile!!.photos.size)
+        val older = c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Dev", birth = "1988-12-07")) }
+        assertEquals("birthday_fixed", older.error().error, "a birthday is given once")
     }
 
     @Test

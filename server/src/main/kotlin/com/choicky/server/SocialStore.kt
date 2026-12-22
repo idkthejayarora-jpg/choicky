@@ -148,6 +148,9 @@ class SocialStore(
             if (input.lookingFor != null && photos < SocialLimits.PHOTOS_MIN) {
                 throw badRequest("Add at least ${SocialLimits.PHOTOS_MIN} photos.", "too_few_photos")
             }
+            // Given once. Changing it would be a way round the age rule, and round everyone's age filters.
+            val born = one("SELECT birth_date FROM profiles WHERE user_id = ?", user) { it.getObject(1, LocalDate::class.java) }
+            if (born != null && born != LocalDate.parse(input.birthDate)) throw badRequest("Your birthday can't be changed.", "birthday_fixed")
             val genderBefore = one("SELECT gender FROM profiles WHERE user_id = ?", user) { it.getString(1) }
             update(
                 """INSERT INTO profiles (user_id, name, birth_date, city, gender, looking_for, religion, hobbies, answers, updated_at)

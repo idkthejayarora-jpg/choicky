@@ -14,7 +14,7 @@ APK = "https://github.com/idkthejayarora-jpg/choicky/releases/latest/download/ch
 RULES = "https://github.com/idkthejayarora-jpg/choicky/blob/main/docs/matchmaking.md"
 
 PAGES = [("/", "Home"), ("/how.html", "How it works"), ("/safety.html", "Safety"), ("/get.html", "Get the app")]
-REST = [("/get.html#faq", "FAQ"), ("/privacy.html", "Privacy"), ("/terms.html", "Terms"), ("/guidelines.html", "Community guidelines"),
+REST = [("/get.html#faq", "FAQ"), ("/privacy.html", "Privacy"), ("/terms.html", "Terms"), ("/guidelines.html", "Community guidelines"), ("/child-safety.html", "Child safety"),
         ("/grievances.html", "Contact and grievances"), ("/delete.html", "Delete your account"), ("/licenses.html", "Licences"),
         ("https://github.com/idkthejayarora-jpg/choicky", "Source code")]
 
