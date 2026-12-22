@@ -8,7 +8,13 @@ import com.choicky.core.social.Me
 import com.choicky.core.social.Message
 import com.choicky.core.social.PlanDetail
 import com.choicky.core.social.PlanInput
+import com.choicky.core.social.PlanMessage
 import com.choicky.core.social.ProfileInput
+import com.choicky.core.social.ReportInput
+import com.choicky.core.social.ReportKind
+import com.choicky.core.social.Spark
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,11 +53,19 @@ class SocialController(
 ) : SocialActions {
     private val _state = MutableStateFlow(SocialState())
     val state: StateFlow<SocialState> = _state.asStateFlow()
+    /** The chats being polled, by match or plan id. */
     private val threadJobs = mutableMapOf<String, Job>()
+    /** How to send each message still in the outbox, and one lock a chat so they arrive in order. */
+    private val unsent = ConcurrentHashMap<Long, (SocialApi) -> Unit>()
+    private val sendLocks = mutableMapOf<String, Mutex>()
 
     /** Ids swiped this session, so a deck reloaded before a swipe lands never shows them again. */
     private val swiped = mutableSetOf<String>()
     private var deckJob: Job? = null
+    /** The latest swipe or rewind on its way, so they reach the server in the order they were made. */
+    private var lastSwipe: Job? = null
+    /** Goes up when a spark is tapped and when its answer lands, so an older refresh can't undo a tap. */
+    private val sparkEdits = AtomicInteger()
     /** Photo changes run one at a time, so replies can't land out of order (and uploads don't fight for bandwidth). */
     private val photoLock = Mutex()
 
@@ -116,6 +130,7 @@ class SocialController(
                 stopThreads()
                 _state.value = fresh(SocialPhase.SignedOut, Notice("You were signed out. Sign in again.", error = true))
             }
+            e.code == "verify_email" -> set { it.copy(askVerify = true) }
             e.code == "profile_required" -> set { it.copy(phase = SocialPhase.NeedsProfile) }
             // The first load failed: there is nothing to show, so say so and offer a retry.
             _state.value.phase == SocialPhase.Loading -> set { it.copy(phase = SocialPhase.Offline(e.message ?: "Couldn't reach the server.")) }
@@ -134,7 +149,8 @@ class SocialController(
         val matches = api.matches()
         val plans = api.plans(_state.value.planFilter)
         val mine = api.plans(null, mine = true)
-        set { it.copy(matches = matches, plans = plans, myPlans = mine, plansLoaded = true) }
+        val sparks = sparksNow(api)
+        set { it.copy(matches = matches, matchesLoaded = true, plans = plans, myPlans = mine, plansLoaded = true, sparks = sparks) }
     }
 
     /** Reloads the deck, plans and chats, e.g. when the app comes back to the front. */
@@ -166,6 +182,39 @@ class SocialController(
     override fun signIn(email: String, password: String) {
         run { api -> signedIn(api.signIn(email, password).token) }
     }
+
+    override fun forgotPassword(email: String) {
+        run { api ->
+            api.forgotPassword(email)
+            set { it.copy(resetFor = email) }
+        }
+    }
+
+    override fun resetPassword(email: String, code: String, password: String) {
+        run { api ->
+            signedIn(api.resetPassword(email, code, password).token)
+            set { it.copy(resetFor = null) }
+        }
+    }
+
+    override fun cancelReset() = set { it.copy(resetFor = null) }
+
+    override fun sendEmailCode() {
+        run { api ->
+            api.sendEmailCode()
+            say("Sent. Check your inbox, and spam.")
+        }
+    }
+
+    override fun verifyEmail(code: String) {
+        run { api ->
+            val me = api.verifyEmail(code)
+            set { it.copy(me = me, askVerify = false) }
+            say("Your email is confirmed.")
+        }
+    }
+
+    override fun dismissVerify() = set { it.copy(askVerify = false) }
 
     // ---- photos and profile ----
 
@@ -256,8 +305,12 @@ class SocialController(
             return
         }
         synchronized(swiped) { swiped += id }
-        set { it.copy(deck = it.deck.filterNot { c -> c.id == id }, likesLeft = if (like) it.likesLeft - 1 else it.likesLeft) }
-        scope.launch {
+        // Only a pass can be taken back, and only the last one.
+        set { it.copy(deck = it.deck.filterNot { c -> c.id == id }, likesLeft = if (like) it.likesLeft - 1 else it.likesLeft, passed = card.takeUnless { like }) }
+        // In order: a pass has to reach the server before it can be taken back.
+        val before = lastSwipe
+        lastSwipe = scope.launch {
+            before?.join()
             val url = serverUrl ?: return@launch
             try {
                 val reply = withContext(io) { SocialApi(url, prefs.token).swipe(id, like) }
@@ -273,11 +326,33 @@ class SocialController(
                 if (e.code == "daily_limit" || e.status == 0) {
                     // Not recorded: put the card back on top.
                     synchronized(swiped) { swiped -= id }
-                    set { it.copy(deck = listOf(card) + it.deck, likesLeft = if (e.code == "daily_limit") 0 else it.likesLeft + (if (like) 1 else 0)) }
+                    set { it.copy(passed = null, deck = listOf(card) + it.deck, likesLeft = if (e.code == "daily_limit") 0 else it.likesLeft + (if (like) 1 else 0)) }
                 }
                 fail(e)
             }
             if (_state.value.deck.size < 4) refreshDeck()
+        }
+    }
+
+    override fun rewind() {
+        val card = _state.value.passed ?: return
+        set { it.copy(passed = null, deck = listOf(card) + it.deck.filterNot { c -> c.id == card.id }) }
+        synchronized(swiped) { swiped -= card.id }
+        val before = lastSwipe
+        lastSwipe = scope.launch {
+            before?.join()
+            run(busy = false) { api ->
+                try {
+                    api.rewind()
+                } catch (e: SocialException) {
+                    // Too late, or it never landed. If the pass stands, the card goes again.
+                    if (e.code == "nothing_to_rewind") {
+                        synchronized(swiped) { swiped += card.id }
+                        set { it.copy(deck = it.deck.filterNot { c -> c.id == card.id }) }
+                    }
+                    throw e
+                }
+            }.join()
         }
     }
 
@@ -294,6 +369,56 @@ class SocialController(
         }
     }
 
+    /** The sparks now, or what's on screen if someone tapped one while the answer was on its way. */
+    private fun sparksNow(api: SocialApi): List<Spark> {
+        val before = sparkEdits.get()
+        val fresh = api.sparks()
+        return if (sparkEdits.get() == before) fresh else _state.value.sparks
+    }
+
+    override fun refreshSparks() {
+        run(busy = false) { api ->
+            val sparks = sparksNow(api)
+            set { it.copy(sparks = sparks) }
+        }
+    }
+
+    override fun setSpark(hobby: String, on: Boolean) {
+        sparkEdits.incrementAndGet()
+        // Shown at once; the server's count settles it.
+        set { s ->
+            s.copy(sparks = s.sparks.map { if (it.hobby == hobby && it.mine != on) it.copy(mine = on, interested = (it.interested + if (on) 1 else -1).coerceAtLeast(0)) else it })
+        }
+        run(busy = false) { api ->
+            val sparks = try {
+                api.setSpark(hobby, on)
+            } catch (e: SocialException) {
+                runCatching { api.sparks() }.onSuccess { real -> set { it.copy(sparks = real) } }
+                throw e
+            } finally {
+                // Once more at the end: a refresh that began meanwhile may have been answered first.
+                sparkEdits.incrementAndGet()
+            }
+            set { it.copy(sparks = sparks) }
+        }
+    }
+
+    override fun openPerson(id: String) {
+        run { api ->
+            val p = api.person(id)
+            set { it.copy(person = p) }
+        }
+    }
+
+    override fun closePerson() = set { it.copy(person = null) }
+
+    override fun refreshPassport() {
+        run(busy = false) { api ->
+            val p = api.passport()
+            set { it.copy(passport = p) }
+        }
+    }
+
     override fun openPlan(id: String) {
         run { api -> set { it.copy(openPlan = api.plan(id)) } }
     }
@@ -303,7 +428,8 @@ class SocialController(
     private fun planChanged(api: SocialApi, detail: PlanDetail, message: String? = null) {
         val plans = api.plans(_state.value.planFilter)
         val mine = api.plans(null, mine = true)
-        set { it.copy(openPlan = detail, plans = plans, myPlans = mine, plansLoaded = true) }
+        val sparks = sparksNow(api)
+        set { it.copy(openPlan = detail, plans = plans, myPlans = mine, plansLoaded = true, sparks = sparks) }
         message?.let { say(it) }
     }
 
@@ -336,7 +462,7 @@ class SocialController(
     override fun refreshChats() {
         run(busy = false) { api ->
             val matches = api.matches()
-            set { it.copy(matches = matches) }
+            set { it.copy(matches = matches, matchesLoaded = true) }
         }
     }
 
@@ -350,16 +476,15 @@ class SocialController(
         )
     }
 
-    override fun openThread(matchId: String) {
+    /** Runs [fetch] every few seconds under [key] until it's closed or the server refuses. */
+    private fun poll(key: String, fetch: (SocialApi) -> Unit) {
         synchronized(threadJobs) {
-            threadJobs.remove(matchId)?.cancel()
-            threadJobs[matchId] = scope.launch {
+            threadJobs.remove(key)?.cancel()
+            threadJobs[key] = scope.launch {
                 while (isActive) {
                     val url = serverUrl ?: break
                     try {
-                        val after = _state.value.threads[matchId]?.lastOrNull()?.id ?: 0L
-                        val fresh = withContext(io) { SocialApi(url, prefs.token).messages(matchId, after) }
-                        merge(matchId, fresh)
+                        withContext(io) { fetch(SocialApi(url, prefs.token)) }
                     } catch (e: SocialException) {
                         if (e.status != 0) {
                             fail(e)
@@ -372,18 +497,79 @@ class SocialController(
         }
     }
 
-    override fun closeThread(matchId: String) {
-        synchronized(threadJobs) { threadJobs.remove(matchId)?.cancel() }
+    private fun stopPoll(key: String) {
+        synchronized(threadJobs) { threadJobs.remove(key)?.cancel() }
     }
+
+    override fun openThread(matchId: String) = poll(matchId) { api ->
+        merge(matchId, api.messages(matchId, _state.value.threads[matchId]?.lastOrNull()?.id ?: 0L))
+    }
+
+    override fun closeThread(matchId: String) = stopPoll(matchId)
+
+    private fun mergePlan(planId: String, fresh: List<PlanMessage>) = set { s ->
+        if (fresh.isEmpty()) return@set s
+        s.copy(planChats = s.planChats + (planId to (s.planChats[planId].orEmpty() + fresh).distinctBy { it.id }.sortedBy { it.id }))
+    }
+
+    override fun openPlanChat(id: String) = poll(id) { api -> mergePlan(id, api.planChat(id, _state.value.planChats[id]?.lastOrNull()?.id ?: 0L)) }
+
+    override fun closePlanChat(id: String) = stopPoll(id)
 
     private fun stopThreads() = synchronized(threadJobs) {
         threadJobs.values.forEach { it.cancel() }
         threadJobs.clear()
     }
 
+    private fun outbox(thread: String, f: (List<Outgoing>) -> List<Outgoing>) = set { s ->
+        val next = f(s.outbox[thread].orEmpty())
+        s.copy(outbox = if (next.isEmpty()) s.outbox - thread else s.outbox + (thread to next))
+    }
+
+    /**
+     * Shows [text] in the chat at once and sends it. If it doesn't get there it stays, marked,
+     * to send again or throw away. Messages in one chat go in the order they were written.
+     */
+    private fun post(thread: String, text: String, key: Long = System.nanoTime(), send: (SocialApi) -> Unit) {
+        outbox(thread) { list -> if (list.any { it.key == key }) list.map { if (it.key == key) it.copy(failed = false) else it } else list + Outgoing(key, text) }
+        unsent[key] = send
+        val lock = synchronized(sendLocks) { sendLocks.getOrPut(thread) { Mutex() } }
+        scope.launch {
+            lock.withLock {
+                val url = serverUrl ?: return@withLock
+                try {
+                    withContext(io) { send(SocialApi(url, prefs.token)) }
+                    unsent.remove(key)
+                    outbox(thread) { list -> list.filterNot { it.key == key } }
+                } catch (e: SocialException) {
+                    outbox(thread) { list -> list.map { if (it.key == key) it.copy(failed = true) else it } }
+                    // Offline says so on the message itself; a refusal has a reason worth reading.
+                    if (e.status != 0) fail(e)
+                }
+            }
+        }
+    }
+
     override fun send(matchId: String, body: String) {
-        if (body.isBlank()) return
-        run(busy = false) { api -> merge(matchId, listOf(api.send(matchId, body.trim()))) }
+        val text = body.trim()
+        if (text.isEmpty()) return
+        post(matchId, text) { api -> merge(matchId, listOf(api.send(matchId, text))) }
+    }
+
+    override fun sayInPlan(id: String, body: String) {
+        val text = body.trim()
+        if (text.isEmpty()) return
+        post(id, text) { api -> mergePlan(id, listOf(api.sayInPlan(id, text))) }
+    }
+
+    override fun resend(thread: String, key: Long) {
+        val send = unsent[key] ?: return
+        post(thread, "", key, send)
+    }
+
+    override fun discard(thread: String, key: Long) {
+        unsent.remove(key)
+        outbox(thread) { list -> list.filterNot { it.key == key } }
     }
 
     override fun invite(matchId: String, planId: String) {
@@ -407,6 +593,10 @@ class SocialController(
             matches = s.matches.filterNot { it.id in gone },
             threads = s.threads - gone,
             newMatch = s.newMatch?.takeIf { it.other.id != userId },
+            passed = s.passed?.takeIf { it.id != userId },
+            person = null,
+            outbox = s.outbox - gone,
+            planChats = s.planChats.mapValues { (_, lines) -> lines.filterNot { it.from.id == userId } },
         )
     }
 
@@ -415,14 +605,24 @@ class SocialController(
             api.block(userId)
             forget(userId)
             say("Blocked. You won't see each other again.")
+            plansAfterBlock(api)
         }
     }
 
-    override fun report(userId: String, reason: String) {
+    /** A block takes each of you off the other's plans, so what's on screen may have changed. */
+    private fun plansAfterBlock(api: SocialApi) {
+        val open = _state.value.openPlan?.plan?.id?.let { id -> runCatching { api.plan(id) }.getOrNull() }
+        val plans = api.plans(_state.value.planFilter)
+        val mine = api.plans(null, mine = true)
+        set { it.copy(openPlan = open, plans = plans, myPlans = mine) }
+    }
+
+    override fun report(userId: String, kind: ReportKind, reason: String, shareChat: Boolean) {
         run { api ->
-            api.report(userId, reason)
+            api.report(ReportInput(userId, reason, kind, shareChat))
             forget(userId)
-            say("Reported and blocked. Thank you for telling us.")
+            say("Reported and blocked. Our team will look at it.")
+            plansAfterBlock(api)
         }
     }
 

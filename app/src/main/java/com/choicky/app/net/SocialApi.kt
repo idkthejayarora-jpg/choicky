@@ -1,30 +1,38 @@
 package com.choicky.app.net
 
-import com.choicky.core.social.Updates
 import com.choicky.core.Stat
 import com.choicky.core.social.ApiError
 import com.choicky.core.social.AttendanceInput
 import com.choicky.core.social.AuthReply
 import com.choicky.core.social.Deck
 import com.choicky.core.social.Filters
+import com.choicky.core.social.ForgotPassword
 import com.choicky.core.social.LocationInput
 import com.choicky.core.social.MatchSummary
 import com.choicky.core.social.Me
 import com.choicky.core.social.Message
 import com.choicky.core.social.MessageInput
+import com.choicky.core.social.Passport
 import com.choicky.core.social.PhotoList
 import com.choicky.core.social.PhotoOrder
 import com.choicky.core.social.PlanDetail
 import com.choicky.core.social.PlanInput
+import com.choicky.core.social.PlanMessage
+import com.choicky.core.social.PlanMessageInput
 import com.choicky.core.social.PlanSummary
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.PublicProfile
 import com.choicky.core.social.ReportInput
+import com.choicky.core.social.ResetPassword
 import com.choicky.core.social.SignIn
 import com.choicky.core.social.SignUp
+import com.choicky.core.social.Spark
+import com.choicky.core.social.SparkInput
 import com.choicky.core.social.SwipeInput
 import com.choicky.core.social.SwipeReply
+import com.choicky.core.social.Updates
 import com.choicky.core.social.UserRef
+import com.choicky.core.social.VerifyEmail
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
@@ -52,9 +60,15 @@ class SocialApi(baseUrl: String, private val token: String?) {
 
     fun signUp(email: String, password: String): AuthReply = call("POST", "/api/auth/signup", SignUp(email, password))
     fun signIn(email: String, password: String): AuthReply = call("POST", "/api/auth/signin", SignIn(email, password))
+    /** Emails a code to set a new password, if there's an account. */
+    fun forgotPassword(email: String): Unit = call("POST", "/api/auth/forgot", ForgotPassword(email))
+    fun resetPassword(email: String, code: String, password: String): AuthReply = call("POST", "/api/auth/reset", ResetPassword(email, code, password))
     fun logout(): Unit = call("POST", "/api/auth/logout", NONE)
 
     fun me(): Me = call("GET", "/api/me", NONE)
+    fun passport(): Passport = call("GET", "/api/me/passport", NONE)
+    fun sendEmailCode(): Unit = call("POST", "/api/me/email/code", NONE)
+    fun verifyEmail(code: String): Me = call("POST", "/api/me/email/verify", VerifyEmail(code))
     fun saveProfile(input: ProfileInput): Me = call("PUT", "/api/me/profile", input)
     fun saveFilters(filters: Filters): Me = call("PUT", "/api/me/filters", filters)
     fun setLocation(at: LocationInput): Unit = call("PUT", "/api/me/location", at)
@@ -69,6 +83,8 @@ class SocialApi(baseUrl: String, private val token: String?) {
 
     fun deck(): Deck = call("GET", "/api/discover", NONE)
     fun swipe(to: String, like: Boolean): SwipeReply = call("POST", "/api/swipes", SwipeInput(to, like))
+    /** Takes back the last pass; answers with the card. */
+    fun rewind(): PublicProfile = call("POST", "/api/swipes/rewind", NONE)
     fun person(id: String): PublicProfile = call("GET", "/api/people/${enc(id)}", NONE)
 
     fun matches(): List<MatchSummary> = call("GET", "/api/matches", NONE)
@@ -86,6 +102,10 @@ class SocialApi(baseUrl: String, private val token: String?) {
         }
         return call("GET", "/api/plans$q", NONE)
     }
+    fun sparks(): List<Spark> = call("GET", "/api/sparks", NONE)
+    fun setSpark(hobby: String, on: Boolean): List<Spark> = call("PUT", "/api/sparks/${enc(hobby)}", SparkInput(on))
+    fun planChat(id: String, after: Long): List<PlanMessage> = call("GET", "/api/plans/${enc(id)}/chat?after=$after", NONE)
+    fun sayInPlan(id: String, body: String): PlanMessage = call("POST", "/api/plans/${enc(id)}/chat", PlanMessageInput(body))
     fun plan(id: String): PlanDetail = call("GET", "/api/plans/${enc(id)}", NONE)
     fun hostPlan(input: PlanInput): PlanDetail = call("POST", "/api/plans", input)
     fun join(id: String): PlanDetail = call("POST", "/api/plans/${enc(id)}/join", NONE)
@@ -96,7 +116,7 @@ class SocialApi(baseUrl: String, private val token: String?) {
         call("POST", "/api/plans/${enc(id)}/attendance", AttendanceInput(present))
 
     fun block(user: String): Unit = call("POST", "/api/blocks", UserRef(user))
-    fun report(user: String, reason: String): Unit = call("POST", "/api/reports", ReportInput(user, reason))
+    fun report(input: ReportInput): Unit = call("POST", "/api/reports", input)
 
     private inline fun <reified I, reified O> call(method: String, path: String, body: I?): O {
         val json = body?.let { SocialJson.encodeToString(serializer<I>(), it).toByteArray() }

@@ -85,6 +85,14 @@ class ClientContractTest {
         }
     }
 
+    private fun until(what: String, ok: () -> Boolean) {
+        val end = System.nanoTime() + 10_000_000_000
+        while (!ok()) {
+            if (System.nanoTime() > end) fail("timed out waiting: $what")
+            Thread.sleep(20)
+        }
+    }
+
     private fun profile(name: String, gender: Gender, hobbies: List<String>) = ProfileInput(
         name, "1996-08-21", gender, LookingFor.RELATIONSHIP, null, "pune", hobbies,
         Prompts.all.take(3).map { Answer(it.id, "Bouldering, by a mile") },
@@ -163,6 +171,92 @@ class ClientContractTest {
         ben.await("blocked") { it.matches.isEmpty() && it.notice?.text?.startsWith("Blocked") == true }
         asha.refreshChats()
         asha.await("asha's side cleared") { it.matches.isEmpty() }
+    }
+
+    @Test
+    fun a_pass_taken_back_a_spark_a_plan_chat_and_a_report_with_its_conversation() {
+        val hobbies = listOf("bouldering", "books", "pottery")
+        val (asha, _) = signedUp("asha@example.com", profile("Asha", Gender.WOMAN, hobbies), Gender.MAN)
+        val (ben, _) = signedUp("ben@example.com", profile("Ben", Gender.MAN, hobbies), Gender.WOMAN)
+        val (cal, _) = signedUp("cal@example.com", profile("Cal", Gender.MAN, hobbies), Gender.WOMAN)
+
+        // Passed by mistake, taken back at once: the card returns, and the server has forgotten the pass.
+        val card = ben.state.value.deck.single()
+        ben.swipe(card.id, like = false)
+        assertEquals(card.id, ben.state.value.passed?.id)
+        ben.rewind()
+        assertNull(ben.state.value.passed)
+        assertEquals(listOf(card.id), ben.state.value.deck.map { it.id })
+        ben.swipe(card.id, like = true)
+        ben.await("liked") { it.likesLeft == SocialLimits.DAILY_LIKES - 1 && it.deck.isEmpty() }
+        assertNull(ben.state.value.passed, "a like can't be taken back")
+        // The count above is the app's own; wait for the like itself, which follows the pass and its undoing.
+        until("his like lands") { services.db!!.tx { exists("SELECT 1 FROM swipes WHERE liked") } }
+        asha.refreshDeck()
+        val him = asha.await("ben in deck") { s -> s.deck.any { it.name == "Ben" } }.deck.first { it.name == "Ben" }
+        asha.swipe(him.id, like = true)
+        val match = asha.await("match") { it.matches.isNotEmpty() }.matches.single()
+
+        // Three people in for pottery: enough for a group.
+        for (c in listOf(asha, ben, cal)) {
+            c.refreshSparks()
+            c.await("sparks") { s -> s.sparks.any { it.hobby == "pottery" } }
+            c.setSpark("pottery", true)
+            c.await("in") { s -> s.sparks.any { it.hobby == "pottery" && it.mine } }
+        }
+        until("all three are in") { services.db!!.tx { one("SELECT count(*) FROM sparks") { it.getInt(1) } } == 3 }
+        // They tapped within the same few milliseconds, so each saw only some of the others. A refresh, as on opening Plans.
+        cal.refreshSparks()
+        cal.await("a group") { s -> s.sparks.any { it.hobby == "pottery" && it.ready && it.interested == 3 } }
+
+        // Asha hosts it; Ben joins, and they talk in its chat.
+        val starts = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES)
+        asha.hostPlan(PlanInput("pottery", "Sunday pottery", starts.toString(), "Baner", "The Mud House", 6))
+        val plan = asha.await("hosted") { it.openPlan != null }.openPlan!!.plan.id
+        assertTrue(asha.state.value.sparks.none { it.hobby == "pottery" }, "the plan answers the spark")
+        ben.joinPlan(plan)
+        ben.await("joined") { it.openPlan?.plan?.joined == true }
+        ben.openPlanChat(plan)
+        asha.sayInPlan(plan, "Wear old clothes")
+        ben.await("line arrives") { s -> s.planChats[plan]?.map { it.body } == listOf("Wear old clothes") }
+        asha.await("sent") { it.outbox.isEmpty() && it.planChats[plan]?.size == 1 }
+        ben.closePlanChat(plan)
+        ben.openPerson(asha.state.value.me!!.userId)
+        assertEquals("Asha", ben.await("her profile") { it.person != null }.person!!.name)
+
+        // Ben writes something rude; Asha reports him with the conversation, and he's off her plan.
+        ben.refreshChats()
+        ben.await("ben's match") { it.matches.isNotEmpty() }
+        ben.send(match.id, "Something rude")
+        ben.await("sent") { it.outbox.isEmpty() && it.threads[match.id]?.size == 1 }
+        asha.report(him.id, com.choicky.core.social.ReportKind.HARASSMENT, "", shareChat = true)
+        asha.await("gone") { it.matches.isEmpty() && it.openPlan?.plan?.going == 1 }
+        val report = services.admin!!.reports("open", 0, 10).rows.single()
+        assertEquals(listOf("Something rude"), services.moderation!!.chat(report.id).map { it.body })
+    }
+
+    @Test
+    fun a_message_that_cant_be_sent_is_kept_to_send_again() {
+        val hobbies = listOf("bouldering", "books", "pottery")
+        val (asha, _) = signedUp("asha@example.com", profile("Asha", Gender.WOMAN, hobbies), Gender.MAN)
+        val (ben, _) = signedUp("ben@example.com", profile("Ben", Gender.MAN, hobbies), Gender.WOMAN)
+        ben.swipe(ben.state.value.deck.single().id, like = true)
+        ben.await("liked") { it.likesLeft == SocialLimits.DAILY_LIKES - 1 }
+        asha.refreshDeck()
+        asha.swipe(asha.await("card") { it.deck.isNotEmpty() }.deck.single().id, like = true)
+        val match = asha.await("match") { it.matches.isNotEmpty() }.matches.single().id
+
+        val port = base.substringAfterLast(':').toInt()
+        server.stop(100, 500)
+        asha.send(match, "Bring chalk?")
+        asha.send(match, "And tape")
+        val stuck = asha.await("both failed") { s -> s.outbox[match]?.size == 2 && s.outbox[match]!!.all { it.failed } }.outbox[match]!!
+        assertEquals(listOf("Bring chalk?", "And tape"), stuck.map { it.body }, "nothing written is lost")
+
+        server = embeddedServer(CIO, port = port, host = "127.0.0.1") { choicky(services) }.start(wait = false)
+        asha.resend(match, stuck[0].key)
+        asha.discard(match, stuck[1].key)
+        asha.await("sent on the second try") { s -> s.outbox.isEmpty() && s.threads[match]?.map { it.body } == listOf("Bring chalk?") }
     }
 
     @Test
