@@ -181,6 +181,12 @@ object SocialLimits {
     const val HOBBIES_MAX = 10
     const val DAILY_LIKES = 30
     const val DECK_SIZE = 20
+
+    /** Someone you passed can come round again after this long, if they're still around. */
+    const val PASS_DAYS = 45L
+
+    /** How long the last pass can be taken back. */
+    const val REWIND_MINUTES = 10L
     const val MESSAGE_MAX = 1000
     const val PLAN_TITLE_MIN = 3
     const val PLAN_TITLE_MAX = 60

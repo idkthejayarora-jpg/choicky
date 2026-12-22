@@ -361,4 +361,64 @@ private val MIGRATIONS = listOf(
     """
     ALTER TABLE messages ADD COLUMN plan_id uuid REFERENCES plans(id) ON DELETE SET NULL
     """.trimIndent(),
+    // 8: moderation. An account can be suspended (out, everywhere) or held (out of Discover until
+    // someone looks), and reports carry what they're about and what was decided. An email that was
+    // suspended and then deleted stays out, kept only as a hash.
+    """
+    ALTER TABLE users ADD COLUMN suspended_at timestamptz;
+    ALTER TABLE users ADD COLUMN suspended_for text;
+    ALTER TABLE users ADD COLUMN held_at timestamptz;
+    ALTER TABLE reports ADD COLUMN kind text NOT NULL DEFAULT 'OTHER';
+    ALTER TABLE reports ADD COLUMN met boolean NOT NULL DEFAULT false;
+    ALTER TABLE reports ADD COLUMN chat jsonb;
+    ALTER TABLE reports ADD COLUMN status text NOT NULL DEFAULT 'OPEN';
+    ALTER TABLE reports ADD COLUMN resolved_at timestamptz;
+    ALTER TABLE reports ADD COLUMN note text;
+    CREATE INDEX reports_open ON reports(reported) WHERE status = 'OPEN';
+    CREATE TABLE banned_emails (
+        email_hash text PRIMARY KEY,
+        at timestamptz NOT NULL
+    )
+    """.trimIndent(),
+    // 9: codes sent by email, to confirm an address or set a new password.
+    """
+    ALTER TABLE users ADD COLUMN email_verified_at timestamptz;
+    CREATE TABLE email_codes (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        purpose text NOT NULL,
+        code_hash text NOT NULL,
+        expires_at timestamptz NOT NULL,
+        attempts int NOT NULL DEFAULT 0,
+        sent_at timestamptz NOT NULL,
+        window_start timestamptz NOT NULL,
+        sends int NOT NULL,
+        PRIMARY KEY (user_id, purpose)
+    )
+    """.trimIndent(),
+    // 10: a pass comes round again after a while; an unmatch never does ([closed]). Passes on someone
+    // who had liked back are indistinguishable from old unmatches, so those stay closed too.
+    // Plus sparks ("I'm in" for a hobby nobody is hosting) and each plan's group chat.
+    """
+    ALTER TABLE swipes ADD COLUMN closed boolean NOT NULL DEFAULT false;
+    UPDATE swipes s SET closed = true WHERE NOT s.liked
+        AND EXISTS (SELECT 1 FROM swipes o WHERE o.from_id = s.to_id AND o.to_id = s.from_id AND o.liked);
+    CREATE INDEX swipes_from_time ON swipes(from_id, created_at);
+    CREATE TABLE sparks (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        hobby text NOT NULL,
+        created_at timestamptz NOT NULL,
+        answered_at timestamptz,
+        answered_by uuid REFERENCES plans(id) ON DELETE SET NULL,
+        PRIMARY KEY (user_id, hobby)
+    );
+    CREATE INDEX sparks_hobby ON sparks(hobby, created_at);
+    CREATE TABLE plan_messages (
+        id bigserial PRIMARY KEY,
+        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        sender uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body text NOT NULL,
+        created_at timestamptz NOT NULL
+    );
+    CREATE INDEX plan_messages_plan ON plan_messages(plan_id, id)
+    """.trimIndent(),
 )

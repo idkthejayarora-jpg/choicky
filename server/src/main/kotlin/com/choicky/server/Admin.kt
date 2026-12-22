@@ -8,6 +8,7 @@ import com.choicky.core.social.Hobbies
 import com.choicky.core.social.LookingFor
 import com.choicky.core.social.Prompts
 import com.choicky.core.social.Religion
+import com.choicky.core.social.ReportKind
 import com.choicky.core.social.SocialLimits
 import com.choicky.core.social.ageOn
 import io.ktor.http.ContentDisposition
@@ -15,6 +16,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.request.receive
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
@@ -22,6 +24,7 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
+import io.ktor.server.routing.post
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -39,7 +42,8 @@ import java.util.UUID
 /*
  * The admin console's API: the app's vitals and its data, for the person running Choicky.
  * Everything here needs the ADMIN_TOKEN from the server's environment; without one set,
- * the whole API answers 404. Message contents are never exposed, only counts.
+ * the whole API answers 404. Message contents are never exposed, only counts, with one
+ * exception: a conversation its own reporter chose to send with their report.
  */
 
 // ------------------------------------------------------------------ what it returns
@@ -90,6 +94,10 @@ data class AdminCounts(
     val reports: Int,
     val reports7d: Int,
     val deletedAccountsKept: Int,
+    /** Waiting for a decision. */
+    val reportsOpen: Int = 0,
+    val suspended: Int = 0,
+    val held: Int = 0,
 )
 
 @Serializable
@@ -128,6 +136,10 @@ data class AdminUser(
     val reportsAgainst: Int,
     /** The hidden reliability score, 0 to 100; 50 is a newcomer. */
     val credit: Double,
+    val suspendedAt: String? = null,
+    val suspendedFor: String? = null,
+    /** Out of Discover because enough people reported them, until someone decides. */
+    val heldAt: String? = null,
 )
 
 @Serializable
@@ -173,7 +185,22 @@ data class AdminReport(
     val reportedId: String? = null,
     val reportedName: String? = null,
     val reportedEmail: String? = null,
+    val kind: String = "",
+    /** They had matched, or been on a plan together. */
+    val met: Boolean = false,
+    /** OPEN, UPHELD or DISMISSED. */
+    val status: String = "OPEN",
+    val resolvedAt: String? = null,
+    val note: String? = null,
+    /** The reporter sent the conversation with it; read it at /reports/{id}/chat. */
+    val hasChat: Boolean = false,
 )
+
+@Serializable
+data class DecisionInput(val verdict: String, val note: String = "")
+
+@Serializable
+data class SuspendInput(val reason: String = "")
 
 // ------------------------------------------------------------------ queries
 
@@ -226,7 +253,10 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
                  (SELECT count(*) FROM blocks) AS blocks,
                  (SELECT count(*) FROM reports) AS reports,
                  (SELECT count(*) FROM reports WHERE created_at > ?) AS reports_7,
-                 (SELECT count(*) FROM deleted_accounts) AS deleted_kept""",
+                 (SELECT count(*) FROM deleted_accounts) AS deleted_kept,
+                 (SELECT count(*) FROM reports WHERE status = 'OPEN') AS reports_open,
+                 (SELECT count(*) FROM users WHERE suspended_at IS NOT NULL) AS suspended,
+                 (SELECT count(*) FROM users WHERE held_at IS NOT NULL) AS held""",
             SocialLimits.PHOTOS_MIN, d1, d7, d30, d1, d7, d30, d7, d1, now, now, d7,
         ) { r ->
             AdminCounts(
@@ -240,6 +270,7 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
                 planJoins = r.getInt("plan_joins"), verifiedAttendances = r.getInt("attended"),
                 blocks = r.getInt("blocks"), reports = r.getInt("reports"), reports7d = r.getInt("reports_7"),
                 deletedAccountsKept = r.getInt("deleted_kept"),
+                reportsOpen = r.getInt("reports_open"), suspended = r.getInt("suspended"), held = r.getInt("held"),
             )
         }!!
     }
@@ -307,8 +338,15 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
         AdminPage(total, offset, plansWhere(where, args, order, offset, limit))
     }
 
-    fun reports(offset: Int, limit: Int): AdminPage<AdminReport> = db.tx {
-        AdminPage(one("SELECT count(*) FROM reports") { it.getInt(1) } ?: 0, offset, reportsWhere("true", emptyList(), offset, limit))
+    /** [status] open (the most serious kinds first, then oldest), decided, or all (newest first). */
+    fun reports(status: String, offset: Int, limit: Int): AdminPage<AdminReport> = db.tx {
+        val where = when (status) {
+            "open" -> "r.status = 'OPEN'"
+            "decided" -> "r.status <> 'OPEN'"
+            else -> "true"
+        }
+        val order = if (status == "open") "(CASE r.kind WHEN 'UNDERAGE' THEN 0 WHEN 'UNSAFE' THEN 1 WHEN 'HARASSMENT' THEN 1 WHEN 'SEXUAL' THEN 1 ELSE 2 END), r.id" else "r.id DESC"
+        AdminPage(one("SELECT count(*) FROM reports r WHERE $where") { it.getInt(1) } ?: 0, offset, reportsWhere(where, emptyList(), offset, limit, order))
     }
 
     fun photo(id: UUID): ByteArray = db.tx { one("SELECT data FROM photos WHERE id = ?", id) { it.getBytes(1) } } ?: throw notFound()
@@ -323,11 +361,15 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
     // ---- helpers
 
     private class UserRow(
+        val suspendedAt: Instant?, val suspendedFor: String?, val heldAt: Instant?,
         val id: UUID, val email: String?, val signedUp: Instant, val lastActive: Instant, val name: String?, val born: LocalDate?,
         val gender: String?, val city: String?, val lookingFor: String?, val photos: Int, val matches: Int, val plans: Int, val reported: Int,
     )
 
+    private fun ResultSet.maybeInstant(col: String): Instant? = getObject(col, java.time.OffsetDateTime::class.java)?.toInstant()
+
     private fun userRow(r: ResultSet) = UserRow(
+        suspendedAt = r.maybeInstant("suspended_at"), suspendedFor = r.getString("suspended_for"), heldAt = r.maybeInstant("held_at"),
         id = r.uuid("id"), email = r.getString("email"), signedUp = r.instant("created_at"), lastActive = r.instant("last_active"),
         name = r.getString("name"), born = r.getObject("birth_date", LocalDate::class.java), gender = r.getString("gender"),
         city = r.getString("city"), lookingFor = r.getString("looking_for"), photos = r.getInt("photo_count"),
@@ -347,6 +389,7 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
                 signedUpAt = u.signedUp.toString(), lastActiveAt = u.lastActive.toString(),
                 photos = u.photos, matches = u.matches, plans = u.plans, reportsAgainst = u.reported,
                 credit = Math.round((credit[u.id] ?: Credit.NEUTRAL) * 10) / 10.0,
+                suspendedAt = u.suspendedAt?.toString(), suspendedFor = u.suspendedFor, heldAt = u.heldAt?.toString(),
             )
         }
     }
@@ -370,13 +413,13 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
         )
     }
 
-    private fun Tx.reportsWhere(where: String, args: List<Any>, offset: Int, limit: Int): List<AdminReport> = query(
-        """SELECT r.id, r.created_at, r.reason, r.reporter, rp.name AS reporter_name, r.reported, dp.name AS reported_name, du.email AS reported_email
+    private fun Tx.reportsWhere(where: String, args: List<Any>, offset: Int, limit: Int, order: String = "r.id DESC"): List<AdminReport> = query(
+        """SELECT r.id, r.kind, r.met, r.status, r.resolved_at, r.note, r.chat IS NOT NULL AS has_chat, r.created_at, r.reason, r.reporter, rp.name AS reporter_name, r.reported, dp.name AS reported_name, du.email AS reported_email
            FROM reports r
            LEFT JOIN profiles rp ON rp.user_id = r.reporter
            LEFT JOIN profiles dp ON dp.user_id = r.reported
            LEFT JOIN users du ON du.id = r.reported
-           WHERE $where ORDER BY r.id DESC OFFSET ? LIMIT ?""",
+           WHERE $where ORDER BY $order OFFSET ? LIMIT ?""",
         *(args + listOf(offset, limit)).toTypedArray(),
     ) { r ->
         AdminReport(
@@ -384,11 +427,14 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
             reporterId = r.getObject("reporter", UUID::class.java)?.toString(), reporterName = r.getString("reporter_name"),
             reportedId = r.getObject("reported", UUID::class.java)?.toString(), reportedName = r.getString("reported_name"),
             reportedEmail = r.getString("reported_email"),
+            kind = r.getString("kind").let { k -> ReportKind.entries.firstOrNull { it.name == k }?.label ?: k },
+            met = r.getBoolean("met"), status = r.getString("status"), resolvedAt = r.maybeInstant("resolved_at")?.toString(),
+            note = r.getString("note"), hasChat = r.getBoolean("has_chat"),
         )
     }
 
     companion object {
-        private const val USER_SELECT = """SELECT u.id, u.email, u.created_at, u.last_active, p.name, p.birth_date, p.gender, p.city, p.looking_for,
+        private const val USER_SELECT = """SELECT u.id, u.email, u.created_at, u.last_active, u.suspended_at, u.suspended_for, u.held_at, p.name, p.birth_date, p.gender, p.city, p.looking_for,
               (SELECT count(*) FROM photos ph WHERE ph.user_id = u.id) AS photo_count,
               (SELECT count(*) FROM matches m WHERE m.a = u.id OR m.b = u.id) AS match_count,
               (SELECT count(*) FROM plan_members pm WHERE pm.user_id = u.id) AS plan_count,
@@ -498,7 +544,39 @@ internal fun Route.adminRoutes(s: Services) {
     }
     get("/reports") {
         call.requireAdmin(s)
-        call.respond(io { s.need(s.admin).reports(call.int("offset", 0, 0..Int.MAX_VALUE), call.int("limit", 50, 1..200)) })
+        val status = call.request.queryParameters["status"] ?: "all"
+        call.respond(io { s.need(s.admin).reports(status, call.int("offset", 0, 0..Int.MAX_VALUE), call.int("limit", 50, 1..200)) })
+    }
+    get("/reports/{id}/chat") {
+        call.requireAdmin(s)
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw notFound()
+        val lines = io { s.need(s.moderation).chat(id) }
+        adminLog.info("admin read the conversation sent with report {}", id)
+        call.respond(lines)
+    }
+    post("/reports/{id}") {
+        call.requireAdmin(s)
+        val id = call.parameters["id"]?.toLongOrNull() ?: throw notFound()
+        val body = call.receive<DecisionInput>()
+        val verdict = Verdict.entries.firstOrNull { it.name == body.verdict.uppercase() } ?: throw badRequest("Decide dismiss, uphold or suspend.")
+        io { s.need(s.moderation).decide(id, verdict, body.note) }
+        adminLog.info("admin decided report {}: {}", id, verdict)
+        call.respond(HttpStatusCode.NoContent)
+    }
+    post("/users/{id}/suspend") {
+        call.requireAdmin(s)
+        val id = call.parameters["id"]!!.toUuid()
+        val body = call.receive<SuspendInput>()
+        io { s.need(s.moderation).suspend(id, body.reason) }
+        adminLog.info("admin suspended account {}", id)
+        call.respond(HttpStatusCode.NoContent)
+    }
+    post("/users/{id}/reinstate") {
+        call.requireAdmin(s)
+        val id = call.parameters["id"]!!.toUuid()
+        io { s.need(s.moderation).reinstate(id) }
+        adminLog.info("admin reinstated account {}", id)
+        call.respond(HttpStatusCode.NoContent)
     }
     get("/export/{dataset}") {
         call.requireAdmin(s)
@@ -519,8 +597,8 @@ internal fun Route.adminRoutes(s: Services) {
             }
             "reports.csv" -> "reports" to io {
                 csv(
-                    listOf("id", "at", "reason", "reporter_id", "reporter_name", "reported_id", "reported_name", "reported_email"),
-                    store.reports(0, all.last).rows.map { listOf(it.id, it.at, it.reason, it.reporterId, it.reporterName, it.reportedId, it.reportedName, it.reportedEmail) },
+                    listOf("id", "at", "kind", "reason", "met", "status", "resolved_at", "note", "reporter_id", "reporter_name", "reported_id", "reported_name", "reported_email"),
+                    store.reports("all", 0, all.last).rows.map { listOf(it.id, it.at, it.kind, it.reason, it.met, it.status, it.resolvedAt, it.note, it.reporterId, it.reporterName, it.reportedId, it.reportedName, it.reportedEmail) },
                 )
             }
             else -> throw notFound()

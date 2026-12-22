@@ -117,7 +117,8 @@ class PhotoStore(private val db: Db) {
     /** The JPEG, if [viewer] may see its owner: themselves, or anyone neither has blocked. */
     fun bytes(viewer: UUID, id: UUID): ByteArray = db.tx {
         one(
-            """SELECT ph.data FROM photos ph WHERE ph.id = ? AND (ph.user_id = ? OR NOT EXISTS (
+            """SELECT ph.data FROM photos ph JOIN users u ON u.id = ph.user_id
+               WHERE ph.id = ? AND u.suspended_at IS NULL AND (ph.user_id = ? OR NOT EXISTS (
                  SELECT 1 FROM blocks b WHERE (b.blocker = ? AND b.blocked = ph.user_id) OR (b.blocker = ph.user_id AND b.blocked = ?)))""",
             id, viewer, viewer, viewer,
         ) { it.getBytes(1) }

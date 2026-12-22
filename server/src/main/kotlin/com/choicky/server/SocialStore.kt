@@ -18,12 +18,17 @@ import com.choicky.core.social.LookingFor
 import com.choicky.core.social.MatchSummary
 import com.choicky.core.social.Me
 import com.choicky.core.social.Message
+import com.choicky.core.social.NewPlanMessages
 import com.choicky.core.social.PairFacts
+import com.choicky.core.social.Passport
 import com.choicky.core.social.Person
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.PublicProfile
 import com.choicky.core.social.Religion
+import com.choicky.core.social.ReportInput
+import com.choicky.core.social.ReportKind
 import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.Stamp
 import com.choicky.core.social.SwipeInput
 import com.choicky.core.social.SwipeReply
 import com.choicky.core.social.Tie
@@ -45,7 +50,7 @@ import kotlinx.serialization.json.Json
 private const val NOT_BLOCKED = """NOT EXISTS (SELECT 1 FROM blocks b
     WHERE (b.blocker = ? AND b.blocked = p.user_id) OR (b.blocker = p.user_id AND b.blocked = ?))"""
 
-private const val PROFILE_COLUMNS = "p.*, u.last_active, u.filters AS user_filters"
+private const val PROFILE_COLUMNS = "p.*, u.last_active, u.created_at AS joined_at, u.filters AS user_filters"
 
 /** A message with the plan it invites to, if any. */
 private const val MESSAGE_SELECT = """SELECT msg.id, msg.sender, msg.body, msg.created_at, msg.plan_id,
@@ -72,11 +77,19 @@ private data class Row(
     val answers: List<Answer>,
     val filters: Filters?,
     val lastActive: Instant,
+    val joined: Instant,
 ) {
     val complete: Boolean get() = gender != null
 }
 
-class SocialStore(private val db: Db, private val clock: Clock, private val zone: ZoneId, private val json: Json) {
+class SocialStore(
+    private val db: Db,
+    private val clock: Clock,
+    private val zone: ZoneId,
+    private val json: Json,
+    /** Whether the server can send email; without it nobody can be asked to confirm an address. */
+    private val mail: Boolean = false,
+) {
     private fun now(): Instant = Instant.now(clock)
     private fun today(): LocalDate = LocalDate.now(clock.withZone(zone))
     private fun startOfToday(): Instant = today().atStartOfDay(zone).toInstant()
@@ -84,8 +97,8 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
     // ---- me, profile, filters, location ----
 
     fun me(user: UUID): Me = db.tx {
-        val (email, storedFilters) = one("SELECT email, filters FROM users WHERE id = ?", user) {
-            (it.getString("email") ?: "") to it.getString("filters")
+        val (email, storedFilters, verified) = one("SELECT email, filters, email_verified_at FROM users WHERE id = ?", user) {
+            Triple(it.getString("email") ?: "", it.getString("filters"), it.getObject("email_verified_at") != null)
         } ?: throw notFound()
         val p = profileRow(user)?.takeIf { it.complete }
         val filters = storedFilters?.let { json.decodeFromString(Filters.serializer(), it) }
@@ -100,6 +113,24 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
             filters = filters,
             located = p?.lat != null,
             likesLeft = likesLeft(user),
+            emailVerified = verified || !mail,
+        )
+    }
+
+    /** What [user] has done off the phone: only plans that others who were there confirmed. */
+    fun passport(user: UUID): Passport = db.tx {
+        val stamps = query(
+            """SELECT pl.hobby, count(*) AS n, max(pl.starts_at) AS last FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id
+               WHERE a.user_id = ? GROUP BY pl.hobby ORDER BY max(pl.starts_at) DESC""",
+            user,
+        ) { Stamp(it.getString("hobby"), it.getInt("n"), it.instant("last").atZone(zone).toLocalDate().toString()) }
+        Passport(
+            plans = stamps.sumOf { it.times },
+            hosted = one("SELECT count(*) FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id WHERE a.user_id = ? AND pl.host_id = ?", user, user) { it.getInt(1) } ?: 0,
+            people = one(
+                "SELECT count(DISTINCT b.user_id) FROM plan_attendance a JOIN plan_attendance b ON b.plan_id = a.plan_id AND b.user_id <> a.user_id WHERE a.user_id = ?", user,
+            ) { it.getInt(1) } ?: 0,
+            stamps = stamps,
         )
     }
 
@@ -149,7 +180,6 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         return me(user)
     }
 
-    /** Snapped to about a kilometre before it's stored. */
     /**
      * Starts the wait before women-only plans open up again. Someone who is no
      * longer a woman leaves the women-only plans they joined, and the ones they
@@ -166,6 +196,7 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         update("UPDATE plans SET cancelled = true, cancelled_at = ? WHERE host_id = ? AND audience = 'WOMEN' AND starts_at > ? AND NOT cancelled", now(), user, now())
     }
 
+    /** Snapped to about a kilometre before it's stored. */
     fun setLocation(user: UUID, lat: Double, lng: Double) = db.tx {
         if (lat !in -90.0..90.0 || lng !in -180.0..180.0 || lat.isNaN() || lng.isNaN()) throw badRequest("That location isn't valid.")
         val n = update("UPDATE profiles SET lat = ?, lng = ? WHERE user_id = ?", Geo.coarse(lat), Geo.coarse(lng), user)
@@ -183,8 +214,12 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
     /**
      * The next cards: everyone in your city who fits your filters and whose
      * filters you fit, minus anyone you've swiped, matched or blocked, ranked
-     * by [Discovery.rank]. The whole city pool counts toward how rare each
-     * hobby is, including people you've already seen.
+     * by [Discovery.rank] and dealt by [Discovery.deal]. The whole city pool
+     * counts toward how rare each hobby is, including people you've already seen.
+     *
+     * A pass lasts [SocialLimits.PASS_DAYS]: in a young city, passing for ever would
+     * empty the deck for good. Someone who passed on you lately isn't shown either,
+     * since a like for them would go nowhere.
      */
     fun discover(viewer: UUID): Deck = db.tx {
         val me = completeRow(viewer) ?: throw profileRequired()
@@ -195,12 +230,15 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
                WHERE p.city = ? AND p.user_id <> ? AND p.looking_for IS NOT NULL AND p.gender IS NOT NULL
                  AND jsonb_array_length(p.answers) >= ?
                  AND (SELECT count(*) FROM photos ph WHERE ph.user_id = p.user_id) >= ?
+                 AND u.suspended_at IS NULL AND u.held_at IS NULL
                  AND $NOT_BLOCKED
                ORDER BY u.last_active DESC
                LIMIT 2000""",
             me.city, viewer, SocialLimits.PROMPTS, SocialLimits.PHOTOS_MIN, viewer, viewer,
         ) { rowOf(it) }
-        val seen = query("SELECT to_id FROM swipes WHERE from_id = ?", viewer) { it.uuid("to_id") }.toSet() +
+        val passes = now().minus(java.time.Duration.ofDays(SocialLimits.PASS_DAYS))
+        val seen = query("SELECT to_id FROM swipes WHERE from_id = ? AND (liked OR closed OR created_at > ?)", viewer, passes) { it.uuid("to_id") }.toSet() +
+            query("SELECT from_id FROM swipes WHERE to_id = ? AND NOT liked AND (closed OR created_at > ?)", viewer, passes) { it.uuid("from_id") } +
             query("SELECT CASE WHEN a = ? THEN b ELSE a END AS other FROM matches WHERE a = ? OR b = ?", viewer, viewer, viewer) { it.uuid("other") }
         val likedMe = query("SELECT from_id FROM swipes WHERE to_id = ? AND liked", viewer) { it.uuid("from_id") }.toSet()
         val ties = planTies(viewer, now())
@@ -212,11 +250,11 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
             PairFacts(likedViewer = id in likedMe, tie = ties[id]?.tie ?: Tie.NONE)
         }
             .filter { UUID.fromString(it.person.id) !in seen }
-            .take(SocialLimits.DECK_SIZE)
+            .let { Discovery.deal(it, SocialLimits.DECK_SIZE) }
         val photos = photosFor(ranked.map { UUID.fromString(it.person.id) })
         val cards = ranked.map { r ->
             val row = byId.getValue(r.person.id)
-            publicOf(row, me, photos[row.id].orEmpty(), km = r.km, ties = ties)
+            publicOf(row, me, photos[row.id].orEmpty(), km = r.km, ties = ties).copy(sharedHobbies = r.shared, why = r.why)
         }
         Deck(cards, likesLeft(viewer))
     }
@@ -234,19 +272,45 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         if (!readyForDiscover(me)) throw discoverSetup()
         val them = visibleRow(viewer, to)?.takeIf { it.complete && readyForDiscover(it) } ?: throw notFound()
         // A retry of a swipe that already landed answers the same way instead of failing.
-        val earlier = one("SELECT liked FROM swipes WHERE from_id = ? AND to_id = ?", viewer, to) { it.getBoolean(1) }
+        // One they passed long enough ago has come round again, so it's a new decision.
+        val earlier = one(
+            "SELECT liked FROM swipes WHERE from_id = ? AND to_id = ? AND (liked OR closed OR created_at > ?)",
+            viewer, to, now().minus(java.time.Duration.ofDays(SocialLimits.PASS_DAYS)),
+        ) { it.getBoolean(1) }
         if (earlier != null) return@tx SwipeReply(matchWith(viewer, to)?.let { summaryOf(it, viewer, me) }, likesLeft(viewer))
+        if (exists("SELECT 1 FROM users WHERE id = ? AND held_at IS NOT NULL", to)) throw notFound()
         if (!Discovery.mutual(personOf(me), personOf(them))) throw forbidden("This profile isn't available to you.", "not_eligible")
         if (input.like) {
             if (likesLeft(viewer) <= 0) throw tooMany("That's today's ${SocialLimits.DAILY_LIKES} likes. More tomorrow.", "daily_limit")
         }
-        update("INSERT INTO swipes (from_id, to_id, liked, created_at) VALUES (?, ?, ?, ?)", viewer, to, input.like, now())
+        update(
+            """INSERT INTO swipes (from_id, to_id, liked, created_at) VALUES (?, ?, ?, ?)
+               ON CONFLICT (from_id, to_id) DO UPDATE SET liked = excluded.liked, created_at = excluded.created_at""",
+            viewer, to, input.like, now(),
+        )
         val match = if (input.like && exists("SELECT 1 FROM swipes WHERE from_id = ? AND to_id = ? AND liked", to, viewer)) {
             summaryOf(createMatch(viewer, to), viewer, me)
         } else {
             null
         }
         SwipeReply(match, likesLeft(viewer))
+    }
+
+    /**
+     * Takes back the last swipe, if it was a pass in the last [SocialLimits.REWIND_MINUTES]
+     * minutes, and returns the card. Likes stay: the other person may already have been told.
+     */
+    fun rewind(viewer: UUID): PublicProfile = db.tx {
+        val me = completeRow(viewer) ?: throw profileRequired()
+        val nothing = conflict("There's nothing to take back.", "nothing_to_rewind")
+        val (to, liked) = one(
+            "SELECT to_id, liked OR closed AS keep FROM swipes WHERE from_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1 FOR UPDATE",
+            viewer, now().minus(java.time.Duration.ofMinutes(SocialLimits.REWIND_MINUTES)),
+        ) { it.uuid("to_id") to it.getBoolean("keep") } ?: throw nothing
+        if (liked) throw nothing
+        val p = visibleRow(viewer, to)?.takeIf { it.complete } ?: throw nothing
+        update("DELETE FROM swipes WHERE from_id = ? AND to_id = ?", viewer, to)
+        publicOf(p, me, ids(to))
     }
 
     private fun Tx.createMatch(x: UUID, y: UUID): UUID {
@@ -281,12 +345,13 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         ) { it.uuid("id") }.mapNotNull { summaryOf(it, viewer, me, ties) }
     }
 
-    /** Unmatching also records a pass, so they don't come back in discovery. */
+    /** Unmatching also records a pass that never lapses, so neither comes back in the other's deck. */
     fun unmatch(viewer: UUID, matchId: UUID) = db.tx {
         val other = matchOther(viewer, matchId)
         update("DELETE FROM matches WHERE id = ?", matchId)
         update(
-            "INSERT INTO swipes (from_id, to_id, liked, created_at) VALUES (?, ?, false, ?) ON CONFLICT (from_id, to_id) DO UPDATE SET liked = false",
+            """INSERT INTO swipes (from_id, to_id, liked, created_at, closed) VALUES (?, ?, false, ?, true)
+               ON CONFLICT (from_id, to_id) DO UPDATE SET liked = false, closed = true""",
             viewer, other, now(),
         )
     }
@@ -326,33 +391,61 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
 
     // ---- safety ----
 
-    fun block(viewer: UUID, other: UUID) = db.tx {
+    fun block(viewer: UUID, other: UUID) = db.tx { block(viewer, other) }
+
+    /**
+     * Hides two people from each other, ends their match, and takes each off plans the other is
+     * hosting, at no cost to either. On someone else's plan both stay, and whoever blocked is
+     * told in the plan (see [com.choicky.core.social.PlanDetail.blockedGoing]).
+     */
+    private fun Tx.block(viewer: UUID, other: UUID) {
         if (other == viewer) throw badRequest("You can't block yourself.")
         if (!exists("SELECT 1 FROM users WHERE id = ?", other)) throw notFound()
         update("INSERT INTO blocks (blocker, blocked) VALUES (?, ?) ON CONFLICT DO NOTHING", viewer, other)
         update("DELETE FROM matches WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)", viewer, other, other, viewer)
+        for ((host, member) in listOf(viewer to other, other to viewer)) {
+            val left = query(
+                """DELETE FROM plan_members m USING plans pl
+                   WHERE pl.id = m.plan_id AND pl.host_id = ? AND m.user_id = ? AND pl.starts_at > ? RETURNING pl.id AS id""",
+                host, member, now(),
+            ) { it.uuid("id") }
+            // The one who was blocked hears "you're no longer on it", as when any host removes someone.
+            if (member == other) left.forEach {
+                update("INSERT INTO plan_removals (plan_id, user_id, removed_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", it, member, now())
+            }
+        }
     }
 
     /**
-     * Reporting always blocks too, so the reporter never has to see them again
-     * while the report waits. A report from someone who actually dealt with
-     * them (a match, or a plan together) also costs them credit, once per
-     * reporter. Reports from strangers who only saw a card don't, so a group
-     * can't sink someone they've never met.
+     * Reporting always blocks too, so the reporter never has to see them again while the report
+     * waits for someone to decide it ([ModerationStore]). It costs the reported person nothing
+     * until it's upheld, but enough separate reports take them out of Discover meanwhile.
+     * Blocking ends the match and deletes its messages, so with [ReportInput.shareChat] the
+     * latest are kept with the report first; without it, nobody ever reads them.
      */
-    fun report(viewer: UUID, other: UUID, reason: String) {
-        val r = reason.trim()
-        if (r.isEmpty() || r.length > SocialLimits.REPORT_MAX) throw badRequest("Say briefly what happened (up to ${SocialLimits.REPORT_MAX} characters).")
-        val dealtWith = db.tx {
-            matchWith(viewer, other) != null || exists(
+    fun report(viewer: UUID, other: UUID, input: ReportInput) {
+        val r = input.reason.trim()
+        // A kind says enough by itself; "something else" needs a word on what.
+        if (r.length > SocialLimits.REPORT_MAX || (r.isEmpty() && input.kind == ReportKind.OTHER)) {
+            throw badRequest("Say briefly what happened (up to ${SocialLimits.REPORT_MAX} characters).")
+        }
+        db.tx {
+            val match = matchWith(viewer, other)
+            val met = match != null || exists(
                 "SELECT 1 FROM plan_members a JOIN plan_members b ON b.plan_id = a.plan_id WHERE a.user_id = ? AND b.user_id = ?",
                 viewer, other,
             )
-        }
-        block(viewer, other)
-        db.tx {
-            update("INSERT INTO reports (reporter, reported, reason) VALUES (?, ?, ?)", viewer, other, r)
-            if (dealtWith) credit(other, CreditKind.REPORTED, "by:$viewer", now())
+            val chat = if (match == null || !input.shareChat) null else query(
+                """SELECT p.name, msg.body, msg.created_at FROM messages msg JOIN profiles p ON p.user_id = msg.sender
+                   WHERE msg.match_id = ? ORDER BY msg.id DESC LIMIT $REPORTED_LINES""",
+                match,
+            ) { ReportedLine(it.getString("name"), it.getString("body"), it.instant("created_at").toString()) }.reversed().ifEmpty { null }
+            block(viewer, other)
+            update(
+                "INSERT INTO reports (reporter, reported, reason, kind, met, chat, created_at) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?)",
+                viewer, other, r.ifEmpty { input.kind.label }, input.kind, met, chat?.let { json.encodeToString(reportedLines, it) }, now(),
+            )
+            holdIfNeeded(other, now())
         }
     }
 
@@ -361,6 +454,7 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
      * hosted plans. Only the registration record (email and dates) is kept, for [REGISTRATION_KEPT].
      */
     fun deleteAccount(viewer: UUID) = db.tx {
+        keepBan(viewer, now())
         update(
             """INSERT INTO deleted_accounts (user_id, email, signed_up_at, deleted_at)
                SELECT id, email, created_at, ? FROM users WHERE id = ? ON CONFLICT (user_id) DO NOTHING""",
@@ -378,8 +472,9 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
 
     /**
      * What happened for [viewer] after [since], for the app to tell them while it's closed: new
-     * matches, messages from each match, plans of theirs cancelled or that they were removed
-     * from, and a count of likes. Blocked people never appear. [since] is held to the last week,
+     * matches, messages from each match and in the chats of their plans, plans of theirs
+     * cancelled or that they were removed from, sparks that became a group or a plan, and a
+     * count of likes. Blocked people never appear. [since] is held to the last week,
      * so an app that wakes after months doesn't get a flood.
      */
     fun updates(viewer: UUID, since: Instant): Updates = db.tx {
@@ -416,7 +511,15 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
                  AND NOT EXISTS (SELECT 1 FROM blocks bl WHERE (bl.blocker = ? AND bl.blocked = s.from_id) OR (bl.blocker = s.from_id AND bl.blocked = ?))""",
             viewer, from, viewer, viewer,
         ) { it.getInt(1) } ?: 0
-        Updates(now.toString(), matches, messages, cancelled + removed, likes)
+        val chats = query(
+            """SELECT pl.id, pl.title, count(*) AS n, (array_agg(p.name ORDER BY pm.id DESC))[1] AS who, (array_agg(pm.body ORDER BY pm.id DESC))[1] AS last
+               FROM plan_messages pm JOIN plans pl ON pl.id = pm.plan_id JOIN profiles p ON p.user_id = pm.sender
+               JOIN plan_members me ON me.plan_id = pl.id AND me.user_id = ?
+               WHERE pm.sender <> ? AND pm.created_at > ? AND $NOT_BLOCKED
+               GROUP BY pl.id, pl.title ORDER BY max(pm.id)""",
+            viewer, viewer, from, viewer, viewer,
+        ) { NewPlanMessages(it.uuid("id").toString(), it.getString("title"), it.getInt("n"), it.getString("who"), it.getString("last")) }
+        Updates(now.toString(), matches, messages, cancelled + removed, likes, chats, sparkedSince(viewer, from, now), readySince(viewer, from, now))
     }
 
     // ---- helpers ----
@@ -432,6 +535,9 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
     companion object {
         /** IT Rules 2021, rule 3(1)(h): registration details stay 180 days after an account is deleted. */
         val REGISTRATION_KEPT: java.time.Duration = java.time.Duration.ofDays(180)
+
+        /** How many of the latest messages go with a report, when the reporter shares them. */
+        private const val REPORTED_LINES = 50
     }
 
     private fun parseId(s: String): UUID = runCatching { UUID.fromString(s) }.getOrElse { throw notFound() }
@@ -449,7 +555,7 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
 
     /** Their profile, unless either of you blocked the other or they have none. */
     private fun Tx.visibleRow(viewer: UUID, id: UUID): Row? = one(
-        "SELECT $PROFILE_COLUMNS FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND $NOT_BLOCKED",
+        "SELECT $PROFILE_COLUMNS FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND u.suspended_at IS NULL AND $NOT_BLOCKED",
         id, viewer, viewer,
     ) { rowOf(it) }
 
@@ -482,6 +588,7 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
             filters = r.filters ?: defaultFilters(r),
             lastActiveMillis = r.lastActive.toEpochMilli(),
             credit = credit ?: Credit.NEUTRAL,
+            joinedMillis = r.joined.toEpochMilli(),
         )
     }
 
@@ -535,6 +642,7 @@ class SocialStore(private val db: Db, private val clock: Clock, private val zone
         answers = json.decodeFromString(answersJson, rs.getString("answers")),
         filters = rs.getString("user_filters")?.let { json.decodeFromString(Filters.serializer(), it) },
         lastActive = rs.instant("last_active"),
+        joined = rs.instant("joined_at"),
     )
 
     private fun messageOf(rs: ResultSet) = Message(

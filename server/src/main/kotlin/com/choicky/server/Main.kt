@@ -4,17 +4,22 @@ import com.choicky.core.Stat
 import com.choicky.core.social.ApiError
 import com.choicky.core.social.AttendanceInput
 import com.choicky.core.social.Filters
+import com.choicky.core.social.ForgotPassword
 import com.choicky.core.social.LocationInput
 import com.choicky.core.social.MessageInput
 import com.choicky.core.social.PhotoOrder
 import com.choicky.core.social.PlanInput
+import com.choicky.core.social.PlanMessageInput
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.ReportInput
+import com.choicky.core.social.ResetPassword
 import com.choicky.core.social.SignIn
 import com.choicky.core.social.SignUp
 import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.SparkInput
 import com.choicky.core.social.SwipeInput
 import com.choicky.core.social.UserRef
+import com.choicky.core.social.VerifyEmail
 import io.ktor.http.CacheControl
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -63,6 +68,12 @@ import kotlinx.coroutines.withContext
 import io.ktor.utils.io.readRemaining
 import kotlinx.io.readByteArray
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import org.slf4j.LoggerFactory
 
 val apiJson = Json {
@@ -85,6 +96,9 @@ class Services(
     val adminKey: AdminKey? = null,
     val clock: Clock = Clock.systemUTC(),
     val zone: ZoneId = ZoneId.of("Asia/Kolkata"),
+    val sparks: SparkStore? = null,
+    val moderation: ModerationStore? = null,
+    val certFingerprints: List<String> = emptyList(),
     /** Railway's deploy details, shown in the admin console. */
     val commit: String? = null,
     val region: String? = null,
@@ -102,8 +116,15 @@ data class Config(
     val adminToken: String? = null,
     val commit: String? = null,
     val region: String? = null,
+    /** Email, for confirming addresses and new passwords: a Resend API key, and who it's from. Both or neither. */
+    val resendKey: String? = null,
+    val mailFrom: String? = null,
+    /** SHA-256 fingerprints of the app's signing certificates, so Android opens shared links in the app. */
+    val certFingerprints: List<String> = emptyList(),
 ) {
     companion object {
+        private val CERT = Regex("([0-9A-F]{2}:){31}[0-9A-F]{2}")
+
         fun fromEnv(env: Map<String, String> = System.getenv()): Config {
             fun v(k: String) = env[k]?.trim()?.ifEmpty { null }
             return Config(
@@ -115,12 +136,15 @@ data class Config(
                 adminToken = v("ADMIN_TOKEN"),
                 commit = v("RAILWAY_GIT_COMMIT_SHA"),
                 region = v("RAILWAY_REPLICA_REGION"),
+                resendKey = v("RESEND_API_KEY"),
+                mailFrom = v("MAIL_FROM"),
+                certFingerprints = v("ANDROID_CERT_SHA256").orEmpty().split(',', ' ', '\n').map { it.trim().uppercase() }.filter { CERT.matches(it) },
             )
         }
     }
 }
 
-fun services(cfg: Config, clock: Clock = Clock.systemUTC()): Services {
+fun services(cfg: Config, clock: Clock = Clock.systemUTC(), mail: Mailer? = null): Services {
     val log = LoggerFactory.getLogger("choicky")
     val db = cfg.databaseUrl?.let { Db.connectWhenReady(it, log = log::warn) }
     if (db == null) log.warn("DATABASE_URL is not set: serving the landing page only; the API answers 503.")
@@ -128,11 +152,16 @@ fun services(cfg: Config, clock: Clock = Clock.systemUTC()): Services {
         if (t.length >= AdminKey.MIN_LENGTH) AdminKey(t)
         else null.also { log.warn("ADMIN_TOKEN is shorter than {} characters, so the admin console stays off.", AdminKey.MIN_LENGTH) }
     }
+    val mailer = mail ?: if (cfg.resendKey != null && cfg.mailFrom != null) ResendMailer(cfg.resendKey, cfg.mailFrom) else null
+    if (db != null && mailer == null) log.warn("RESEND_API_KEY and MAIL_FROM aren't set: nobody can reset a password or confirm an email.")
     return Services(
         db = db,
-        auth = db?.let { AuthService(it, clock, Passwords(cfg.passwordIterations)) },
-        social = db?.let { SocialStore(it, clock, cfg.zone, apiJson) },
-        plans = db?.let { PlanStore(it, clock) },
+        auth = db?.let { AuthService(it, clock, Passwords(cfg.passwordIterations), mailer) },
+        social = db?.let { SocialStore(it, clock, cfg.zone, apiJson, mail = mailer != null) },
+        plans = db?.let { PlanStore(it, clock, hostsNeedEmail = mailer != null) },
+        sparks = db?.let { SparkStore(it, clock) },
+        moderation = db?.let { ModerationStore(it, clock, apiJson) },
+        certFingerprints = cfg.certFingerprints,
         photos = db?.let { PhotoStore(it) },
         siteDir = cfg.siteDir,
         fontsDir = cfg.fontsDir,
@@ -219,7 +248,13 @@ fun Application.choicky(s: Services) {
     routing {
         get("/healthz") { call.respondText("ok") }
         get("/api/health") {
-            call.respond(mapOf("api" to "ok", "database" to if (s.db != null) "ok" else "missing"))
+            // Asks the database, rather than assuming: this is what says whether accounts work.
+            val database = when {
+                s.db == null -> "missing"
+                runCatching { io { s.db.tx { one("SELECT 1") { it.getInt(1) } } } }.isSuccess -> "ok"
+                else -> "unreachable"
+            }
+            call.respond(mapOf("api" to "ok", "database" to database))
         }
 
         route("/api") {
@@ -231,6 +266,15 @@ fun Application.choicky(s: Services) {
                 post("/auth/signin") {
                     val body = call.receive<SignIn>()
                     call.respond(io { s.need(s.auth).signIn(body.email, body.password) })
+                }
+                post("/auth/forgot") {
+                    val body = call.receive<ForgotPassword>()
+                    io { s.need(s.auth).forgot(body.email) }
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                post("/auth/reset") {
+                    val body = call.receive<ResetPassword>()
+                    call.respond(io { s.need(s.auth).reset(body.email, body.code, body.password) })
                 }
             }
             rateLimit(RateLimitName("api")) {
@@ -263,6 +307,11 @@ fun Application.choicky(s: Services) {
             }
         }
 
+        // Lets Android open shared plan links in the app without asking; see Config.certFingerprints.
+        get("/.well-known/assetlinks.json") {
+            call.respondText(assetLinks(s.certFingerprints), ContentType.Application.Json)
+        }
+
         // The admin console's short address.
         get("/admin") { call.respondRedirect("/admin.html") }
 
@@ -289,10 +338,36 @@ fun Application.choicky(s: Services) {
     }
 }
 
+/** Digital Asset Links: which signed copies of the app may open this site's links. An empty list until they're set. */
+internal fun assetLinks(fingerprints: List<String>): String = buildJsonArray {
+    if (fingerprints.isNotEmpty()) addJsonObject {
+        putJsonArray("relation") { add("delegate_permission/common.handle_all_urls") }
+        putJsonObject("target") {
+            put("namespace", "android_app")
+            put("package_name", "com.choicky.app")
+            putJsonArray("sha256_cert_fingerprints") { fingerprints.forEach { add(it) } }
+        }
+    }
+}.toString()
+
 private fun Route.meRoutes(s: Services) {
     get("/me") {
         val me = call.user(s)
         call.respond(io { s.need(s.social).me(me) })
+    }
+    get("/me/passport") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.social).passport(me) })
+    }
+    post("/me/email/code") {
+        val me = call.user(s)
+        io { s.need(s.auth).sendVerification(me) }
+        call.respond(HttpStatusCode.NoContent)
+    }
+    post("/me/email/verify") {
+        val me = call.user(s)
+        val body = call.receive<VerifyEmail>()
+        call.respond(io { s.need(s.auth).verify(me, body.code); s.need(s.social).me(me) })
     }
     put("/me/profile") {
         val me = call.user(s)
@@ -324,7 +399,7 @@ private fun Route.meRoutes(s: Services) {
     post("/reports") {
         val me = call.user(s)
         val body = call.receive<ReportInput>()
-        io { s.need(s.social).report(me, body.user.toUuid(), body.reason) }
+        io { s.need(s.social).report(me, body.user.toUuid(), body) }
         call.respond(HttpStatusCode.NoContent)
     }
 }
@@ -364,6 +439,11 @@ private fun Route.peopleRoutes(s: Services) {
         val me = call.user(s)
         val body = call.receive<SwipeInput>()
         call.respond(io { s.need(s.social).swipe(me, body) })
+    }
+    // Takes back the last pass.
+    post("/swipes/rewind") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.social).rewind(me) })
     }
     get("/people/{id}") {
         val me = call.user(s)
@@ -432,6 +512,25 @@ private fun Route.planRoutes(s: Services) {
         val me = call.user(s)
         val body = call.receive<UserRef>()
         call.respond(io { s.need(s.plans).remove(me, call.param("id"), body.user.toUuid()) })
+    }
+    get("/plans/{id}/chat") {
+        val me = call.user(s)
+        val after = call.request.queryParameters["after"]?.toLongOrNull() ?: 0L
+        call.respond(io { s.need(s.plans).chat(me, call.param("id"), after) })
+    }
+    post("/plans/{id}/chat") {
+        val me = call.user(s)
+        val body = call.receive<PlanMessageInput>()
+        call.respond(io { s.need(s.plans).say(me, call.param("id"), body.body) })
+    }
+    get("/sparks") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.sparks).list(me) })
+    }
+    put("/sparks/{hobby}") {
+        val me = call.user(s)
+        val body = call.receive<SparkInput>()
+        call.respond(io { s.need(s.sparks).set(me, call.parameters["hobby"].orEmpty(), body.on) })
     }
     post("/plans/{id}/attendance") {
         val me = call.user(s)
