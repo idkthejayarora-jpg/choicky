@@ -110,6 +110,15 @@ class ServerTest : ServerHarness() {
     }
 
     @Test
+    fun made_up_addresses_dont_buy_unlimited_guesses() = run { c ->
+        suspend fun guess(from: String) = c.post("/api/auth/signin") { header("X-Forwarded-For", from); json(SignIn("nobody@example.com", "x")) }.status
+        assertEquals(20, (1..25).count { guess("203.0.113.7") == HttpStatusCode.Unauthorized }, "twenty a minute from one address")
+        val through = (1..AUTH_PER_MINUTE).count { guess("10.0.${it / 250}.${it % 250}") == HttpStatusCode.Unauthorized }
+        assertTrue(through < AUTH_PER_MINUTE, "and a ceiling for everyone together, whatever address they claim")
+        assertEquals(HttpStatusCode.TooManyRequests, guess("10.9.9.9"))
+    }
+
+    @Test
     fun photos_are_reencoded_limited_and_required() = run { c ->
         val a = c.signUp("cara@example.com")
         val notPhoto = c.upload(a.token, "hello".toByteArray())

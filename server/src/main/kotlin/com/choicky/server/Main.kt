@@ -204,6 +204,9 @@ private fun housekeepingEvery10Minutes(plans: PlanStore, social: SocialStore) {
         }, 1, 10, TimeUnit.MINUTES)
 }
 
+/** Far more than a city signing in at once needs, and about what one small server can hash. */
+internal const val AUTH_PER_MINUTE = 300
+
 internal suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
 fun Application.choicky(s: Services) {
@@ -230,6 +233,12 @@ fun Application.choicky(s: Services) {
         register(RateLimitName("auth")) {
             rateLimiter(limit = 20, refillPeriod = 1.minutes)
             requestKey { it.request.origin.remoteHost }
+        }
+        // The one above trusts the proxy's word for who's calling. This one trusts nobody: every
+        // sign-in, sign-up and code together, so faking addresses can't buy unlimited guesses.
+        register(RateLimitName("auth-all")) {
+            rateLimiter(limit = AUTH_PER_MINUTE, refillPeriod = 1.minutes)
+            requestKey { "all" }
         }
         register(RateLimitName("admin")) {
             rateLimiter(limit = 300, refillPeriod = 1.minutes)
@@ -258,7 +267,7 @@ fun Application.choicky(s: Services) {
         }
 
         route("/api") {
-            rateLimit(RateLimitName("auth")) {
+            rateLimit(RateLimitName("auth-all")) { rateLimit(RateLimitName("auth")) {
                 post("/auth/signup") {
                     val body = call.receive<SignUp>()
                     call.respond(io { s.need(s.auth).signUp(body.email, body.password) })
@@ -276,7 +285,7 @@ fun Application.choicky(s: Services) {
                     val body = call.receive<ResetPassword>()
                     call.respond(io { s.need(s.auth).reset(body.email, body.code, body.password) })
                 }
-            }
+            } }
             rateLimit(RateLimitName("api")) {
                 post("/auth/logout") {
                     val token = call.bearer() ?: throw unauthorized()
