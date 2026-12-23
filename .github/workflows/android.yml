@@ -40,8 +40,8 @@ jobs:
       - name: Game-engine unit tests
         run: ./gradlew :core:test --stacktrace
 
-      - name: Debug APK
-        run: ./gradlew :app:assembleSiteDebug --stacktrace
+      - name: Debug APK, and the release build the emulator tests
+        run: ./gradlew :app:assembleSiteDebug :app:assembleSiteSmoke --stacktrace
 
       # Two copies of one app (see productFlavors): the website's APK, which updates itself, and
       # Google Play's bundle, which mustn't.
@@ -103,7 +103,9 @@ jobs:
           path: |
             app/build/outputs/signing.txt
             app/build/outputs/apk/site/debug/*.apk
+            app/build/outputs/apk/site/smoke/*.apk
             app/build/outputs/apk/site/release/*.apk
+            app/build/outputs/mapping/siteRelease/mapping.txt
             app/build/outputs/bundle/playRelease/*.aab
           if-no-files-found: error
 
@@ -162,11 +164,11 @@ jobs:
         if: failure()
         run: docker logs landing; docker logs api
 
-  # Installs both APKs on an Android 14 emulator. The debug build runs against
-  # the real server and Postgres on this machine (10.0.2.2 from the emulator):
-  # sign up, build a profile, match by swiping, chat; then the screen-time
-  # nudge. The release build only checks its welcome screen. Screenshots are
-  # uploaded as the `smoke-screens` artifact.
+  # On an Android 14 emulator: the whole first day of a new user (sign up, build a profile, match,
+  # chat, plans, chores) on the "smoke" build, which is the release, optimised and all, pointed at
+  # the real server and Postgres on this machine (10.0.2.2 from the emulator). Then the screen-time
+  # nudge on the debug build, which lets the test set its limit, and the release's own welcome
+  # screen. Screenshots are uploaded as the `smoke-screens` artifact.
   smoke:
     name: Emulator smoke test
     needs: build
@@ -209,6 +211,7 @@ jobs:
       - name: Prepare APKs
         run: |
           ls -R out
+          cp out/apk/site/smoke/*.apk out/smoke.apk
           cp out/apk/site/debug/*.apk out/debug-smoke.apk
           cp out/apk/site/release/*.apk out/release-smoke.apk
 

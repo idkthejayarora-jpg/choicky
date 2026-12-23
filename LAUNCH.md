@@ -260,7 +260,8 @@ paying to be seen (it sells the pool to whoever pays); an activity feed.
 ## 6. What hasn't been checked
 
 - **A real phone.** Everything ran on an emulator with animations off. How swiping feels,
-  how fast the glass draws on a ₹10,000 phone, and how the battery fares are unknown.
+  how smoothly it runs on a ₹10,000 phone, and how the battery fares are unknown. 0.8 took out
+  the blur and the gradients and turned on optimised builds with that phone in mind.
 - **Push on a real phone.** The server's half is tested against a stand-in for Google, the
   app's half only compiles: it needs your Firebase project.
 - **The live server.** This work isn't deployed. Merging to `main` deploys it and runs

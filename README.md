@@ -4,7 +4,8 @@
 
 Choicky is an Android app for meeting people through hobbies: a mix of a
 hobby-first dating and friends app and a local plans app. It has a quiet,
-dark interface: warm black glass, cream text and one sand accent.
+dark, flat interface: cream on near-black, one typeface and one peach accent
+([docs/brand.md](docs/brand.md)).
 
 **Launching it:** [LAUNCH.md](LAUNCH.md) is the plan: what's ready, what only
 the owner can do, and in what order.
@@ -190,7 +191,8 @@ only a knock ("there's news"), never who or what: the phone then asks this serve
    the package name and your signing key's SHA-1.
 
 **Testing against another server.** Debug builds accept the address as an
-intent extra, which the emulator test uses:
+intent extra, and so does the `smoke` build, which is the release (optimised, not
+debuggable) that the emulator test runs on and that is never published:
 `adb shell am start -n com.choicky.app.debug/com.choicky.app.MainActivity --es server http://10.0.2.2:8080`
 (an empty value goes back to the built-in one). Release builds ignore it.
 

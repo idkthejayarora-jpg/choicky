@@ -3,9 +3,10 @@
 
     smoke.py <apk> <package> <out-dir>
 
-Debug build, with SMOKE_SERVER set (the CI job runs the real server and
-Postgres on the host; the emulator reaches it as 10.0.2.2), acts out the
-whole first day of a new user:
+Smoke build (the release, optimised the same way, that takes a test server's
+address), with SMOKE_SERVER set (the CI job runs the real server and Postgres on
+the host; the emulator reaches it as 10.0.2.2), acts out the whole first day of a
+new user:
 
   1. pointed at an address where nothing listens, signing up says it can't
      reach Choicky instead of hanging or crashing;
@@ -23,16 +24,18 @@ whole first day of a new user:
   5. "Send a message" opens the chat; a message goes out, the other
      person sees it through the API, and their reply shows up in the app;
      she then asks him to a plan from the chat, and he joins from its card;
-  6. the Plans and Profile tabs open; on the city's map she finds an area by name
+  6. the Plans and Profile tabs open; hosting a plan, she sets the clock by tapping an hour and
+     by turning it; on the city's map she finds an area by name
      and posts one of its ideas as it stands; Chores introduces itself once, she asks to come
      to one and is let in, which shows the place; then puts one up and lets someone in; she says which train she takes, and sees two others on it;
   7. a plan shared as a link: its page leaves the venue out, the link opens
      it in the app, and joining shows the venue, Directions, and sets two
      reminders; the people on it talk in its group chat; with the app in the background, a message from the match
      becomes a notification; after a force-stop the app comes back signed in;
-  8. with the nudge on and a 1-minute limit, a minute of YouTube makes the
-     background check post the screen-time notification;
-  9. nothing crashed along the way.
+  8. nothing crashed along the way.
+
+Debug build: the welcome screen, then with the nudge on and a 1-minute limit, a
+minute of YouTube makes the background check post the screen-time notification.
 
 Release build: the welcome screen appears (saying the build has no server,
 if none is baked in), survives a restart, and nothing crashes. A release
@@ -475,15 +478,34 @@ def make_third() -> str:
 
 
 def app_token() -> str:
-    """The debug app's session token, read from its private preferences."""
-    xml = sh(f"run-as {PKG} cat shared_prefs/social.xml", check=False)
-    m = re.search(r'<string name="token">([^<]+)</string>', xml)
-    if not m:
-        raise RuntimeError(f"no session token in the app's preferences: {xml[:300]!r}")
-    return m.group(1)
+    """A session of the app's own account, for what the test does on its behalf."""
+    return api("POST", "/api/auth/signin", body={"email": ME["email"], "password": ME["password"]})["token"]
 
 
 # ---------------------------------------------------------------- app flow
+
+def on_clock(degrees: float, radius: float) -> tuple[int, int]:
+    """A point on the clock that's on screen, in the units it's drawn in: 300 across, hours at 122, minutes at 79."""
+    from math import cos, radians, sin
+
+    n = find(r"Time")[-1]
+    x1, _, x2, _ = map(int, re.findall(r"\d+", n.get("bounds", "")))
+    x, y = center(n)
+    u = (x2 - x1) / 300
+    return round(x + sin(radians(degrees)) * radius * u), round(y - cos(radians(degrees)) * radius * u)
+
+
+def tap_clock(degrees: float) -> None:
+    x, y = on_clock(degrees, 122)
+    sh(f"input tap {x} {y}")
+    time.sleep(1.2)
+
+
+def turn_clock(start: float, end: float, radius: float = 122) -> None:
+    (x1, y1), (x2, y2) = on_clock(start, radius), on_clock(end, radius)
+    sh(f"input swipe {x1} {y1} {x2} {y2} 900")
+    time.sleep(1.2)
+
 
 def next_step(title: str) -> None:
     tap_text(r"Continue")
@@ -491,7 +513,7 @@ def next_step(title: str) -> None:
 
 
 def signup_profile() -> None:
-    """Sign-up's five steps (name, birthday, gender, city, hobbies), ending on Plans."""
+    """Sign-up's six steps (name, birthday, gender, city, areas, hobbies), ending on Plans."""
     wait_text(r"What.s your first name\?")
     shot("03_name")
     type_into(ME["name"])
@@ -540,6 +562,7 @@ def discover_until_photos() -> None:
     next_step(r"What are you looking for\?")
     tap_text(r"A relationship")
     next_step(r"Religion")
+    scroll_to(r"Prefer not to say")
     tap_text(r"Prefer not to say")
     next_step(r"Add your photos")
 
@@ -768,7 +791,7 @@ def report_sheet() -> None:
 def alerts(partner: str) -> None:
     """With the app in the background, a message from a match turns into a notification."""
     mid = api("GET", "/api/matches", partner)[0]["id"]
-    # Debug builds take --ei check_updates <seconds>: one background check that long from now.
+    # Test builds take --ei check_updates <seconds>: one background check that long from now.
     sh(f"am start -n {MAIN} --ei check_updates 12")
     time.sleep(2)
     sh("input keyevent 3")  # home: from here the app is in the background
@@ -813,24 +836,30 @@ def tabs(partner: str) -> None:
     sh("input swipe 360 500 360 1300 200")
     time.sleep(1)
     tap_text(r"Host a plan")
-    wait_text(r"Post")
+    wait_text(r"Post for tomorrow, 6:30 pm")
+    # By tapping an hour, then by taking the knob and turning it.
+    tap_clock(90)
+    wait_text(r"Post for tomorrow, 3:00 pm")
+    turn_clock(90, 210)
+    wait_text(r"Post for tomorrow, 7:00 pm")
     shot("13b_host")
+    log("clock: tapped to three, turned to seven")
     # Turning the phone rebuilds the screen: what's been filled in has to still be there.
-    tap_text(r"Use .*")
+    type_into("Evening chess and chai")
     title = lambda: next((n.get("text") or "" for n in fields(dump())), "")
     before = title()
     if len(before) < 8:
-        raise RuntimeError(f"the suggested title didn't fill the field: {before!r}")
+        raise RuntimeError(f"the title isn't in its field: {before!r}")
     sh("settings put system accelerometer_rotation 0")
     for turn in (1, 0):
         sh(f"settings put system user_rotation {turn}")
         time.sleep(4)
-    wait_text(r"Post")
+    wait_text(r"Post for tomorrow, 7:00 pm")
     if title() != before:
         raise RuntimeError(f"turning the phone lost the title: {before!r} became {title()!r}")
     log("hosting: the form survives turning the phone")
     sh("input keyevent 4")
-    wait_text(r"Your plans")
+    wait_text(r"Yours")
     tap_text(r"Profile")
     wait_text(r"Edit profile")
     shot("14_profile")
@@ -840,28 +869,28 @@ def atlas(partner: str) -> None:
     """The city's map: an area found by name, and one of its ideas posted as it stands."""
     tap_text(r"Plans")
     tap_text(r"Open the map")
-    wait_text(r"This month")
+    wait_text(r"Back to Plans")
     time.sleep(1.5)
     shot("19_map")
     # Dragged about and opened again: every one of these draws the coast afresh.
     for _ in range(3):
         for x1, y1, x2, y2 in ((500, 420, 200, 560), (200, 560, 520, 400), (360, 380, 360, 600), (360, 600, 360, 420)):
             sh(f"input swipe {x1} {y1} {x2} {y2} 350")
-        wait_text(r"This month")
+        wait_text(r"Back to Plans")
         sh("input keyevent 4")
         tap_text(r"Open the map")
-        wait_text(r"This month")
+        wait_text(r"Back to Plans")
     log("map: dragged about and reopened three times")
     type_into("prithvi")
     tap_text(r"Juhu")
     wait_text(r"Host here")
     time.sleep(1.5)
     shot("19a_area")
-    scroll_to(r"Host this")
-    tap_text(r"Host this")
-    wait_text(r"Post")
+    scroll_to(r"Host")
+    tap_text(r"Host")
+    wait_text(r"Post for .*")
     shot("19b_idea")
-    tap_text(r"Post")
+    tap_text(r"Post for .*")
     wait_text(r"Group chat", timeout=30)
     hosted = [p for p in api("GET", "/api/plans", partner) if p.get("place") == "juhu"]
     if len(hosted) != 1 or hosted[0].get("km") is None:
@@ -882,7 +911,7 @@ def chores(partner: str, third: str) -> None:
     cid = api("POST", "/api/chores", partner, body={
         "kind": "CAFE", "startsAt": ten, "minutes": 15, "area": "Bandra West", "place": "bandra", "venue": place, "note": "Waiting for the bank to open",
     })["chore"]["id"]
-    tap_text(r"Chores", settle=2.6)
+    tap_text(r"Chores", settle=0.8)
     shot("20_chores_intro_story")
     wait_text(r"Only a yes shows the place", timeout=30)
     time.sleep(1.5)
@@ -910,19 +939,24 @@ def chores(partner: str, third: str) -> None:
     wait_text(r"What are you doing anyway\?")
 
     tap_text(r"Post a chore")
-    wait_text(r"Not up yet")
+    wait_text(r"Put it up for .*")
     tap_text(r"Market run")
     if find(r"Today"):  # late in the evening, tomorrow is all it offers
         tap_text(r"Tomorrow")
-    wait_text(r"Tomorrow, 10:00 am")
-    scroll_to(r"Everyone who sees it sees the area.*")
+    # Ten on the clock; at night it isn't offered, so it's the morning. Then the quarter of an hour pulled out to a half.
+    tap_clock(300)
+    wait_text(r"Put it up for tomorrow, 10:00 to 10:15 am")
+    turn_clock(90, 180, radius=79)
+    wait_text(r"Put it up for tomorrow, 10:00 to 10:30 am")
+    shot("25a_chore_clock")
+    log("clock: ten to half past, tomorrow")
+    scroll_to(r"Only people you say yes to see the place\.")
     type_into("shivaji park", 0)  # by another of its names
     tap_text(r"Dadar")
     type_into("The gate by the flower stalls", 0)
     shot("25_post_chore")
-    scroll_to(r"Put it up")
-    tap_text(r"Put it up")
-    wait_text(r"Nobody yet\. We.ll tell you the moment someone asks\.", timeout=30)
+    tap_text(r"Put it up for .*")
+    wait_text(r"Nobody.s asked yet\..*", timeout=30)
     mine = next(c for c in api("GET", "/api/chores", partner)["open"] if c["place"] == "dadar")
     api("POST", f"/api/chores/{mine['id']}/ask", partner, body={"note": "I need tomatoes anyway"})
     wait_text(r"1 asking", timeout=30)  # her screen finds out by itself
@@ -941,9 +975,10 @@ def chores(partner: str, third: str) -> None:
     scroll_to(r"Same train")
     tap_text(r"Same train")
     wait_text(r"Say which train you take.*")
+    tap_text(r"Train")
     tap_text(r"Western line")
-    scroll_to(r"Add this train")
-    tap_text(r"Add this train")
+    scroll_to(r"Add the 8:30 am")
+    tap_text(r"Add the 8:30 am")
     wait_text(r"Just you so far", timeout=20)
     for token in (partner, third):
         api("PUT", "/api/commutes", token, body={"line": "wr", "towards": 0, "slot": 17, "on": True})
@@ -1028,7 +1063,7 @@ def nudge_check() -> None:
 
 
 def full_run() -> None:
-    """Debug build against the real server."""
+    """Smoke build against the real server."""
     # Signed out, the app makes no call until you act, so the welcome looks the
     # same either way; signing up is what has to fail cleanly.
     log("an address where nothing listens")
@@ -1086,7 +1121,7 @@ WELCOME = r"Create account|This build isn.t connected to a Choicky server\.|Can.
 
 
 def welcome_only() -> None:
-    """Release build (or no server to test against): the welcome screen and a restart."""
+    """Debug and release builds: the welcome screen and a restart."""
     launch()
     first = wait_text(WELCOME, timeout=40)
     shot("01_welcome")
@@ -1106,15 +1141,13 @@ def run() -> None:
     adb("logcat", "-c", check=False)
     adb("logcat", "-b", "crash", "-c", check=False)
 
-    debug = PKG.endswith(".debug")
-    if debug and SERVER:
+    if PKG.endswith(".smoke") and SERVER:
         full_run()
     else:
-        if debug:
+        if PKG.endswith(".smoke"):
             log("SMOKE_SERVER isn't set: only checking the welcome screen")
         welcome_only()
-
-    if debug:
+    if PKG.endswith(".debug"):
         nudge_check()
 
     trace = crashed()

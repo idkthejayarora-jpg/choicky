@@ -191,9 +191,8 @@ it's fifteen minutes in a café waiting for a repair, a market run, a queue at t
 
 - Post what you're doing anyway, for 15, 30, 45 or 60 minutes, today or tomorrow. People ask
   to come, you see who they are, and only a yes shows the place.
-- It has its own tab, in the middle, and its own look: paper and daylight, where the rest is
-  glass and lamplight ([docs/brand.md](docs/brand.md)). The first visit plays a short story
-  of what it's for.
+- It has its own tab, in the middle, and its own look: paper and blue, where the rest is
+  dark and peach ([docs/brand.md](docs/brand.md)). The first visit says what it's for.
 - It runs on the same signals as everything else, weighed for minutes
   ([docs/matchmaking.md](docs/matchmaking.md), step 8), and feeds them back.
 

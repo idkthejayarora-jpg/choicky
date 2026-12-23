@@ -20,7 +20,7 @@ android {
         targetSdk = 36
         // CI passes the run number so every published APK can update the last one.
         versionCode = System.getenv("CHOICKY_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "0.7.0"
+        versionName = "0.8.0"
         // The social server this build talks to (CHOICKY_API_URL, or the CHOICKY_API_URL
         // repository variable in CI). Empty means none, and the welcome screen says so.
         val apiUrl = System.getenv("CHOICKY_API_URL").orEmpty().trim().trimEnd('/')
@@ -68,19 +68,32 @@ android {
 
     buildTypes {
         release {
-            // Not minified yet: CI runs the full sign-up, match and chat test on the debug build only,
-            // so the published release keeps the same code. Turn R8 back on once the release build
-            // gets that test too.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // Optimised: without R8, Compose runs several times slower on a cheap phone.
+            // CI's whole test runs on "smoke" below, which is this build in all but its name.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            buildConfigField("boolean", "TEST_HOOKS", "false")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystorePath != null) signingConfig = signingConfigs.getByName("release")
         }
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            // Can be pointed at another server, and told to check for news now.
+            buildConfigField("boolean", "TEST_HOOKS", "true")
+        }
+        // The release, optimised the same way and no more debuggable, that CI may point at the
+        // server it starts for the test. Never published.
+        create("smoke") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".smoke"
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("boolean", "TEST_HOOKS", "true")
         }
     }
+
+    // Plain HTTP to the machine the emulator is on, as in debug builds.
+    sourceSets.getByName("smoke").res.srcDir("src/debug/res")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -118,7 +131,6 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.haze)
     // The background check for matches, messages and plan changes while the app is closed.
     implementation(libs.androidx.work)
     // Hears that there's news as it happens. Messaging only: no analytics.
