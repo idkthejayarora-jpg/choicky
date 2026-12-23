@@ -46,6 +46,7 @@ import com.choicky.app.net.SocialJson
 import com.choicky.app.net.SocialState
 import com.choicky.app.ui.BackSlot
 import com.choicky.app.ui.Device
+import com.choicky.app.ui.components.chosen
 import com.choicky.app.ui.components.Arrival
 import com.choicky.app.ui.components.BarButton
 import com.choicky.app.ui.components.Button

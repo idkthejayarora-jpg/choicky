@@ -56,6 +56,7 @@ import com.choicky.app.ui.BackSlot
 import com.choicky.app.ui.Device
 import com.choicky.app.ui.ScreenTime
 import com.choicky.app.ui.ScreenTimeActions
+import com.choicky.app.ui.components.chosen
 import com.choicky.app.ui.components.Arrival
 import com.choicky.app.ui.components.Emphasized
 import com.choicky.app.ui.components.Glide
