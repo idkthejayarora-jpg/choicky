@@ -19,6 +19,7 @@ import com.choicky.core.social.Discovery
 import com.choicky.core.social.Geo
 import com.choicky.core.social.PersonRef
 import com.choicky.core.social.Tie
+import com.choicky.core.social.Worlds
 import com.choicky.core.social.problems
 import java.sql.ResultSet
 import java.time.Clock
@@ -45,15 +46,15 @@ class ChoreStore(
     private val after: Duration = Duration.ofHours(Chores.AFTER_HOURS)
 
     /** What deciding who sees a chore, and ordering them, needs to know about whoever is looking. */
-    private class Viewer(val id: UUID, val city: String, val hobbies: List<String>, val lat: Double?, val lng: Double?, val woman: Boolean, val ties: Map<UUID, PlanTie>, val matched: Set<UUID>) {
+    private class Viewer(val id: UUID, val city: String, val hobbies: List<String>, /** Where they're usually around. */ val near: List<Pair<Double, Double>>, val woman: Boolean, val ties: Map<UUID, PlanTie>, val matched: Set<UUID>) {
         /** People [Audience.KNOWN] means: matched, or met. The same from either side. */
         fun knows(other: UUID) = other in matched || ties[other]?.tie?.let { it >= Tie.JOINED } == true
     }
 
-    private fun Tx.viewer(user: UUID): Viewer = one("SELECT city, hobbies, lat, lng FROM profiles WHERE user_id = ?", user) { r ->
+    private fun Tx.viewer(user: UUID): Viewer = one("SELECT city, hobbies FROM profiles WHERE user_id = ?", user) { r ->
         Viewer(
             user, r.getString("city"), r.strings("hobbies"),
-            r.getDouble("lat").takeUnless { r.wasNull() }, r.getDouble("lng").takeUnless { r.wasNull() },
+            whereabouts(user),
             womenOnly(user, now()) == WomenOnly.YES, planTies(user, now()),
             query("SELECT CASE WHEN a = ? THEN b ELSE a END AS other FROM matches WHERE a = ? OR b = ?", user, user, user) { it.uuid("other") }.toSet(),
         )
@@ -62,7 +63,7 @@ class ChoreStore(
     private class Row(
         val id: UUID, val host: UUID, val hostName: String, val hostPhoto: String?, val hostHobbies: List<String>, val hostJoined: Instant, val hostClear: Boolean,
         val kind: ChoreKind, val startsAt: Instant, val minutes: Int, val city: String, val area: String, val venue: String, val note: String,
-        val capacity: Int, val going: Int, val audience: Audience, val lat: Double?, val lng: Double?, val cancelled: Boolean, val settled: Boolean,
+        val capacity: Int, val going: Int, val audience: Audience, val lat: Double?, val lng: Double?, val place: String?, val cancelled: Boolean, val settled: Boolean,
         val member: Boolean, val asked: String?, val asking: Int, val answered: Boolean, val blocked: Boolean, val removed: Boolean,
     )
 
@@ -88,7 +89,7 @@ class ChoreStore(
                 kind = ChoreKind.entries.firstOrNull { it.name == r.getString("chore") } ?: ChoreKind.OTHER,
                 startsAt = r.instant("starts_at"), minutes = r.getInt("minutes"), city = r.getString("city"), area = r.getString("area"),
                 venue = r.getString("venue"), note = r.getString("note"), capacity = r.getInt("capacity"), going = r.getInt("going"),
-                audience = Audience.valueOf(r.getString("audience")), lat = r.getDouble("lat").takeUnless { r.wasNull() }, lng = r.getDouble("lng").takeUnless { r.wasNull() },
+                audience = Audience.valueOf(r.getString("audience")), lat = r.getDouble("lat").takeUnless { r.wasNull() }, lng = r.getDouble("lng").takeUnless { r.wasNull() }, place = r.getString("place"),
                 cancelled = r.getBoolean("cancelled"), settled = r.getObject("settled_at") != null,
                 member = r.getBoolean("member"), asked = r.getString("asked"), asking = r.getInt("asking"), answered = r.getBoolean("answered"),
                 blocked = r.getBoolean("blocked"), removed = r.getBoolean("removed"),
@@ -110,7 +111,7 @@ class ChoreStore(
         else -> ChoreStatus.OPEN
     }
 
-    private fun km(r: Row, v: Viewer): Double? = if (r.lat == null || r.lng == null || v.lat == null || v.lng == null) null else Geo.km(v.lat, v.lng, r.lat, r.lng)
+    private fun km(r: Row, v: Viewer): Double? = v.near.nearest(r.lat, r.lng)
 
     private fun chore(r: Row, v: Viewer): Chore {
         val insider = r.member || r.host == v.id
@@ -121,7 +122,7 @@ class ChoreStore(
             status = status(r, v.id), venue = if (insider) r.venue else null, km = km(r, v)?.roundToInt(),
             asking = if (r.host == v.id) r.asking else 0, cancelled = r.cancelled,
             afterOpen = insider && !r.cancelled && !r.settled && r.going > 1 && !now.isBefore(r.startsAt) && now.isBefore(r.startsAt.plus(after)),
-            answered = r.answered,
+            answered = r.answered, place = r.place,
         )
     }
 
@@ -209,11 +210,14 @@ class ChoreStore(
             one("SELECT 1 FROM users WHERE id = ? FOR UPDATE", viewer) { 1 }
             val open = one("SELECT count(*) FROM plans WHERE host_id = ? AND kind = 'CHORE' AND NOT cancelled AND starts_at > ?", viewer, now()) { it.getInt(1) } ?: 0
             if (open >= Chores.OPEN_CHORES) throw conflict("You have ${Chores.OPEN_CHORES} chores up already. Do one, or take it down.", "too_many_chores")
+            // A train isn't in one place, so it has no distance: what it's called is the line and the way it's going.
+            val ride = if (input.kind == ChoreKind.RIDE) Worlds[v.city]?.line(input.line.orEmpty())?.let { l -> l.towards.getOrNull(input.towards)?.let { "${l.name}, towards $it" } } ?: throw badRequest("Pick a train in your city.", "invalid_chore") else null
+            val place = if (ride == null) placeOf(v.city, input.place, input.area) else null
             val id = one(
-                """INSERT INTO plans (host_id, hobby, title, starts_at, city, area, venue, capacity, note, audience, kind, minutes, chore, lat, lng)
-                   VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, 'CHORE', ?, ?, ?, ?) RETURNING id""",
-                viewer, input.kind.a, Instant.parse(input.startsAt), v.city, input.area, input.venue, input.capacity, input.note, input.audience,
-                input.minutes, input.kind, input.location?.lat?.let(Geo::coarse), input.location?.lng?.let(Geo::coarse),
+                """INSERT INTO plans (host_id, hobby, title, starts_at, city, area, venue, capacity, note, audience, kind, minutes, chore, lat, lng, place)
+                   VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, 'CHORE', ?, ?, ?, ?, ?) RETURNING id""",
+                viewer, input.kind.a, Instant.parse(input.startsAt), v.city, ride ?: place?.name ?: input.area, input.venue, input.capacity, input.note, input.audience,
+                input.minutes, input.kind, place?.lat ?: input.location?.lat?.takeIf { ride == null }?.let(Geo::coarse), place?.lng ?: input.location?.lng?.takeIf { ride == null }?.let(Geo::coarse), place?.id,
             ) { it.uuid("id") }!!
             update("INSERT INTO plan_members (plan_id, user_id) VALUES (?, ?)", id, viewer)
             id

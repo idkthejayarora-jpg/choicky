@@ -1,0 +1,141 @@
+package com.choicky.core.social
+
+/*
+ * Mumbai, out to Thane, Kalyan and Navi Mumbai, as Choicky knows it. Written by hand; edit it freely. Descriptions
+ * are ours. Positions were checked against OpenStreetMap (© its contributors, ODbL) through
+ * Overture Maps, to about 100 m. Opening days and times change, so nothing here states one
+ * that couldn't be confirmed.
+ */
+internal object Mumbai {
+    val areas = listOf(
+        // South Mumbai
+        Area("colaba", "Colaba", "mumbai", "South Mumbai", 18.915, 72.826, "The Causeway, old cafés, and ferries from the Gateway", also = listOf("Causeway", "Gateway of India", "Cuffe Parade"), hobbies = listOf("cafe_hopping", "history", "photography")),
+        Area("fort", "Fort", "mumbai", "South Mumbai", 18.933, 72.835, "Galleries, libraries, and Irani cafés that close early", also = listOf("Kala Ghoda", "Flora Fountain", "CST", "CSMT", "Ballard Estate"), hobbies = listOf("museums", "history", "sketching", "books")),
+        Area("churchgate", "Churchgate", "mumbai", "South Mumbai", 18.935, 72.827, "Oval Maidan's cricket under a line of Art Deco", also = listOf("Oval Maidan", "Eros"), hobbies = listOf("cricket", "photography")),
+        Area("marine_drive", "Marine Drive", "mumbai", "South Mumbai", 18.946, 72.824, "Three kilometres of wall to sit on, and nobody asks why", also = listOf("Queen's Necklace", "Marine Lines", "Kalbadevi"), hobbies = listOf("running", "photography", "nature_walks")),
+        Area("nariman_point", "Nariman Point", "mumbai", "South Mumbai", 18.927, 72.824, "NCPA at the very end of the road, then the sea", also = listOf("NCPA", "Mantralaya"), hobbies = listOf("live_music", "theatre", "dance")),
+        Area("girgaon", "Girgaon", "mumbai", "South Mumbai", 18.954, 72.818, "Khotachiwadi's wooden houses, and bhel on Chowpatty", also = listOf("Chowpatty", "Khotachiwadi", "Opera House", "Charni Road"), hobbies = listOf("sketching", "food_walks", "history")),
+        Area("malabar_hill", "Malabar Hill", "mumbai", "South Mumbai", 18.958, 72.803, "Banganga's steps below, gardens above, the city beyond", also = listOf("Walkeshwar", "Hanging Gardens", "Banganga"), hobbies = listOf("nature_walks", "photography", "yoga")),
+        Area("breach_candy", "Breach Candy", "mumbai", "South Mumbai", 18.969, 72.807, "A big bookshop, cafés you can sit in for hours, slow Sundays", also = listOf("Kemps Corner", "Warden Road", "Tardeo"), hobbies = listOf("books", "cafe_hopping")),
+        Area("mohammed_ali_road", "Mohammed Ali Road", "mumbai", "South Mumbai", 18.958, 72.836, "Seekh, malpua and firni; in Ramzan, until morning", also = listOf("Bhendi Bazaar", "Minara Masjid", "Crawford Market"), hobbies = listOf("food_walks", "photography")),
+        Area("byculla", "Byculla", "mumbai", "South Mumbai", 18.977, 72.833, "A jewel of a museum beside the city's oldest garden", also = listOf("Rani Baug", "Mazgaon", "Bhau Daji Lad"), hobbies = listOf("museums", "gardening", "history")),
+        // Central Mumbai
+        Area("lower_parel", "Lower Parel", "mumbai", "Central Mumbai", 18.996, 72.830, "Mills that became offices, bars and arcades", also = listOf("Phoenix", "Kamala Mills", "Todi Mill", "Mahalaxmi"), hobbies = listOf("stand_up", "karaoke", "board_games")),
+        Area("worli", "Worli", "mumbai", "Central Mumbai", 19.012, 72.818, "The Sea Face at dusk, and a fishing village at its tip", also = listOf("Worli Sea Face", "Prabhadevi", "Koliwada"), hobbies = listOf("running", "science", "cycling")),
+        Area("dadar", "Dadar", "mumbai", "Central Mumbai", 19.024, 72.839, "Shivaji Park's cricket, Marathi theatre, flowers at dawn", also = listOf("Shivaji Park", "Hindu Colony", "Portuguese Church"), hobbies = listOf("cricket", "theatre", "food_walks", "chess")),
+        Area("matunga", "Matunga", "mumbai", "Central Mumbai", 19.026, 72.852, "Meals on banana leaves, filter coffee, a lap of Five Gardens", also = listOf("King's Circle", "Five Gardens", "Rupayan"), hobbies = listOf("food_walks", "cafe_hopping", "books")),
+        Area("mahim", "Mahim", "mumbai", "Central Mumbai", 19.042, 72.840, "A bay, a dargah, a church and a fair, all on one road", also = listOf("Mahim Causeway", "Koliwada"), hobbies = listOf("history", "food_walks")),
+        Area("parel", "Parel", "mumbai", "Central Mumbai", 19.008, 72.843, "Lalbaug's workshops, and khau gallis for the late shift", also = listOf("Lalbaug", "Sewri", "Hindmata"), hobbies = listOf("food_walks", "sketching")),
+        Area("sion", "Sion", "mumbai", "Central Mumbai", 19.047, 72.863, "Chhole from the Sindhi camp, and a small fort to climb", also = listOf("Sion Fort", "Dharavi", "GTB Nagar"), hobbies = listOf("food_walks", "history", "pottery")),
+        Area("wadala", "Wadala", "mumbai", "Central Mumbai", 19.021, 72.866, "Temples, a very big screen, and the harbour behind", also = listOf("Antop Hill", "IMAX"), hobbies = listOf("films", "badminton")),
+        // Bandra to Andheri
+        Area("bandra", "Bandra West", "mumbai", "Bandra to Andheri", 19.058, 72.830, "Promenades, painted lanes, and a café for every mood", also = listOf("Carter Road", "Bandstand", "Hill Road", "Pali Hill", "Ranwar"), hobbies = listOf("cafe_hopping", "live_music", "photography", "running")),
+        Area("bkc", "Bandra Kurla Complex", "mumbai", "Bandra to Andheri", 19.067, 72.866, "Offices on weekdays, concerts and museums on weekends", also = listOf("BKC", "Bandra East", "Jio World"), hobbies = listOf("museums", "theatre", "coworking")),
+        Area("khar", "Khar", "mumbai", "Bandra to Andheri", 19.072, 72.834, "Comedy rooms, dessert shops, Bandra's quieter cousin", also = listOf("Khar Road", "16th Road", "Pali Naka"), hobbies = listOf("stand_up", "baking", "board_games")),
+        Area("santacruz", "Santacruz", "mumbai", "Bandra to Andheri", 19.082, 72.842, "Sandwich stalls by the station, university lawns at Kalina", also = listOf("Linking Road", "Kalina"), hobbies = listOf("food_walks", "debate")),
+        Area("juhu", "Juhu", "mumbai", "Bandra to Andheri", 19.107, 72.828, "Prithvi Theatre's chai, and football on the sand at seven", also = listOf("JVPD", "Juhu Beach", "Prithvi"), hobbies = listOf("theatre", "football", "books")),
+        Area("vile_parle", "Vile Parle", "mumbai", "Bandra to Andheri", 19.100, 72.844, "Colleges, dosas, and the smell of biscuits people still remember", also = listOf("Parle", "NMIMS", "Mithibai"), hobbies = listOf("food_walks", "quizzing", "dance")),
+        Area("andheri_west", "Andheri West", "mumbai", "Bandra to Andheri", 19.129, 72.831, "Auditions, rehearsals, and everyone's second job", also = listOf("Lokhandwala", "Four Bungalows", "DN Nagar"), hobbies = listOf("film_making", "dance", "gym")),
+        Area("versova", "Versova", "mumbai", "Bandra to Andheri", 19.131, 72.819, "Writers' rooms, a cleaned-up beach, Aram Nagar's little theatres", also = listOf("Seven Bungalows", "Yari Road", "Aram Nagar"), hobbies = listOf("theatre", "writing", "film_making", "running")),
+        Area("andheri_east", "Andheri East", "mumbai", "Bandra to Andheri", 19.116, 72.870, "Offices by day; Marol's lanes after", also = listOf("Marol", "Chakala", "Saki Naka", "SEEPZ"), hobbies = listOf("coworking", "coding", "badminton")),
+        // Goregaon to Mira Road
+        Area("goregaon", "Goregaon", "mumbai", "Goregaon to Mira Road", 19.163, 72.841, "Film City on one side, furniture lanes on the other", also = listOf("Oshiwara", "Film City", "NESCO", "Ram Mandir"), hobbies = listOf("film_making", "live_music", "cricket")),
+        Area("aarey", "Aarey", "mumbai", "Goregaon to Mira Road", 19.156, 72.871, "The green lung: cycling early, and please, quietly", also = listOf("Aarey Colony", "Royal Palms"), hobbies = listOf("cycling", "nature_walks", "birdwatching")),
+        Area("malad", "Malad", "mumbai", "Goregaon to Mira Road", 19.184, 72.841, "Mindspace by day; Marve's ferry and the beaches past it", also = listOf("Mindspace", "Marve", "Madh Island", "Infiniti"), hobbies = listOf("quizzing", "road_trips", "karaoke")),
+        Area("kandivali", "Kandivali", "mumbai", "Goregaon to Mira Road", 19.204, 72.852, "Mahavir Nagar's street food and serious badminton", also = listOf("Thakur Village", "Charkop", "Mahavir Nagar"), hobbies = listOf("food_walks", "badminton", "dance")),
+        Area("borivali", "Borivali", "mumbai", "Goregaon to Mira Road", 19.229, 72.857, "A national park with a station: Kanheri before it's hot", also = listOf("National Park", "IC Colony", "Gorai"), hobbies = listOf("trekking", "birdwatching", "nature_walks")),
+        Area("mira_road", "Mira Road", "mumbai", "Goregaon to Mira Road", 19.282, 72.856, "Where half of Mumbai's flatmates live, and eat late", also = listOf("Bhayandar", "Dahisar", "Kashimira"), hobbies = listOf("food_walks", "cricket")),
+        // Kurla to Mulund
+        Area("kurla", "Kurla", "mumbai", "Kurla to Mulund", 19.069, 72.877, "Lines cross here, and so does everyone on them", also = listOf("Phoenix Marketcity", "LTT", "Chunabhatti"), hobbies = listOf("films", "food_walks")),
+        Area("ghatkopar", "Ghatkopar", "mumbai", "Kurla to Mulund", 19.086, 72.908, "Khau Galli: more kinds of dosa than you can finish", also = listOf("Khau Galli", "Pant Nagar", "Vidyavihar"), hobbies = listOf("food_walks", "dance")),
+        Area("powai", "Powai", "mumbai", "Kurla to Mulund", 19.119, 72.907, "A lake, a campus, and start-ups at every other table", also = listOf("Hiranandani", "IIT Bombay", "Vihar Lake"), hobbies = listOf("running", "coding", "quizzing", "cycling")),
+        Area("vikhroli", "Vikhroli", "mumbai", "Kurla to Mulund", 19.111, 72.928, "Mangroves with a trail, and a creative quarter by the tracks", also = listOf("Kanjurmarg", "Godrej", "The Trees"), hobbies = listOf("nature_walks", "birdwatching", "coworking")),
+        Area("bhandup", "Bhandup", "mumbai", "Kurla to Mulund", 19.143, 72.938, "Flamingos from the pumping station road, when they're in", also = listOf("Nahur", "Pumping Station"), hobbies = listOf("birdwatching", "cricket")),
+        Area("mulund", "Mulund", "mumbai", "Kurla to Mulund", 19.172, 72.957, "Hills at the back door and vada pav at the front", also = listOf("LBS Road", "Yogi Hills", "Nahur"), hobbies = listOf("trekking", "food_walks", "badminton")),
+        Area("chembur", "Chembur", "mumbai", "Kurla to Mulund", 19.063, 72.901, "Sindhi breakfasts, South Indian lunches, golf in between", also = listOf("Diamond Garden", "Tilak Nagar", "Govandi"), hobbies = listOf("food_walks", "cafe_hopping", "yoga")),
+        // Thane and beyond
+        Area("thane", "Thane", "mumbai", "Thane and beyond", 19.194, 72.970, "Lakes, Marathi theatre, and the Yeoor hills", also = listOf("Naupada", "Talao Pali", "Upvan", "Yeoor"), hobbies = listOf("theatre", "trekking", "cycling")),
+        Area("ghodbunder", "Ghodbunder Road", "mumbai", "Thane and beyond", 19.255, 72.982, "New towers between the forest and the creek", also = listOf("Hiranandani Estate", "Kasarvadavali"), hobbies = listOf("running", "pickleball", "badminton")),
+        Area("dombivli", "Dombivli", "mumbai", "Thane and beyond", 19.218, 73.086, "The Dombivli Fast, and the best train friends anywhere", also = listOf("Thakurli", "Kopar"), hobbies = listOf("theatre", "books", "cricket")),
+        Area("kalyan", "Kalyan", "mumbai", "Thane and beyond", 19.240, 73.125, "Durgadi Fort, and the line where the hills begin", also = listOf("Ulhasnagar", "Vithalwadi"), hobbies = listOf("trekking", "food_walks")),
+        // Navi Mumbai
+        Area("airoli", "Airoli", "mumbai", "Navi Mumbai", 19.158, 72.997, "Tech parks beside the flamingo centre", also = listOf("Rabale", "Ghansoli", "Mindspace"), hobbies = listOf("birdwatching", "coding")),
+        Area("vashi", "Vashi", "mumbai", "Navi Mumbai", 19.076, 72.995, "Mini Seashore walks, and malls over the station", also = listOf("Sanpada", "Turbhe", "Inorbit", "Palm Beach Road"), hobbies = listOf("running", "films", "badminton")),
+        Area("nerul", "Nerul", "mumbai", "Navi Mumbai", 19.034, 73.018, "The Jewel's lakeside loop, and flamingos behind it", also = listOf("Seawoods", "Palm Beach Road", "Jewel of Navi Mumbai"), hobbies = listOf("running", "birdwatching", "cycling")),
+        Area("belapur", "CBD Belapur", "mumbai", "Navi Mumbai", 19.019, 73.039, "Artist Village, and a hill to walk up before work", also = listOf("Parsik Hill", "Artist Village"), hobbies = listOf("sketching", "trekking")),
+        Area("kharghar", "Kharghar", "mumbai", "Navi Mumbai", 19.053, 73.074, "Central Park, wide roads, and hills that go green in July", also = listOf("Central Park", "Utsav Chowk", "Pandavkada"), hobbies = listOf("cycling", "trekking", "running")),
+        Area("panvel", "Panvel", "mumbai", "Navi Mumbai", 18.990, 73.122, "Where the trains end and the treks start", also = listOf("New Panvel", "Karnala"), hobbies = listOf("trekking", "birdwatching", "road_trips")),
+    )
+
+    /** Public places worth meeting at. */
+    val spots = listOf(
+        Spot("marine_drive_wall", "Marine Drive", "marine_drive", 18.947, 72.825, outdoors = true, best = "Sunset, any day", line = "Sit facing the sea. That's the plan", hobbies = listOf("photography", "running")),
+        Spot("chowpatty", "Girgaon Chowpatty", "girgaon", 18.955, 72.812, outdoors = true, best = "After six", line = "Bhel, kulfi and sand in both", hobbies = listOf("food_walks")),
+        Spot("khotachiwadi_lanes", "Khotachiwadi", "girgaon", 18.957, 72.819, outdoors = true, best = "Mornings, quietly: people live here", line = "Wooden verandas a lane from the traffic", hobbies = listOf("sketching", "photography", "history")),
+        Spot("jehangir", "Jehangir Art Gallery", "fort", 18.927, 72.832, outdoors = false, best = "Any afternoon", line = "Free, and there's always something new up", hobbies = listOf("museums", "sketching")),
+        Spot("csmvs", "CSMVS museum", "fort", 18.927, 72.832, outdoors = false, best = "Weekday afternoons", line = "Two hours, minimum. The miniatures alone", hobbies = listOf("museums", "history")),
+        Spot("asiatic", "Asiatic Library steps", "fort", 18.932, 72.836, outdoors = true, best = "Sunday mornings", line = "Thirty steps everyone has sat on", hobbies = listOf("books", "photography", "sketching")),
+        Spot("kitab_khana", "Kitab Khana", "fort", 18.932, 72.832, outdoors = false, best = "Late afternoon", line = "Wooden pillars, good Marathi shelves, a café at the back", hobbies = listOf("books", "poetry")),
+        Spot("ncpa", "NCPA", "nariman_point", 18.925, 72.820, outdoors = false, best = "Evenings", line = "Jazz to Kathak, and the sea when you come out", hobbies = listOf("live_music", "theatre", "dance")),
+        Spot("banganga", "Banganga Tank", "malabar_hill", 18.945, 72.794, outdoors = true, best = "Early", line = "Steps, temples and still water", hobbies = listOf("history", "sketching", "photography")),
+        Spot("rani_baug", "Rani Baug", "byculla", 18.980, 72.836, outdoors = true, best = "Mornings", line = "The city's oldest trees, with penguins", hobbies = listOf("gardening", "sketching")),
+        Spot("bhau_daji_lad", "Dr Bhau Daji Lad Museum", "byculla", 18.979, 72.835, outdoors = false, best = "Afternoons", line = "The prettiest room in Mumbai", hobbies = listOf("museums", "history")),
+        Spot("worli_sea_face", "Worli Sea Face", "worli", 19.008, 72.814, outdoors = true, best = "Before seven, or after", line = "Wide, breezy, and flat for a long way", hobbies = listOf("running", "cycling")),
+        Spot("nehru_science", "Nehru Science Centre", "worli", 18.991, 72.819, outdoors = false, best = "Weekday mornings", line = "Levers to pull, at any age", hobbies = listOf("science")),
+        Spot("shivaji_park_ground", "Shivaji Park", "dadar", 19.027, 72.838, outdoors = true, best = "Weekend mornings", line = "Twenty cricket matches at once", hobbies = listOf("cricket", "running", "chess")),
+        Spot("shivaji_mandir", "Shivaji Mandir", "dadar", 19.023, 72.842, outdoors = false, best = "Weekends", line = "Marathi theatre with a full house", hobbies = listOf("theatre", "languages")),
+        Spot("five_gardens", "Five Gardens", "matunga", 19.020, 72.854, outdoors = true, best = "Mornings", line = "One lap per coffee", hobbies = listOf("running", "yoga", "nature_walks")),
+        Spot("nature_park", "Maharashtra Nature Park", "sion", 19.053, 72.861, outdoors = true, best = "Mornings", line = "A forest on what was a dump, by the Mithi", hobbies = listOf("birdwatching", "nature_walks")),
+        Spot("carter_road", "Carter Road", "bandra", 19.068, 72.823, outdoors = true, best = "Sunset", line = "A mile of sea, dogs and gossip", hobbies = listOf("running", "photography")),
+        Spot("bandra_fort", "Bandra Fort", "bandra", 19.042, 72.819, outdoors = true, best = "The last hour of light", line = "The Sea Link, framed. Small concerts sometimes", hobbies = listOf("photography", "live_music")),
+        Spot("nmacc", "Nita Mukesh Ambani Cultural Centre", "bkc", 19.065, 72.867, outdoors = false, best = "Evenings", line = "Big stages, and art you can see without a ticket", hobbies = listOf("theatre", "museums")),
+        Spot("prithvi", "Prithvi Theatre", "juhu", 19.106, 72.826, outdoors = false, best = "Evenings", line = "A small stage and a café that outlasts the play", hobbies = listOf("theatre", "writing")),
+        Spot("kaifi_azmi", "Kaifi Azmi Park", "juhu", 19.112, 72.831, outdoors = true, best = "Saturday, five to seven", line = "Juhu Reads meets here: bring a book and a mat", hobbies = listOf("books")),
+        Spot("juhu_beach", "Juhu Beach", "juhu", 19.097, 72.827, outdoors = true, best = "Before eight", line = "Football and running, before the crowds", hobbies = listOf("football", "running")),
+        Spot("versova_beach", "Versova Beach", "versova", 19.133, 72.811, outdoors = true, best = "Early", line = "Volunteers cleaned it, and still do", hobbies = listOf("running", "volunteering")),
+        Spot("sgnp", "Sanjay Gandhi National Park", "borivali", 19.231, 72.864, outdoors = true, best = "From half past seven; closed Mondays", line = "A forest inside the city. Leopards too: stay on the road", hobbies = listOf("trekking", "cycling", "birdwatching")),
+        Spot("kanheri", "Kanheri Caves", "borivali", 19.206, 72.906, outdoors = true, best = "Before the heat; closed Mondays", line = "A hundred caves, two thousand years", hobbies = listOf("history", "trekking")),
+        Spot("powai_lake", "Powai Lake", "powai", 19.128, 72.905, outdoors = true, best = "Early", line = "A lakeside walk with crocodiles, at a distance", hobbies = listOf("running", "birdwatching", "photography")),
+        Spot("upvan", "Upvan Lake", "thane", 19.221, 72.956, outdoors = true, best = "Evenings", line = "Thane's favourite evening", hobbies = listOf("running", "nature_walks")),
+        Spot("jewel_navi_mumbai", "Jewel of Navi Mumbai", "nerul", 19.026, 73.010, outdoors = true, best = "Early, December to April for flamingos", line = "A loop round the water, flat all the way", hobbies = listOf("running", "birdwatching", "cycling")),
+        Spot("kharghar_park", "Central Park, Kharghar", "kharghar", 19.051, 73.081, outdoors = true, best = "Mornings", line = "Room for everybody's sport", hobbies = listOf("cycling", "running", "yoga")),
+        Spot("airoli_flamingo", "Coastal and Marine Biodiversity Centre", "airoli", 19.149, 72.986, outdoors = true, best = "December to April", line = "Boats out to the flamingos: book ahead", hobbies = listOf("birdwatching")),
+    )
+
+    /** Plans to start from: change anything. */
+    val ideas = listOf(
+        Idea("m_marine", "Marine Drive, nowhere to be", "photography", "marine_drive", spot = "marine_drive_wall", days = listOf(7), at = "17:45", capacity = 6, kind = Idea.Kind.GENTLE, months = listOf(10, 11, 12, 1, 2, 3, 4, 5), note = "Sit, talk, watch it go down. Chai from the cycle."),
+        Idea("m_coffee", "Filter coffee crawl, Matunga", "cafe_hopping", "matunga", spot = null, days = listOf(7), at = "08:30", capacity = 6, kind = Idea.Kind.INDOORS, months = null, note = "Three places, a coffee at each, a banana leaf at the last."),
+        Idea("m_cricket", "Tennis-ball cricket, Shivaji Park", "cricket", "dadar", spot = "shivaji_park_ground", days = listOf(7), at = "07:00", capacity = 12, kind = Idea.Kind.EFFORT, months = listOf(10, 11, 12, 1, 2, 3, 4, 5), note = "Underarm allowed. Losers buy the vada pav."),
+        Idea("m_prithvi", "Prithvi, then chai", "theatre", "juhu", spot = "prithvi", days = listOf(5, 6), at = "19:30", capacity = 6, kind = Idea.Kind.INDOORS, months = null, note = "Everyone buys their own ticket. The café stays open for the argument."),
+        Idea("m_kala_ghoda", "Kala Ghoda gallery hop", "museums", "fort", spot = "jehangir", days = listOf(6), at = "16:00", capacity = 6, kind = Idea.Kind.INDOORS, months = null, note = "Three galleries, ten minutes each, then defend your favourite."),
+        Idea("m_rain", "Rain and bhutta, Worli", "nature_walks", "worli", spot = "worli_sea_face", days = listOf(6), at = "17:30", capacity = 6, kind = Idea.Kind.RAIN, months = listOf(6, 7, 8, 9), note = "Behind the wall, off the rocks, away at high tide. Bring a towel."),
+        Idea("m_flamingo", "Flamingos from Nerul", "birdwatching", "nerul", spot = "jewel_navi_mumbai", days = listOf(7), at = "07:00", capacity = 8, kind = Idea.Kind.GENTLE, months = listOf(12, 1, 2, 3, 4), note = "Check the tide table first: they come in with the mud."),
+        Idea("m_kanheri", "Kanheri before it's hot", "trekking", "borivali", spot = "kanheri", days = listOf(7), at = "07:45", capacity = 10, kind = Idea.Kind.EFFORT, months = listOf(10, 11, 12, 1, 2, 3), note = "Up through the park, two thousand years of steps, down by eleven."),
+        Idea("m_football", "Juhu beach football", "football", "juhu", spot = "juhu_beach", days = listOf(6), at = "06:45", capacity = 12, kind = Idea.Kind.EFFORT, months = listOf(10, 11, 12, 1, 2, 3, 4, 5), note = "Barefoot. Slippers for goalposts."),
+        Idea("m_versova", "Versova, slow five", "running", "versova", spot = "versova_beach", days = listOf(7), at = "06:30", capacity = 10, kind = Idea.Kind.EFFORT, months = listOf(10, 11, 12, 1, 2, 3, 4, 5), note = "Talking pace on the hard sand."),
+        Idea("m_irani", "Irani café breakfast", "food_walks", "fort", spot = null, days = listOf(6), at = "08:30", capacity = 5, kind = Idea.Kind.INDOORS, months = null, note = "Bun maska, kheema pav, and a table older than any of us."),
+        Idea("m_khau", "Khau Galli, one of everything", "food_walks", "ghatkopar", spot = null, days = listOf(5), at = "20:00", capacity = 6, kind = Idea.Kind.GENTLE, months = listOf(10, 11, 12, 1, 2, 3, 4, 5), note = "Split every plate. Pace yourself: there are more stalls round the corner."),
+        Idea("m_standup", "Stand-up in Khar", "stand_up", "khar", spot = null, days = listOf(4), at = "20:00", capacity = 6, kind = Idea.Kind.INDOORS, months = null, note = "Sit in the second row. Never the first."),
+        Idea("m_natak", "A Marathi natak, house full", "theatre", "dadar", spot = "shivaji_mandir", days = listOf(7), at = "16:00", capacity = 6, kind = Idea.Kind.INDOORS, months = null, note = "Marathi not required. Someone will whisper."),
+        Idea("m_draw", "Draw Khotachiwadi", "sketching", "girgaon", spot = "khotachiwadi_lanes", days = listOf(7), at = "08:30", capacity = 5, kind = Idea.Kind.GENTLE, months = listOf(10, 11, 12, 1, 2, 3, 4, 5), note = "Quietly: people live here. One house, one hour, any pen."),
+        Idea("m_powai", "Powai lakeside, easy pace", "running", "powai", spot = "powai_lake", days = listOf(6), at = "06:45", capacity = 10, kind = Idea.Kind.EFFORT, months = listOf(10, 11, 12, 1, 2, 3, 4, 5), note = "Keep to the path. The crocodiles keep to theirs."),
+        Idea("m_work", "Work alongside in Bandra", "coworking", "bandra", spot = null, days = listOf(3), at = "11:00", capacity = 4, kind = Idea.Kind.INDOORS, months = null, note = "Two rounds of fifty quiet minutes. Then lunch."),
+        Idea("m_fort", "Fort by foot", "history", "fort", spot = "asiatic", days = listOf(7), at = "08:00", capacity = 8, kind = Idea.Kind.GENTLE, months = listOf(10, 11, 12, 1, 2, 3), note = "Steps, arches, and streets with nobody on them."),
+        Idea("m_elephanta", "Elephanta by ferry", "history", "colaba", spot = null, days = listOf(6), at = "09:00", capacity = 8, kind = Idea.Kind.GENTLE, months = listOf(10, 11, 12, 1, 2, 3, 4, 5), note = "An early boat from the Gateway. Check the sea the day before."),
+        Idea("m_reads", "Read at Kaifi Azmi Park", "books", "juhu", spot = "kaifi_azmi", days = listOf(6), at = "17:00", capacity = 8, kind = Idea.Kind.GENTLE, months = listOf(10, 11, 12, 1, 2, 3, 4, 5), note = "Juhu Reads is there on Saturdays. Let's go along together."),
+        Idea("m_ncpa", "Something at the NCPA", "live_music", "nariman_point", spot = "ncpa", days = listOf(5), at = "18:30", capacity = 6, kind = Idea.Kind.INDOORS, months = null, note = "We pick from what's on. The sea wall after."),
+        Idea("m_upvan", "Upvan at sunset", "nature_walks", "thane", spot = "upvan", days = listOf(7), at = "17:30", capacity = 8, kind = Idea.Kind.GENTLE, months = listOf(10, 11, 12, 1, 2, 3, 4, 5), note = "One lap, one ice cream."),
+        Idea("m_kharghar", "Kharghar on two wheels", "cycling", "kharghar", spot = "kharghar_park", days = listOf(7), at = "06:15", capacity = 10, kind = Idea.Kind.EFFORT, months = listOf(10, 11, 12, 1, 2, 3, 4, 5), note = "Wide roads, green hills, any bike."),
+        Idea("m_quiz", "Quiz team, Powai", "quizzing", "powai", spot = null, days = listOf(3), at = "20:00", capacity = 5, kind = Idea.Kind.INDOORS, months = null, note = "We need one person for sport and one for Bollywood."),
+        Idea("m_film", "First show, any film", "films", "wadala", spot = null, days = listOf(7), at = "10:00", capacity = 6, kind = Idea.Kind.INDOORS, months = null, note = "Cheapest tickets of the day. Lunch decides who was right."),
+        Idea("m_badminton", "Doubles in Kandivali", "badminton", "kandivali", spot = null, days = listOf(6), at = "07:30", capacity = 4, kind = Idea.Kind.INDOORS, months = null, note = "I'll book the court and we split it."),
+        Idea("m_board", "Board games in Lower Parel", "board_games", "lower_parel", spot = null, days = listOf(6), at = "17:00", capacity = 6, kind = Idea.Kind.INDOORS, months = null, note = "Somebody explains. Nobody reads the rulebook aloud."),
+        Idea("m_kitab", "Buy a stranger a book", "books", "fort", spot = "kitab_khana", days = listOf(7), at = "16:00", capacity = 6, kind = Idea.Kind.INDOORS, months = null, note = "Under ₹400, chosen by someone who's known you ten minutes."),
+        Idea("m_clean", "Versova clean-up, then breakfast", "volunteering", "versova", spot = "versova_beach", days = listOf(7), at = "08:00", capacity = 20, kind = Idea.Kind.GENTLE, months = listOf(10, 11, 12, 1, 2, 3, 4, 5), note = "Join whoever's organising that week. Gloves on."),
+        Idea("m_dance", "One dance class, Andheri", "dance", "andheri_west", spot = null, days = listOf(7), at = "11:00", capacity = 8, kind = Idea.Kind.INDOORS, months = null, note = "First class for everybody. Nobody's filming."),
+        Idea("m_shayari", "Poems in four languages", "poetry", "versova", spot = null, days = listOf(6), at = "18:30", capacity = 8, kind = Idea.Kind.INDOORS, months = null, note = "Marathi, Hindi, Urdu, English. Bring one of yours or someone's."),
+        Idea("m_thane", "A play in Thane", "theatre", "thane", spot = null, days = listOf(6), at = "20:00", capacity = 6, kind = Idea.Kind.INDOORS, months = null, note = "The best seats are cheaper on this side of the creek."),
+        Idea("m_vashi", "Vashi, pickleball, all levels", "pickleball", "vashi", spot = null, days = listOf(7), at = "08:00", capacity = 4, kind = Idea.Kind.INDOORS, months = null, note = "Rules take four minutes. I'll book."),
+    )
+}

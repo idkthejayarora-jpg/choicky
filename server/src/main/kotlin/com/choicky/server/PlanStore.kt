@@ -1,6 +1,7 @@
 package com.choicky.server
 
 import com.choicky.core.Stat
+import com.choicky.core.social.Area
 import com.choicky.core.social.Attendance
 import com.choicky.core.social.Audience
 import com.choicky.core.social.Credit
@@ -15,6 +16,7 @@ import com.choicky.core.social.PlanPicks
 import com.choicky.core.social.PlanSummary
 import com.choicky.core.social.SocialLimits
 import com.choicky.core.social.Tie
+import com.choicky.core.social.Worlds
 import com.choicky.core.social.problems
 import java.sql.ResultSet
 import java.time.Clock
@@ -22,6 +24,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.UUID
+import kotlin.math.roundToInt
 
 /**
  * Plans: the District side. A plan's area is public; its venue is shown only to
@@ -68,11 +71,11 @@ class PlanStore(
                      AND (pl.host_id = ? OR EXISTS (SELECT 1 FROM plan_members m WHERE m.plan_id = pl.id AND m.user_id = ?))
                    ORDER BY pl.starts_at LIMIT 100""",
                 viewer, listedSince(), now().minus(checkIn), viewer, viewer,
-            ) { summary(it, viewer) }
+            ) { summary(it, viewer) }.located(whereabouts(viewer))
         } else {
             val hobbies = stat?.let { s -> Hobbies.of(s).map { it.id } }
             val women = womenOnly(viewer, now()) == WomenOnly.YES
-            picked(viewer, open(viewer, city, women, hobbies))
+            picked(viewer, open(viewer, city, women, hobbies).located(whereabouts(viewer)))
         }
     }
 
@@ -85,6 +88,10 @@ class PlanStore(
            ORDER BY pl.starts_at LIMIT 100""",
         *listOfNotNull(viewer, city, listedSince(), viewer, viewer, women, viewer, viewer, hobbies).toTypedArray(),
     ) { summary(it, viewer) }
+
+    /** Says how far each plan's area is from where someone's usually around. */
+    private fun List<PlanSummary>.located(near: List<Pair<Double, Double>>): List<PlanSummary> =
+        if (near.isEmpty()) this else map { p -> Worlds.area(p.place)?.let { a -> p.copy(km = near.nearest(a.lat, a.lng)?.roundToInt()) } ?: p }
 
     /** Marks the picks among plans [viewer] could still join, and says why each might suit them. */
     private fun Tx.picked(viewer: UUID, open: List<PlanSummary>): List<PlanSummary> {
@@ -108,7 +115,7 @@ class PlanStore(
             joinable.map { p ->
                 val host = UUID.fromString(p.host.id)
                 val (m, k) = known[p.id] ?: (0 to 0)
-                PlanCandidate(p.id, p.hobby, Instant.parse(p.startsAt).toEpochMilli(), p.capacity, p.going, m, k, p.host.name, credit[host] ?: Credit.NEUTRAL, host !in hosted)
+                PlanCandidate(p.id, p.hobby, Instant.parse(p.startsAt).toEpochMilli(), p.capacity, p.going, m, k, p.host.name, credit[host] ?: Credit.NEUTRAL, host !in hosted, p.km?.toDouble())
             },
             mine, now.toEpochMilli(),
         )
@@ -135,11 +142,12 @@ class PlanStore(
                     WomenOnly.NO -> throw forbidden("Only women can host women-only plans.", "women_only")
                 }
             }
+            val place = placeOf(city, clean.place, clean.area)
             val id = one(
-                """INSERT INTO plans (host_id, hobby, title, starts_at, city, area, venue, capacity, note, audience)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
-                viewer, clean.hobby, clean.title, Instant.parse(clean.startsAt), city, clean.area, clean.venue,
-                clean.capacity, clean.note, clean.audience,
+                """INSERT INTO plans (host_id, hobby, title, starts_at, city, area, venue, capacity, note, audience, place, lat, lng)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                viewer, clean.hobby, clean.title, Instant.parse(clean.startsAt), city, place?.name ?: clean.area, clean.venue,
+                clean.capacity, clean.note, clean.audience, place?.id, place?.lat, place?.lng,
             ) { it.uuid("id") }!!
             update("INSERT INTO plan_members (plan_id, user_id) VALUES (?, ?)", id, viewer)
             answerSparks(id, clean.hobby, city, clean.audience, now())
@@ -192,7 +200,7 @@ class PlanStore(
         val marked = if (!plan.checkInOpen) emptyList() else query(
             "SELECT subject FROM plan_vouches WHERE plan_id = ? AND voter = ?", id, viewer,
         ) { it.uuid("subject").toString() }
-        PlanDetail(plan, attendees, marked, blockedGoing = insider && blockedGoing(viewer, id))
+        PlanDetail(listOf(plan).located(whereabouts(viewer)).single(), attendees, marked, blockedGoing = insider && blockedGoing(viewer, id))
     }
 
     private fun Tx.removed(user: UUID, plan: UUID): Boolean = exists("SELECT 1 FROM plan_removals WHERE plan_id = ? AND user_id = ?", plan, user)
@@ -493,6 +501,7 @@ class PlanStore(
             note = rs.getString("note"),
             cancelled = cancelled,
             audience = Audience.valueOf(rs.getString("audience")),
+            place = rs.getString("place"),
             checkInOpen = (joined || isHost) && !cancelled && !settled && !now.isBefore(startsAt) && now.isBefore(startsAt.plus(checkIn)),
         )
     }
@@ -500,6 +509,13 @@ class PlanStore(
 
 /** The id of a profile's main photo, for a row aliased p. */
 internal const val MAIN_PHOTO = "(SELECT ph.id::text FROM photos ph WHERE ph.user_id = p.user_id ORDER BY ph.position, ph.created_at LIMIT 1)"
+
+/** The area a plan or chore is in: the one picked, or one typed by its own name. Null where the city has no map, or for words we don't know. */
+internal fun placeOf(city: String, picked: String?, typed: String): Area? {
+    val world = Worlds[city]
+    if (picked != null) return world?.area(picked) ?: throw badRequest("Pick an area in your city.", "invalid_area")
+    return world?.match(typed)
+}
 
 internal enum class WomenOnly { YES, WAIT, NO }
 

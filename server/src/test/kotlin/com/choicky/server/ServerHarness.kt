@@ -115,7 +115,7 @@ abstract class ServerHarness {
         if (::services.isInitialized) services.db?.close()
     }
 
-    protected fun config(databaseUrl: String? = dbUrl, adminToken: String? = ADMIN) = Config(
+    protected fun config(databaseUrl: String? = dbUrl, adminToken: String? = ADMIN, open: Set<String> = setOf("pune", "delhi_ncr", "mumbai")) = Config(
         port = 0,
         databaseUrl = databaseUrl,
         zone = ZoneOffset.UTC,
@@ -123,6 +123,8 @@ abstract class ServerHarness {
         fontsDir = File("../app/src/main/res/font"),
         passwordIterations = 1_000,
         adminToken = adminToken,
+        // Stories are set in Pune unless they're about where Choicky is open.
+        openCities = open,
     )
 
     protected fun run(s: Services? = null, block: suspend ApplicationTestBuilder.(HttpClient) -> Unit) = testApplication {

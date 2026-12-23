@@ -499,4 +499,25 @@ private val MIGRATIONS = listOf(
     );
     CREATE INDEX push_tokens_user ON push_tokens(user_id)
     """.trimIndent(),
+    // 13: Delhi and Mumbai. Where people are usually around and where plans are, as areas of a
+    // city (World in core); who's waiting for a city that isn't open; and who takes the same train.
+    """
+    ALTER TABLE profiles ADD COLUMN haunts text[] NOT NULL DEFAULT '{}';
+    ALTER TABLE plans ADD COLUMN place text;
+    CREATE TABLE waitlist (
+        user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        city text NOT NULL,
+        created_at timestamptz NOT NULL,
+        told_at timestamptz
+    );
+    CREATE TABLE commutes (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        line text NOT NULL,
+        towards int NOT NULL,
+        slot int NOT NULL,
+        created_at timestamptz NOT NULL,
+        PRIMARY KEY (user_id, line, towards, slot)
+    );
+    CREATE INDEX commutes_train ON commutes(line, towards, slot)
+    """.trimIndent(),
 )

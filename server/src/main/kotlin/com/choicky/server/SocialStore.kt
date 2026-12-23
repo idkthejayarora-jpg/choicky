@@ -6,6 +6,7 @@ import com.choicky.core.social.PlanChange
 import com.choicky.core.social.NewMessages
 import com.choicky.core.social.NewMatch
 import com.choicky.core.social.Updates
+import com.choicky.core.social.Worlds
 import com.choicky.core.social.Answer
 import com.choicky.core.social.Cities
 import com.choicky.core.social.Credit
@@ -73,6 +74,8 @@ private data class Row(
     val city: String,
     val lat: Double?,
     val lng: Double?,
+    /** Areas they're usually around, by id. */
+    val haunts: List<String>,
     val hobbies: List<String>,
     val answers: List<Answer>,
     val filters: Filters?,
@@ -80,7 +83,21 @@ private data class Row(
     val joined: Instant,
 ) {
     val complete: Boolean get() = gender != null
+
+    /** Where to measure from: where the phone was, else the first area they said they're around. */
+    val at: Pair<Double, Double>? get() = if (lat != null && lng != null) lat to lng else haunts.firstNotNullOfOrNull { Worlds.area(it) }?.let { it.lat to it.lng }
 }
+
+/** Everywhere [user] is usually around, to say how far a plan is: their areas, and where their phone was. */
+internal fun Tx.whereabouts(user: UUID): List<Pair<Double, Double>> = one("SELECT lat, lng, haunts FROM profiles WHERE user_id = ?", user) { r ->
+    val lat = r.getDouble("lat").takeUnless { r.wasNull() }
+    val lng = r.getDouble("lng").takeUnless { r.wasNull() }
+    r.strings("haunts").mapNotNull { Worlds.area(it) }.map { it.lat to it.lng } + if (lat != null && lng != null) listOf(lat to lng) else emptyList()
+}.orEmpty()
+
+/** The shortest way from any of these to a place, in km; null when either end isn't known. */
+internal fun List<Pair<Double, Double>>.nearest(lat: Double?, lng: Double?): Double? =
+    if (lat == null || lng == null) null else minOfOrNull { (a, b) -> Geo.km(a, b, lat, lng) }
 
 class SocialStore(
     private val db: Db,
@@ -89,6 +106,8 @@ class SocialStore(
     private val json: Json,
     /** Whether the server can send email; without it nobody can be asked to confirm an address. */
     private val mail: Boolean = false,
+    /** Cities taking new people. */
+    private val openCities: Set<String> = Cities.open.map { it.id }.toSet(),
 ) {
     private fun now(): Instant = Instant.now(clock)
     private fun today(): LocalDate = LocalDate.now(clock.withZone(zone))
@@ -113,6 +132,8 @@ class SocialStore(
             filters = filters,
             located = p?.lat != null,
             likesLeft = likesLeft(user),
+            openCities = Cities.all.map { it.id }.filter { it in openCities },
+            waitingFor = one("SELECT city FROM waitlist WHERE user_id = ?", user) { it.getString(1) },
             emailVerified = verified || !mail,
         )
     }
@@ -152,17 +173,23 @@ class SocialStore(
             // Given once. Changing it would be a way round the age rule, and round everyone's age filters.
             val born = one("SELECT birth_date FROM profiles WHERE user_id = ?", user) { it.getObject(1, LocalDate::class.java) }
             if (born != null && born != LocalDate.parse(input.birthDate)) throw badRequest("Your birthday can't be changed.", "birthday_fixed")
+            // People already in a city that isn't open stay; nobody new arrives to an empty one.
+            val cityBefore = one("SELECT city FROM profiles WHERE user_id = ?", user) { it.getString(1) }
+            if (input.city !in openCities && input.city != cityBefore) throw conflict("Choicky isn't in ${Cities[input.city]?.name} yet. We can tell you when it is.", "city_closed")
+            // An app that doesn't know about areas leaves them alone, unless they belong to the last city.
+            val haunts = input.haunts?.distinct() ?: one("SELECT haunts FROM profiles WHERE user_id = ?", user) { it.strings("haunts") }.orEmpty().filter { Worlds[input.city]?.area(it) != null }
             val genderBefore = one("SELECT gender FROM profiles WHERE user_id = ?", user) { it.getString(1) }
             update(
-                """INSERT INTO profiles (user_id, name, birth_date, city, gender, looking_for, religion, hobbies, answers, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?)
+                """INSERT INTO profiles (user_id, name, birth_date, city, gender, looking_for, religion, hobbies, answers, haunts, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?)
                    ON CONFLICT (user_id) DO UPDATE SET name = excluded.name, birth_date = excluded.birth_date,
                      city = excluded.city, gender = excluded.gender, looking_for = excluded.looking_for,
-                     religion = excluded.religion, hobbies = excluded.hobbies, answers = excluded.answers,
+                     religion = excluded.religion, hobbies = excluded.hobbies, answers = excluded.answers, haunts = excluded.haunts,
                      updated_at = excluded.updated_at""",
                 user, input.name, LocalDate.parse(input.birthDate), input.city, input.gender, input.lookingFor,
-                input.religion, input.hobbies, json.encodeToString(answersJson, input.answers), now(),
+                input.religion, input.hobbies, json.encodeToString(answersJson, input.answers), haunts, now(),
             )
+            update("DELETE FROM waitlist WHERE user_id = ?", user)
             val age = ageOn(LocalDate.parse(input.birthDate), today())
             update(
                 "UPDATE users SET filters = ?::jsonb WHERE id = ? AND filters IS NULL",
@@ -201,6 +228,45 @@ class SocialStore(
     }
 
     /** Snapped to about a kilometre before it's stored. */
+    /** Asks to be told when [city] opens. */
+    fun waitFor(user: UUID, city: String): Me {
+        if (Cities[city] == null) throw badRequest("Pick a city.")
+        if (city in openCities) throw conflict("Choicky is open there already.", "city_open")
+        db.tx { update("INSERT INTO waitlist (user_id, city, created_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET city = excluded.city, created_at = excluded.created_at, told_at = NULL", user, city, now()) }
+        return me(user)
+    }
+
+    /**
+     * The one email promised to people waiting for a city, once it's open (OPEN_CITIES). Marked
+     * before it's sent, so nobody can get two, whatever happens in between. Returns how many.
+     */
+    fun tellWaiting(mail: Mailer): Int {
+        val told = db.tx {
+            val due = query(
+                """SELECT w.user_id, w.city, u.email FROM waitlist w JOIN users u ON u.id = w.user_id
+                   WHERE w.told_at IS NULL AND w.city = ANY(?) AND u.suspended_at IS NULL AND u.email IS NOT NULL ORDER BY w.created_at LIMIT 100 FOR UPDATE OF w SKIP LOCKED""",
+                openCities.toList(),
+            ) { Triple(it.uuid("user_id"), it.getString("city"), it.getString("email")) }
+            due.forEach { (id) -> update("UPDATE waitlist SET told_at = ? WHERE user_id = ?", now(), id) }
+            due
+        }
+        told.forEach { (_, city, email) ->
+            val name = Cities[city]?.name ?: city
+            mail.send(email, "Choicky is open in $name", "You asked us to tell you when Choicky opened in $name. It's open.\n\nSign in with this address and pick up where you left off.\n\nThis is the only email you'll get about it.")
+        }
+        return told.size
+    }
+
+    /** Roughly how many people are around each area of [viewer]'s city lately, in fives and never under five. */
+    fun around(viewer: UUID): Pair<String, Map<String, Int>> = db.tx {
+        val city = one("SELECT city FROM profiles WHERE user_id = ?", viewer) { it.getString(1) } ?: throw profileRequired()
+        city to query(
+            """SELECT h, count(*) AS n FROM profiles p JOIN users u ON u.id = p.user_id, unnest(p.haunts) AS h
+               WHERE p.city = ? AND u.suspended_at IS NULL AND u.last_active > ? GROUP BY h""",
+            city, now().minus(java.time.Duration.ofDays(30)),
+        ) { it.getString("h") to it.getInt("n") / 5 * 5 }.toMap()
+    }
+
     fun setLocation(user: UUID, lat: Double, lng: Double) = db.tx {
         if (lat !in -90.0..90.0 || lng !in -180.0..180.0 || lat.isNaN() || lng.isNaN()) throw badRequest("That location isn't valid.")
         val n = update("UPDATE profiles SET lat = ?, lng = ? WHERE user_id = ?", Geo.coarse(lat), Geo.coarse(lng), user)
@@ -524,7 +590,7 @@ class SocialStore(
                GROUP BY pl.id, pl.title, pl.kind ORDER BY max(pm.id)""",
             viewer, viewer, from, viewer, viewer,
         ) { NewPlanMessages(it.uuid("id").toString(), it.getString("title"), it.getInt("n"), it.getString("who"), it.getString("last"), chore = it.getString("kind") == "CHORE") }
-        Updates(now.toString(), matches, messages, cancelled + removed, likes, chats, sparkedSince(viewer, from, now), readySince(viewer, from, now), choreNews(viewer, from, now))
+        Updates(now.toString(), matches, messages, cancelled + removed, likes, chats, sparkedSince(viewer, from, now), readySince(viewer, from, now), choreNews(viewer, from, now), commuteNews(viewer, from, now))
     }
 
     // ---- helpers ----
@@ -586,8 +652,8 @@ class SocialStore(
             lookingFor = r.lookingFor ?: LookingFor.NOT_SURE,
             religion = r.religion,
             city = r.city,
-            lat = r.lat ?: centre?.lat ?: 0.0,
-            lng = r.lng ?: centre?.lng ?: 0.0,
+            lat = r.at?.first ?: centre?.lat ?: 0.0,
+            lng = r.at?.second ?: centre?.lng ?: 0.0,
             hobbies = r.hobbies,
             answers = r.answers,
             filters = r.filters ?: defaultFilters(r),
@@ -599,10 +665,10 @@ class SocialStore(
 
     /** [ties] is the viewer's [planTies], when the caller already has them. */
     private fun Tx.publicOf(r: Row, viewer: Row?, photos: List<String>, km: Double? = null, ties: Map<UUID, PlanTie>? = null): PublicProfile {
-        // Only when both shared a location. Otherwise one end is a city centre,
+        // Only when both said where they are, or are usually around. Otherwise one end is a city centre,
         // and "Under 1 km away" between two people who just live in Pune would be
         // made up. Filtering by distance still uses the centre as a fallback.
-        val distance = if (viewer?.lat == null || r.lat == null) null else km ?: Discovery.distance(personOf(viewer), personOf(r))
+        val distance = if (viewer?.at == null || r.at == null) null else km ?: Discovery.distance(personOf(viewer), personOf(r))
         val tie = viewer?.let { v -> (ties ?: planTies(v.id, now()))[r.id] }
         return PublicProfile(
             id = r.id.toString(),
@@ -631,6 +697,7 @@ class SocialStore(
         city = r.city,
         hobbies = r.hobbies,
         answers = r.answers,
+        haunts = r.haunts,
     )
 
     private fun rowOf(rs: ResultSet) = Row(
@@ -643,6 +710,7 @@ class SocialStore(
         city = rs.getString("city"),
         lat = rs.getDouble("lat").takeUnless { rs.wasNull() },
         lng = rs.getDouble("lng").takeUnless { rs.wasNull() },
+        haunts = rs.strings("haunts"),
         hobbies = rs.strings("hobbies"),
         answers = json.decodeFromString(answersJson, rs.getString("answers")),
         filters = rs.getString("user_filters")?.let { json.decodeFromString(Filters.serializer(), it) },

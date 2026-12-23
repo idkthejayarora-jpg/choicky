@@ -21,6 +21,8 @@ data class PlanCandidate(
     val hostCredit: Double = Credit.NEUTRAL,
     /** The host has never hosted a plan that happened. */
     val hostFirst: Boolean = false,
+    /** From where the viewer is usually around to the plan's area; null when either isn't known. */
+    val km: Double? = null,
 ) {
     val left: Int get() = capacity - going
 }
@@ -59,6 +61,8 @@ object PlanPicks {
         // A host nobody joins doesn't host twice, so first plans get a hand.
         if (p.hostFirst) s += 0.75
         s += Credit.lean(p.hostCredit)
+        // An evening is worth a ride, but these are cities where the ride can be the evening.
+        if (p.km != null) s += (1.5 * (1 - p.km / 10)).coerceIn(-1.5, 1.5)
         // Near enough to picture, far enough to arrange: best around two days out.
         val days = (p.startsAtMillis - nowMillis) / HOUR / 24
         s += (1.5 - 0.25 * abs(days - 2)).coerceAtLeast(0.0)
@@ -75,6 +79,7 @@ object PlanPicks {
             p.left == 1 -> "One place left"
             p.going == 2 -> "One more makes it a group"
             p.hostFirst && p.hostName.isNotBlank() -> "${p.hostName}'s first plan"
+            p.km != null && p.km < 3 -> "Close to you"
             p.hobby in hobbies && name != null -> "You're into $name"
             else -> null
         }

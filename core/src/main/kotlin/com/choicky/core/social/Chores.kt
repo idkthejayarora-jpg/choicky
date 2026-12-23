@@ -22,6 +22,7 @@ enum class ChoreKind(val label: String, val a: String, val line: String) {
     QUEUE("Queue", "a queue", "Bank, passport, parcel"),
     LAUNDRY("Laundry", "a laundry wait", "One spin cycle"),
     WALK("Walk", "a walk", "With a dog or without"),
+    RIDE("Train ride", "a train ride", "The same train, together"),
     OTHER("Something else", "an errand", "Say what it is"),
 }
 
@@ -40,6 +41,11 @@ data class ChoreInput(
     val audience: Audience = Audience.EVERYONE,
     /** Roughly where it is, when the phone is there now. Rounded to about a kilometre. */
     val location: LocationInput? = null,
+    /** The [Area] it's in, where the city has a map. It says how far it is, so [location] isn't needed. */
+    val place: String? = null,
+    /** For a [ChoreKind.RIDE]: the train. */
+    val line: String? = null,
+    val towards: Int = 0,
 )
 
 /** Where someone stands with a chore. */
@@ -87,6 +93,7 @@ data class Chore(
     val afterOpen: Boolean = false,
     /** You've said how it went. */
     val answered: Boolean = false,
+    val place: String? = null,
 )
 
 /** [open] in the order they suit you; [mine] are yours and the ones you're in or have asked about, soonest first. */
@@ -283,6 +290,7 @@ fun ChoreInput.problems(now: Instant, zone: ZoneId): List<String> = buildList {
     if (venue.isBlank() || venue.length > SocialLimits.PLAN_PLACE_MAX) add("Add the place. Only people you say yes to see it.")
     if (listOf(area, venue, note).any(Chores::soundsPrivate)) add("Pick somewhere public: a café, a shop, a park. Not a home or a room.")
     if (note.length > Chores.NOTE_MAX) add("Keep the note under ${Chores.NOTE_MAX} characters.")
+    if (kind == ChoreKind.RIDE && line == null) add("Pick the train.")
     if (kind == ChoreKind.OTHER && note.isBlank()) add("Say what the errand is.")
     if (capacity !in Chores.CAPACITY_MIN..Chores.CAPACITY_MAX) add("Chores are for ${Chores.CAPACITY_MIN} to ${Chores.CAPACITY_MAX} people.")
 }

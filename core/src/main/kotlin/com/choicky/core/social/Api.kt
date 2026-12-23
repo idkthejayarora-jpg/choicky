@@ -35,6 +35,8 @@ data class ProfileInput(
     val city: String,
     val hobbies: List<String>,
     val answers: List<Answer>,
+    /** Areas they're usually around, by [Area] id; only for distance, and never shown to anyone. Null leaves them as they were. */
+    val haunts: List<String>? = null,
 )
 
 /**
@@ -104,6 +106,10 @@ data class Me(
     val filters: Filters = Filters(),
     val located: Boolean = false,
     val likesLeft: Int = SocialLimits.DAILY_LIKES,
+    /** Cities taking new people. */
+    val openCities: List<String> = Cities.open.map { it.id },
+    /** The city they've asked to be told about. */
+    val waitingFor: String? = null,
     /** False only when the server can send email and this address hasn't been confirmed. Hosting a plan asks for it. */
     val emailVerified: Boolean = true,
 )
@@ -186,6 +192,8 @@ data class PlanInput(
     val capacity: Int,
     val note: String = "",
     val audience: Audience = Audience.EVERYONE,
+    /** The [Area] it's in, where the city has a map. */
+    val place: String? = null,
 )
 
 @Serializable
@@ -212,6 +220,10 @@ data class PlanSummary(
     val pick: Boolean = false,
     /** Why it might suit you, like "Someone you've met is going". Never says who. */
     val why: String? = null,
+    /** The [Area] it's in, where the city has a map. */
+    val place: String? = null,
+    /** Whole kilometres from where you're usually around to that area. */
+    val km: Int? = null,
 )
 
 /**
@@ -250,6 +262,7 @@ data class Updates(
     /** Hobbies you said you're in for that just reached a group, and need someone to host. */
     val ready: List<String> = emptyList(),
     val chores: List<ChoreNews> = emptyList(),
+    val commutes: List<CommuteNews> = emptyList(),
 )
 
 /** [from] wrote [last], the latest of [count] new lines. [chore] when it's a chore's chat, not a plan's. */

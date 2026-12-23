@@ -10,6 +10,7 @@ import com.choicky.core.social.Prompts
 import com.choicky.core.social.Religion
 import com.choicky.core.social.ReportKind
 import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.Worlds
 import com.choicky.core.social.ageOn
 import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
@@ -25,10 +26,6 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
-import org.slf4j.LoggerFactory
 import java.lang.management.ManagementFactory
 import java.security.MessageDigest
 import java.sql.ResultSet
@@ -38,6 +35,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import org.slf4j.LoggerFactory
 
 /*
  * The admin console's API: the app's vitals and its data, for the person running Choicky.
@@ -152,7 +153,7 @@ data class AdminSeries(
 data class Share(val label: String, val n: Int)
 
 @Serializable
-data class AdminBreakdowns(val cities: List<Share>, val lookingFor: List<Share>, val genders: List<Share>, val hobbies: List<Share>)
+data class AdminBreakdowns(val cities: List<Share>, val waiting: List<Share>, val areas: List<Share>, val lookingFor: List<Share>, val genders: List<Share>, val hobbies: List<Share>)
 
 @Serializable
 data class AdminUser(
@@ -310,50 +311,57 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
         }!!
     }
 
-    fun gates(): AdminGates = db.tx {
+    /**
+     * The numbers LAUNCH.md decides on, for everywhere or one [city]. Two cities averaged
+     * together can look fine while one of them is empty.
+     */
+    fun gates(city: String? = null): AdminGates = db.tx {
+        if (city != null && Cities[city] == null) throw badRequest("No such city.")
+        // Safe to write into the queries: it's one of our own ids.
+        fun only(column: String) = if (city == null) "" else " AND $column = '$city'"
         val now = now()
         val month = now.minus(Duration.ofDays(30))
         fun share(part: Int, of: Int): Double? = if (of == 0) null else Math.round(part * 1000.0 / of) / 1000.0
         fun <T> row(sql: String, vararg args: Any?, map: (ResultSet) -> T): T = one(sql, *args, map = map)!!
-        val active = row("SELECT count(*) FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.last_active > ?", month) { it.getInt(1) }
-        val attended = row("SELECT count(*) FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id WHERE pl.kind = 'PLAN' AND pl.starts_at > ?", month) { it.getInt(1) }
+        val active = row("SELECT count(*) FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.last_active > ?${only("p.city")}", month) { it.getInt(1) }
+        val attended = row("SELECT count(*) FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id WHERE pl.kind = 'PLAN' AND pl.starts_at > ?${only("pl.city")}", month) { it.getInt(1) }
         val (on, came) = row(
             """SELECT coalesce(sum((SELECT count(*) FROM plan_members m WHERE m.plan_id = pl.id)), 0) AS joined,
                       coalesce(sum((SELECT count(*) FROM plan_attendance a WHERE a.plan_id = pl.id)), 0) AS came
-               FROM plans pl WHERE pl.kind = 'PLAN' AND pl.settled_at IS NOT NULL AND NOT pl.cancelled AND pl.starts_at > ?
+               FROM plans pl WHERE pl.kind = 'PLAN' AND pl.settled_at IS NOT NULL AND NOT pl.cancelled AND pl.starts_at > ?${only("pl.city")}
                  AND EXISTS (SELECT 1 FROM plan_attendance a WHERE a.plan_id = pl.id)""",
             month,
         ) { it.getInt("joined") to it.getInt("came") }
-        val byHost = query("SELECT count(*) AS n FROM plans WHERE kind = 'PLAN' AND NOT cancelled AND starts_at > ? AND starts_at <= ? GROUP BY host_id ORDER BY 1 DESC", month, now) { it.getInt("n") }
+        val byHost = query("SELECT count(*) AS n FROM plans WHERE kind = 'PLAN' AND NOT cancelled AND starts_at > ? AND starts_at <= ?${only("city")} GROUP BY host_id ORDER BY 1 DESC", month, now) { it.getInt("n") }
         val (newOnes, women) = row(
-            "SELECT count(*) AS n, count(*) FILTER (WHERE p.gender = 'WOMAN') AS w FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.created_at > ?", month,
+            "SELECT count(*) AS n, count(*) FILTER (WHERE p.gender = 'WOMAN') AS w FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.created_at > ?${only("p.city")}", month,
         ) { it.getInt("n") to it.getInt("w") }
         val (groups, hosted) = row(
             """SELECT count(*) AS n, count(*) FILTER (WHERE answered_at <= ready_at + interval '7 days') AS hosted
-               FROM spark_groups WHERE ready_at > ? AND ready_at <= ?""",
+               FROM spark_groups WHERE ready_at > ? AND ready_at <= ?${only("city")}""",
             now.minus(Duration.ofDays(60)), now.minus(Duration.ofDays(7)),
         ) { it.getInt("n") to it.getInt("hosted") }
-        val (joins, picks) = row("SELECT count(*) AS n, count(*) FILTER (WHERE m.picked) AS p FROM plan_members m JOIN plans pl ON pl.id = m.plan_id WHERE m.picked IS NOT NULL AND pl.starts_at > ?", month) { it.getInt("n") to it.getInt("p") }
+        val (joins, picks) = row("SELECT count(*) AS n, count(*) FILTER (WHERE m.picked) AS p FROM plan_members m JOIN plans pl ON pl.id = m.plan_id WHERE m.picked IS NOT NULL AND pl.starts_at > ?${only("pl.city")}", month) { it.getInt("n") to it.getInt("p") }
         val (decided, quick) = row(
-            "SELECT count(*) AS n, count(*) FILTER (WHERE resolved_at <= created_at + interval '24 hours') AS q FROM reports WHERE resolved_at IS NOT NULL AND created_at > ?", month,
+            "SELECT count(*) AS n, count(*) FILTER (WHERE resolved_at <= created_at + interval '24 hours') AS q FROM reports WHERE resolved_at IS NOT NULL AND created_at > ?${if (city == null) "" else " AND EXISTS (SELECT 1 FROM profiles rp WHERE rp.user_id = reports.reported AND rp.city = '$city')"}", month,
         ) { it.getInt("n") to it.getInt("q") }
         val (chores, asked) = row(
             """SELECT count(*) AS n, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM plan_requests r WHERE r.plan_id = pl.id)) AS a
-               FROM plans pl WHERE pl.kind = 'CHORE' AND pl.starts_at > ? AND pl.starts_at <= ?""", month, now,
+               FROM plans pl WHERE pl.kind = 'CHORE' AND pl.starts_at > ? AND pl.starts_at <= ?${only("pl.city")}""", month, now,
         ) { it.getInt("n") to it.getInt("a") }
         val (told, met) = row(
             """SELECT count(*) AS n, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM plan_attendance a WHERE a.plan_id = pl.id)) AS m
-               FROM plans pl WHERE pl.kind = 'CHORE' AND NOT pl.cancelled AND pl.settled_at IS NOT NULL AND pl.starts_at > ?
+               FROM plans pl WHERE pl.kind = 'CHORE' AND NOT pl.cancelled AND pl.settled_at IS NOT NULL AND pl.starts_at > ?${only("pl.city")}
                  AND EXISTS (SELECT 1 FROM chore_after c WHERE c.plan_id = pl.id)""", month,
         ) { it.getInt("n") to it.getInt("m") }
         fun reportRate(kind: String): Double? {
             val met = row(
-                "SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id WHERE pl.kind = ? AND pl.starts_at > ? GROUP BY a.plan_id) x", kind, month,
+                "SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id WHERE pl.kind = ? AND pl.starts_at > ?${only("pl.city")} GROUP BY a.plan_id) x", kind, month,
             ) { it.getInt(1) }
             val reports = row(
                 """SELECT count(*) FROM reports r WHERE r.created_at > ? AND EXISTS (
                      SELECT 1 FROM plan_members x JOIN plan_members y ON y.plan_id = x.plan_id JOIN plans pl ON pl.id = x.plan_id
-                     WHERE x.user_id = r.reporter AND y.user_id = r.reported AND pl.kind = ? AND pl.starts_at BETWEEN r.created_at - interval '7 days' AND r.created_at)""",
+                     WHERE x.user_id = r.reporter AND y.user_id = r.reported AND pl.kind = ?${only("pl.city")} AND pl.starts_at BETWEEN r.created_at - interval '7 days' AND r.created_at)""",
                 month, kind,
             ) { it.getInt(1) }
             return if (met == 0) null else Math.round(reports * 1000.0 / met) / 10.0
@@ -386,6 +394,8 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
             query(sql) { it.getString(1) to it.getInt(2) }.map { (k, n) -> Share(label(k), n) }
         AdminBreakdowns(
             cities = shares("SELECT city, count(*) FROM profiles GROUP BY 1 ORDER BY 2 DESC, 1") { c -> c?.let { Cities[it]?.name ?: it } ?: "Not set" },
+            waiting = shares("SELECT city, count(*) FROM waitlist WHERE told_at IS NULL GROUP BY 1 ORDER BY 2 DESC, 1") { c -> c?.let { Cities[it]?.name ?: it } ?: "?" },
+            areas = shares("SELECT h, count(*) FROM profiles, unnest(haunts) AS h GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 20") { h -> Worlds.area(h)?.let { "${it.name}, ${Cities[it.city]?.name}" } ?: h ?: "?" },
             lookingFor = shares("SELECT looking_for, count(*) FROM profiles GROUP BY 1 ORDER BY 2 DESC, 1") { lf -> label(lf, LookingFor.entries.associate { it.name to it.label }) },
             genders = shares("SELECT gender, count(*) FROM profiles GROUP BY 1 ORDER BY 2 DESC, 1") { g -> label(g, Gender.entries.associate { it.name to it.label }) },
             hobbies = shares("SELECT h, count(*) FROM profiles, unnest(hobbies) AS h GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15") { h -> h?.let { Hobbies[it]?.name ?: it } ?: "?" },
@@ -599,7 +609,7 @@ internal fun Route.adminRoutes(s: Services) {
     }
     get("/gates") {
         call.requireAdmin(s)
-        call.respond(io { s.need(s.admin).gates() })
+        call.respond(io { s.need(s.admin).gates(call.request.queryParameters["city"]?.ifEmpty { null }) })
     }
     get("/breakdowns") {
         call.requireAdmin(s)

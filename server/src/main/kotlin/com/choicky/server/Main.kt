@@ -3,10 +3,15 @@ package com.choicky.server
 import com.choicky.core.Stat
 import com.choicky.core.social.ApiError
 import com.choicky.core.social.AttendanceInput
+import com.choicky.core.social.AreaPulse
 import com.choicky.core.social.ChoreAfter
 import com.choicky.core.social.ChoreAnswer
 import com.choicky.core.social.ChoreAsk
 import com.choicky.core.social.ChoreInput
+import com.choicky.core.social.Cities
+import com.choicky.core.social.CityPulse
+import com.choicky.core.social.CommuteInput
+import com.choicky.core.social.WaitlistInput
 import com.choicky.core.social.Filters
 import com.choicky.core.social.ForgotPassword
 import com.choicky.core.social.LocationInput
@@ -105,6 +110,8 @@ class Services(
     val moderation: ModerationStore? = null,
     val chores: ChoreStore? = null,
     val push: PushStore? = null,
+    val commutes: CommuteStore? = null,
+    val mailer: Mailer? = null,
     val certFingerprints: List<String> = emptyList(),
     /** Railway's deploy details, shown in the admin console. */
     val commit: String? = null,
@@ -128,6 +135,8 @@ data class Config(
     val mailFrom: String? = null,
     /** Push notifications: the Firebase service account's JSON key. */
     val fcmAccount: String? = null,
+    /** Cities taking new people. */
+    val openCities: Set<String> = Cities.open.map { it.id }.toSet(),
     /** SHA-256 fingerprints of the app's signing certificates, so Android opens shared links in the app. */
     val certFingerprints: List<String> = emptyList(),
 ) {
@@ -148,6 +157,7 @@ data class Config(
                 resendKey = v("RESEND_API_KEY"),
                 mailFrom = v("MAIL_FROM"),
                 fcmAccount = v("FCM_SERVICE_ACCOUNT"),
+                openCities = v("OPEN_CITIES")?.split(',', ' ')?.map { it.trim() }?.filter { Cities[it] != null }?.toSet()?.ifEmpty { null } ?: Cities.open.map { it.id }.toSet(),
                 certFingerprints = v("ANDROID_CERT_SHA256").orEmpty().split(',', ' ', '\n').map { it.trim().uppercase() }.filter { CERT.matches(it) },
             )
         }
@@ -169,7 +179,7 @@ fun services(cfg: Config, clock: Clock = Clock.systemUTC(), mail: Mailer? = null
         runCatching { FcmSender(json) }.onFailure { log.warn("FCM_SERVICE_ACCOUNT can't be used, so push is off: {}", it.message) }.getOrNull()
     }
     if (db != null && sender == null) log.warn("No FCM_SERVICE_ACCOUNT: phones hear news from their own check, about every 15 minutes.")
-    val social = db?.let { SocialStore(it, clock, cfg.zone, apiJson, mail = mailer != null) }
+    val social = db?.let { SocialStore(it, clock, cfg.zone, apiJson, mail = mailer != null, openCities = cfg.openCities) }
     val pushes = db?.let { PushStore(it, clock, sender) }
     db?.onNews = pushes?.let { p -> { users -> p.wake(users) } }
     return Services(
@@ -178,6 +188,8 @@ fun services(cfg: Config, clock: Clock = Clock.systemUTC(), mail: Mailer? = null
         social = social,
         chores = if (db != null && social != null) ChoreStore(db, clock, cfg.zone, social, needEmail = mailer != null) else null,
         push = pushes,
+        commutes = db?.let { CommuteStore(it, clock) },
+        mailer = mailer,
         plans = db?.let { PlanStore(it, clock, hostsNeedEmail = mailer != null) },
         sparks = db?.let { SparkStore(it, clock) },
         moderation = db?.let { ModerationStore(it, clock, apiJson) },
@@ -199,15 +211,15 @@ fun main() {
     val s = services(cfg)
     val plans = s.plans
     val social = s.social
-    if (plans != null && social != null) housekeepingEvery10Minutes(plans, social)
+    if (plans != null && social != null) housekeepingEvery10Minutes(plans, social, s.mailer)
     embeddedServer(CIO, port = cfg.port, host = "0.0.0.0") { choicky(s) }.start(wait = true)
 }
 
 /**
- * Closes check-in on finished plans and writes their credit, and forgets deleted accounts'
+ * Closes check-in on finished plans and writes their credit, tells people whose city has opened, and forgets deleted accounts'
  * registration records after 180 days. Safe with several servers running.
  */
-private fun housekeepingEvery10Minutes(plans: PlanStore, social: SocialStore) {
+private fun housekeepingEvery10Minutes(plans: PlanStore, social: SocialStore, mailer: Mailer?) {
     val log = LoggerFactory.getLogger("housekeeping")
     Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "housekeeping").apply { isDaemon = true } }
         .scheduleWithFixedDelay({
@@ -215,6 +227,11 @@ private fun housekeepingEvery10Minutes(plans: PlanStore, social: SocialStore) {
                 plans.settle().takeIf { it > 0 }?.let { log.info("settled {} plans", it) }
             } catch (e: Exception) {
                 log.error("settling plans failed", e)
+            }
+            try {
+                mailer?.let(social::tellWaiting)?.takeIf { it > 0 }?.let { log.info("told {} people their city is open", it) }
+            } catch (e: Exception) {
+                log.error("telling people waiting for a city failed", e)
             }
             try {
                 social.purgeDeletedAccounts().takeIf { it > 0 }?.let { log.info("forgot {} deleted accounts", it) }
@@ -578,6 +595,30 @@ private fun Route.planRoutes(s: Services) {
 }
 
 private fun Route.choreRoutes(s: Services) {
+    // The city now, by area: what this person could join, and roughly how many people are around.
+    get("/city") {
+        val me = call.user(s)
+        call.respond(io {
+            val (city, people) = s.need(s.social).around(me)
+            val plans = s.need(s.plans).list(me, null, mine = false).filter { !it.isHost && it.going < it.capacity }.mapNotNull { it.place }.groupingBy { it }.eachCount()
+            val chores = s.need(s.chores).board(me).open.mapNotNull { it.place }.groupingBy { it }.eachCount()
+            CityPulse(city, (people.filterValues { it > 0 }.keys + plans.keys + chores.keys).sorted().map { AreaPulse(it, plans[it] ?: 0, chores[it] ?: 0, people[it] ?: 0) })
+        })
+    }
+    get("/commutes") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.commutes).list(me) })
+    }
+    put("/commutes") {
+        val me = call.user(s)
+        val body = call.receive<CommuteInput>()
+        call.respond(io { s.need(s.commutes).set(me, body) })
+    }
+    put("/me/waitlist") {
+        val me = call.user(s)
+        val body = call.receive<WaitlistInput>()
+        call.respond(io { s.need(s.social).waitFor(me, body.city) })
+    }
     get("/chores") {
         val me = call.user(s)
         call.respond(io { s.need(s.chores).board(me) })
