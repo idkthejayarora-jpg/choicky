@@ -309,10 +309,15 @@ def scroll_to(pattern: str, swipes: int = 14) -> None:
     sliver of it is laid out, which can be under the gesture bar, where a tap goes to Android.
     """
     height = int(re.findall(r"\d+x(\d+)", sh("wm size"))[-1])
+    last = None
     for _ in range(swipes):
         hits = find(pattern)
-        if hits and center(hits[-1])[1] < height * 0.9:
-            return
+        if hits:
+            bottom = int(re.findall(r"\d+", hits[-1].get("bounds", ""))[3])
+            # Clear of the gesture bar, or at the end of the page, where it won't come any higher.
+            if bottom < height - 48 or bottom == last:
+                return
+            last = bottom
         sh(f"input swipe 360 {height * 3 // 4} 360 {height // 3} 250")
         time.sleep(0.8)
     shot("missing_scroll")
