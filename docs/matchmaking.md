@@ -68,7 +68,7 @@ if you can see someone, they can see you.
 | Intents fit | Someone looking only for friends never sees someone looking only to date, and the other way round. "Open" (still figuring it out) fits both. |
 | Gender | Their gender is in your "show me", and yours is in theirs. |
 | Age | Each is inside the other's age range. |
-| Distance | If either set a maximum distance, the pair must be within it. A person who hasn't shared a location is placed at their city's centre for this check. |
+| Distance | If either set a maximum distance, the pair must be within it. Measured from where the phone was, else the first area someone says they're around, else their city's centre. |
 | Looking for | If you filtered by what people want, theirs must be in your list (and the other way round). |
 | Religion | Same, if either filtered by religion. |
 | Not blocked | A block in either direction hides two people from each other everywhere. |
@@ -225,7 +225,12 @@ fit = 4 if the hobby is yours, or 1.5 if it's the same kind (Mind, Active, Craft
     + 0.75 if it's the host's first plan
     + lean(host's credit)                      (−1 … 1)
     + max(0, 1.5 − 0.25 × |days away − 2|)
+    + 1.5 × (1 − km / 10), from 1.5 down to −1.5   (0 if either end isn't known)
 ```
+
+The last line arrived with Delhi and Mumbai. Two random areas of Delhi NCR are 15 km apart,
+and 17 km in Mumbai, so without it a plan in Noida was as good as one next door. It's worth
+less than sharing the hobby: people cross a city for what they love, just not for anything.
 
 Knowing someone there weighs most because it's what gets people out of the
 house. First-time hosts get a hand because a host nobody joins doesn't host
@@ -233,6 +238,21 @@ twice, and hosts are the scarce side.
 
 **Privacy.** Who is going is only shown to people who join. So the reason says
 "Someone you've met is going" and never who; a server test checks no name leaks.
+
+### Ideas, when there's little on
+
+`World.ideasFor`. In Delhi and Mumbai, plans nobody has posted yet are suggested to whoever
+might host them. First the season decides what's sensible: nothing strenuous outdoors in
+Delhi from November to mid-February, only indoors or made-for-rain in the monsoon, early or
+late in the heat. Then:
+
+```
+fit = 3 if the hobby is yours, 1 if it's the same kind
+    + 2 − km / 6 from where you're around, from 2 down to −1
+    + 0.75 if it only happens a few months a year
+```
+
+The same love of theatre gets Prithvi in Juhu and Shivaji Mandir in Dadar. Ties change weekly.
 
 ## Step 5: sparks, for plans that don't exist yet
 
@@ -401,7 +421,7 @@ score = 4 × (1 − km / reach), from 4 down to −2      reach = 1 + minutes / 
 
 | Signal | Discover | Plans | Chores |
 |---|---|---|---|
-| Distance | up to 1.5 | none | **4 to −2**, by how long it is |
+| Distance | up to 1.5 | 1.5 to −1.5 | **4 to −2**, by how long it is |
 | When | none | up to 1.5, best at 2 days | **up to 2, soonest best** |
 | Hobbies in common | **the base of the score** | up to 4 | up to 3 |
 | Met before | up to 7 | 3 each, 2 people | 2 |
@@ -424,6 +444,13 @@ the weights above:
 
 The middle column is the honest limit: with six chores up in a whole city, two times in
 three there's nothing within 2 km to rank first. Only more people fix that.
+
+### The same train
+
+`Commutes`. A line, a direction and a half hour; up to three each, lapsing after 45 days. You
+see how many take yours, and any other train with three or more. When the third person joins,
+the first two are told, once. Nobody is ranked and nobody is named: from there it's a chore,
+with its own asking and its own yes.
 
 ### What a chore does for the rest of Choicky
 

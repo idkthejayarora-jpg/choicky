@@ -54,6 +54,12 @@ once: your hour, a quarter going spare, someone else's quarter crossing over and
 It's under six seconds, a tap skips it, the *i* in Chores plays it again, and with
 animations off in the phone's settings it opens on its last frame.
 
+**The city map** belongs to both. It's the dark room seen from above: water a shade cooler, train
+lines as faint wire, each neighbourhood a point of light. Lamplight means plans, daylight blue
+means chores, a sand ring means it's yours, and a warm haze means people. It never shows a
+person. It's drawn by `ui/components/CityMap.kt`, and always carries its credit to
+OpenStreetMap where it can be read.
+
 **Rules.** Paper is only for chores: a plan is never on paper, and a slip is never glass. Blue
 is only for chores. Don't draw a dial that doesn't tell the right time.
 

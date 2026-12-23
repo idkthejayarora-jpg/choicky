@@ -141,6 +141,7 @@ To deploy it:
 |---|---|---|
 | `DATABASE_URL` | for the API | The Railway reference to Postgres |
 | `APP_TIMEZONE` | optional | When "today" starts for the daily like limit. Default `Asia/Kolkata` |
+| `OPEN_CITIES` | optional | Cities taking new people, by id: `delhi_ncr,mumbai` unless you say otherwise. Adding one opens it without an app update, and emails everyone waiting for it. Ids are in `Catalog.kt` |
 | `ADMIN_TOKEN` | before launch | Opens the admin console at `/admin` (at least 24 characters). Without it the console stays off, and nobody can decide reports |
 | `RESEND_API_KEY`, `MAIL_FROM` | before launch | Email through [Resend](https://resend.com): forgotten passwords, and confirming an address before hosting. `MAIL_FROM` is an address on a domain you've verified there, like `Choicky <hello@choicky.app>`. Without them nobody can reset a password, and hosting asks for nothing |
 | `FCM_SERVICE_ACCOUNT` | for push | The Firebase service account's JSON key, whole. Without it, phones hear news from their own check, about every 15 minutes |
@@ -252,7 +253,8 @@ publish updates without it. Never commit it (`*.jks`, `*.p12` and `*.keystore` a
 
 ```
 core/   Pure Kotlin, no Android, shared by the app and the server: the social
-        API types and limits, the hobby catalogue, the screen-time nudge rules
+        API types and limits, the hobby catalogue, Delhi and Mumbai (areas, places,
+        plan ideas, seasons, trains and the map's outlines), the screen-time nudge rules
         and the usage-event maths. Unit-tested on the JVM.
 app/    Android + Jetpack Compose.
   ui/         Android-free Compose UI (also renders on desktop for previews):

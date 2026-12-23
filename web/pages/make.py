@@ -146,7 +146,7 @@ home = f"""    <section class="hero">
             <a class="btn primary" href="/get.html">Find your people</a>
             <a class="btn glassy" href="#film"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>Watch the film</a>
           </div>
-          <p class="small" style="margin-top:22px">Free on Android · In testing in 14 cities in India</p>
+          <p class="small" style="margin-top:22px">Free on Android · Opening first in Delhi and Mumbai</p>
         </div>
         <div class="hero-art stage">
           <div class="bezel" data-glass><img src="/img/people.webp?v={IMG_V}" alt="Choicky's Discover screen: Kabir, 28, here for friends, who shares bouldering, chess and coding" width="560" height="1214" fetchpriority="high"></div>
@@ -204,7 +204,7 @@ home = f"""    <section class="hero">
     </section>
 
 {close(mark=True)}"""
-page("/", "index.html", "Choicky · Find your people", "Small plans around the things you love, with people who love them too. Free on Android, in testing in 14 cities in India.", home, ld=True)
+page("/", "index.html", "Choicky · Find your people", "Small plans around the things you love, with people who love them too. Free on Android, opening first in Delhi and Mumbai.", home, ld=True)
 
 # ------------------------------------------------------------------ how it works
 how = f"""    <section class="hero" style="padding-bottom:20px">
@@ -386,7 +386,7 @@ FAQ = [
  ("Who is it for?", "Anyone 18 or over who'd like more people to do things with: people new to a city, people whose friends have scattered, and people who find it hard to meet anyone new. A plan gives you a reason to be there and something to talk about."),
  ("Is it a dating app?", "It's friends first. You say what you're here for, and if it's new friends, people only looking to date never see you. Some people are open to more, and that's up to them."),
  ("Is it free?", "Yes. No ads, no subscription, and nobody pays to be seen."),
- ("Which cities?", "Bengaluru, Mumbai, Delhi NCR, Hyderabad, Pune, Chennai, Kolkata, Ahmedabad, Jaipur, Chandigarh, Kochi, Goa, Indore and Lucknow. You see plans and people in your own city."),
+ ("Which cities?", "Delhi and Mumbai first, right out to their edges: Gurugram, Noida, Ghaziabad and Faridabad; Thane, Kalyan and Navi Mumbai. We open one or two at a time, because a meeting app with nobody in it is no use to anyone. Somewhere else? Sign up, say where, and we'll tell you when it opens."),
  ("Is it on Google Play or the App Store?", "Not yet. Choicky is in testing on Android, installed from this page. iPhone comes later."),
  ("Android says the app is from an unknown source.", "That's standard for any app installed outside Google Play. Choicky's source code is public on <a href=\"https://github.com/idkthejayarora-jpg/choicky\">GitHub</a>, and every APK is built there automatically."),
  ("Android says \"App not installed\".", "If you have an earlier test build of Choicky, uninstall it first, then install the new one. Early test builds were signed differently, and Android won't update an app across signatures."),
@@ -400,7 +400,7 @@ get = f"""    <section class="hero">
         <div>
           <div class="eyebrow">Get the app</div>
           <h1 style="margin-top:24px">Your seat is <em>saved.</em></h1>
-          <div class="status"><span class="test">In testing</span><span>Android 8.0 and up</span><span>Free</span><span>14 cities in India</span></div>
+          <div class="status"><span class="test">In testing</span><span>Android 8.0 and up</span><span>Free</span><span>Delhi and Mumbai</span></div>
           <p class="lede">Choicky is being tested, so it isn't on Google Play or the App Store yet. On Android, you install it straight from this page.</p>
           <div class="ctas" style="margin-top:32px">
             <a class="btn primary" href="{APK}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download for Android</a>
@@ -430,5 +430,5 @@ get = f"""    <section class="hero">
         </div>
       </div>
     </section>"""
-page("/get.html", "get.html", "Get Choicky · Your seat is saved", "Download Choicky for Android: free, in testing in 14 cities in India. How to install it, and answers to common questions.", get, ld=True)
+page("/get.html", "get.html", "Get Choicky · Your seat is saved", "Download Choicky for Android: free, in testing in Delhi and Mumbai. How to install it, and answers to common questions.", get, ld=True)
 print("wrote index.html, how.html, safety.html, get.html")

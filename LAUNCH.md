@@ -1,6 +1,7 @@
 # Launching Choicky
 
-Written 23 December 2026, for version 0.6.0. Updated the same day for Chores and push (0.7.0).
+Written 23 December 2026, for version 0.6.0. Updated the same day for
+version 0.7.0: Chores, push, and opening in Delhi and Mumbai.
 
 ## The short version
 
@@ -16,7 +17,23 @@ stop, decided before you see the results, and the admin console's first page cou
 The strongest case against launching soon is density, not quality. In a simulated
 city of 300 people, everyone who fits you both ways is about 73 people, a few
 evenings of swiping ([docs/matchmaking.md](docs/matchmaking.md)). No algorithm fixes
-that. One city, plans first, hosted by you, does.
+that. Plans first, in one part of town, hosted by someone who's there, does.
+
+**Delhi and Mumbai, both first: what that costs.** I'd argued for one city. Two halves
+the people in each, and you can only be in one of them. It can still work if you don't
+launch in *cities*:
+
+- **Open one side of each.** Two random areas of Delhi NCR are 15 km apart, and 17 km in
+  Mumbai; only 3 pairs in 10 are within 10 km. Inside **South Delhi** (20 areas) it's
+  5 km, and from **Bandra to Andheri** (9 areas) it's 4. Host, recruit and find clubs
+  there until each is busy. The rest of each city can join, and will find it quieter.
+- **Name a host in the city you're not in** before you invite anyone there. Without one,
+  that city is a map with no lights on it. This is the thing most likely to sink the plan.
+- **Judge them apart.** The console's launch gates now have a tab for each. If one passes
+  and the other doesn't after eight weeks, put everything into the one that does.
+- **Don't open Delhi outdoors.** From November to mid-February the air is often bad enough
+  that officials suspend outdoor sport. The app suggests indoor plans there until then.
+  Mumbai's January is its best month outside.
 
 ---
 
@@ -31,10 +48,11 @@ In this order. The first four block the closed test.
 | 3 | **Get a domain, then email** | Without email a forgotten password locks someone out for good, and anyone can sign up as anyone. The domain comes first because the server's address is built into every copy of the app and every shared link. | Buy the domain, point it at Railway, set `CHOICKY_API_URL` in GitHub. Verify it at Resend, then set `RESEND_API_KEY` and `MAIL_FROM` on Railway. |
 | 4 | **Name a Grievance Officer**, and who runs Choicky | India's IT Rules ask for a named person, and the DPDP Act for an identifiable Data Fiduciary. The pages say "the Choicky team" and give a personal Gmail address. | Send me the name and address to use, or edit `grievances.html`, `privacy.html` and `child-safety.html`. |
 | 5 | **Create a Firebase project**, for push | A fifteen-minute wait is over before a fifteen-minute check notices it. Chores works without this, badly | About 15 minutes: see *Push notifications* in the README. Four values go in GitHub, one key in Railway. |
-| 6 | Turn on database backups, and restore one | One bad day deletes everyone. An untested backup is a guess. | Railway → Postgres → Backups. |
-| 7 | Read `child-safety.html` as a promise | It says you report child abuse material to the police and to NCMEC. Google Play asks you to certify that. Don't publish it if you won't do it. | Read it; tell me what to change. |
-| 8 | Have a lawyer read the privacy policy and terms | Religion, gender and who someone wants to meet are in there. The main DPDP duties apply from about May 2027. | Before section 4's stage 3. |
-| 9 | Choose a licence, or make the repository private | It's public with no licence: anyone can read it, nobody may use it, and the moderation thresholds are in it. | GitHub settings. The app downloads its updates from this repository's releases, so if you make it private, tell me first: the updater has to move. |
+| 6 | **Find a host for the other city** | You're in one of Delhi and Mumbai. Two plans a week in each is the seed of everything else | Someone sociable you trust, in South Delhi or Bandra to Andheri. The map's ideas give them a month of plans to start from. |
+| 7 | Turn on database backups, and restore one | One bad day deletes everyone. An untested backup is a guess. | Railway → Postgres → Backups. |
+| 8 | Read `child-safety.html` as a promise | It says you report child abuse material to the police and to NCMEC. Google Play asks you to certify that. Don't publish it if you won't do it. | Read it; tell me what to change. |
+| 9 | Have a lawyer read the privacy policy and terms | Religion, gender and who someone wants to meet are in there. The main DPDP duties apply from about May 2027. | Before section 4's stage 3. |
+| 10 | Choose a licence, or make the repository private | It's public with no licence: anyone can read it, nobody may use it, and the moderation thresholds are in it. | GitHub settings. The app downloads its updates from this repository's releases, so if you make it private, tell me first: the updater has to move. |
 
 ---
 
@@ -105,7 +123,8 @@ real phone or a person can judge is in section 6.
 | What | Why it's still there |
 |---|---|
 | Notifications can be 15 minutes late, and later on phones that restrict background work (Xiaomi, Oppo, Vivo: common in India). | Push is built and off until you create the Firebase project (section 1, item 5). Those phones may hold back push too: test on one |
-| A chore's distance shows only if whoever posts it turns on "It's near where I am now". | Working it out from "FC Road" needs a map service that would then see every chore |
+| The two cities' descriptions, spots and plan ideas are written by me, from knowledge and open map data. 101 of 111 areas were within a kilometre of where I'd put them before I checked, and the rest were corrected. I couldn't confirm museum closing days or last trains, so the app says to check. | Someone who lives there should read `Delhi.kt` and `Mumbai.kt` and fix what's off. It's plain text |
+| Marathi, Hindi and Urdu appear only as words in English sentences. | See *English only* |
 | Discover asks for four photos and three prompts before showing anything. | Your decision, and I'd test it: three photos and one prompt would let more people in, at some cost to quality |
 | Women-only plans take someone's word for their gender. | Needs verification. Until then don't call them verified, and watch reports from them first |
 | No automatic check on photos. | Look at each new person's photos in the console during the pilot. That stops working at about 50 sign-ups a day |
@@ -143,11 +162,11 @@ people or plans each is out of. Under about 20 plans, treat them as anecdotes.
 
 | Stage | When | What | Go on if | Stop if |
 |---|---|---|---|---|
-| **0. Ready** | By 3 January | Section 1, items 1 to 7. Install the signed release on three real phones, one a Xiaomi or Vivo | An update installs over it; a reset email arrives; a test report is decided | |
+| **0. Ready** | By 3 January | Section 1, items 1 to 8. Install the signed release on three real phones, one a Xiaomi or Vivo | An update installs over it; a reset email arrives; a test report is decided | |
 | **1. Closed test** | 4 to 24 January | 20 people you know, one city. You host two plans a week. Play's 14 days run alongside | 12 or more still opted in; 4 plans happened; nothing in section 3's first table comes back | Fewer than half who joined a plan came |
-| **2. One city** | February and March | 100 to 300 people, through 3 or 4 clubs that already meet: a climbing gym, a run club, a pottery studio, a quiz night | 2 plans attended per active person a month; 3 of 10 plans hosted by someone other than you or a club; women at least 40% of new profiles | Women under 30%, or a report about a plan you couldn't answer in 24 hours |
-| **3. Open in that city** | April, before the DPDP duties start in May | Play production, with the lawyer's changes in | The same numbers hold for four weeks without you hosting | |
-| **4. A second city** | Only after that | The same again, with the clubs first | | |
+| **2. One side of each city** | February and March | 100 to 300 people in South Delhi, and the same from Bandra to Andheri, each through 3 or 4 groups that already meet: a reading group, a run club, a theatre crowd, a quiz night | In each city: 2 plans attended per active person a month; 3 of 10 plans hosted by someone other than you or a club; women at least 40% of new profiles | Women under 30%, or a report about a plan you couldn't answer in 24 hours |
+| **3. Open across both** | April, before the DPDP duties start in May | Play production, with the lawyer's changes in | The same numbers hold for four weeks without you hosting | |
+| **4. A third city** | Only after that | Whichever has the longest waiting list (the console shows it). Add its id to `OPEN_CITIES` on Railway: no app update needed, and everyone waiting is emailed once | | |
 
 **Chores has its own numbers**, four weeks after it opens to the one city:
 
@@ -157,9 +176,17 @@ people or plans each is out of. Under about 20 plans, treat them as anecdotes.
 | Under 60% of agreed chores happen | Fix turning up before adding anything |
 | Twice as many reports per 100 people met as plans | Limit it to people you know |
 
-Don't open several cities at once. The app lists 14, which makes 13 of them empty. **I'd
-show only the launch city at sign-up**, with "tell me when you're here" for the rest. It's
-a small change, and yours to decide.
+**Only Delhi and Mumbai take new people now.** Everyone else can ask to be told, and is
+emailed when their city opens (once email is set up). Anyone already in another city stays.
+
+**People to talk to first.** Groups that already do this, in the right parts of town: Lodhi
+Reads (Lodhi Garden, Sundays) and Juhu Reads (Kaifi Azmi Park, Saturdays, 5 to 7). They were
+running when I looked in December 2026. The app suggests going along to Juhu Reads, so ask
+them before launch, and take it out if they'd rather not.
+
+**It says Mumbai, never Bombay,** in every screen and page. The name is a live political
+argument: in September 2025 a party threatened to agitate against a comedy show for using
+the old one. Typing it still works. Keep it out of the store listing and posters too.
 
 ### Play Console answers
 
@@ -176,7 +203,7 @@ deletable, and not sold. Resend, Railway and Google (push) handle some of it for
 | Email, name, date of birth, gender, what someone is looking for (sexual orientation can be inferred from it: declare it) | No |
 | Photos, prompts, hobbies | Only for Discover (hobbies: no) |
 | Religion | Yes |
-| Approximate location, to about 1 km | Yes |
+| Approximate location, to about 1 km; areas you're around; which train you take | Yes |
 | Messages, plan and chore chats, likes, plans, chores | No |
 | Device identifier (Firebase, for push) | No |
 | App usage (the nudge) | Read on the phone and never sent, so not "collected" |
@@ -207,7 +234,9 @@ a profile, a match.
 **Built in 0.6:** sparks, picks, plan group chats, the passport, taking back a pass, email
 codes, reports with a conversation, guest lists with faces.
 
-**Built in 0.7:** Chores, and push notifications.
+**Built in 0.7:** Chores; push notifications; Delhi and Mumbai, mapped: 111 areas, 59 places to
+meet, 65 seasonal plan ideas, 18 train lines, distances from where you're usually around, and
+"Same train".
 
 **Next, in order of what they're worth:**
 

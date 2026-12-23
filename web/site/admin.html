@@ -480,7 +480,7 @@ async function overview(ok) {
       tile("Verified at plans", nf.format(c.verifiedAttendances), `${nf.format(c.planJoins)} plan joins`),
       tile("Messages today", nf.format(c.messages24h), `${nf.format(c.messages)} in total (contents never shown)`),
       tile("Reports to decide", nf.format(c.reportsOpen), `${nf.format(c.held)} held · ${nf.format(c.suspended)} suspended · ${nf.format(c.reports7d)} new in 7 days`)),
-    gatesCard(gates),
+    gatesByCity(gates),
     h("div", { class: "filters" }, seg),
     h("div", { class: "grid" }, chartCard("Sign-ups per day", null, series.signups, "sign-ups", { height: 200 })),
     h("div", { class: "grid g3", style: "margin-top:14px" },
@@ -489,11 +489,26 @@ async function overview(ok) {
       chartCard("Messages per day", null, series.messages, "messages", { height: 140 })),
     h("div", { class: "grid g3", style: "margin-top:14px" },
       ranks("People by city", br.cities, "profiles"),
+      ranks("Waiting for their city", br.waiting ?? [], "people"),
+      ranks("Where people are around", br.areas ?? [], "people"),
       ranks("What people are looking for", br.lookingFor, "profiles"),
       ranks("Top hobbies", br.hobbies, "picks")));
 }
 
 /** The numbers each launch stage is decided on (LAUNCH.md, section 4), beside what they need to be. */
+/* Two cities averaged together can look fine while one of them is empty. */
+function gatesByCity(all) {
+  const box = h("div", {}, gatesCard(all));
+  const seg = h("div", { class: "seg", role: "group", "aria-label": "Launch gates for" }, [["", "Both cities"], ["delhi_ncr", "Delhi NCR"], ["mumbai", "Mumbai"]].map(([id, name]) =>
+    h("button", { type: "button", "aria-pressed": String(id === ""), onclick: async (e) => {
+      const on = e.currentTarget;
+      const g = id ? await api("/gates?city=" + id) : all;
+      seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === on)));
+      box.replaceChildren(gatesCard(g));
+    } }, name)));
+  return h("div", {}, h("div", { class: "filters", style: "margin-top:14px" }, seg), box);
+}
+
 function gatesCard(g) {
   const pct = (x) => (x == null ? null : Math.round(x * 100) + "%");
   // [what, value, target, whether it's met, what it's out of]

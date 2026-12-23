@@ -207,9 +207,36 @@ free within a kilometre *right now* 8% of the time. Posting a few hours ahead wo
 size; "I'm free now" needs about 3,000. So it isn't built, and when it is it should open city
 by city, at 1,000 people active in two weeks.
 
-**Next:** the same route (people on your metro line and half hour, as a count, never your
-stations), then "free right now". No shared rides: India has no clear legal route for app
+**Same train.** You say which line, which way and about when; you see how many here take it,
+and at three everyone on it is told. Then riding together is a chore like any other: ask, and
+the platform is shown on a yes. Never a station, because that's where you live and work. In
+Mumbai "train friends" are an institution already; this is a way to get some.
+
+**Next:** "free right now". No shared rides: India has no clear legal route for app
 carpooling. **When to stop:** [LAUNCH.md](LAUNCH.md) has the numbers.
+
+### Sector 17: The city 街 (Delhi and Mumbai)
+
+街 is a street, and the part of town around it. "Plans in Mumbai" is no use to someone in
+Thane if they're all in Colaba, and a city is more than a list of what's on.
+
+- **The map.** Each city is drawn from open data, in the app: water, train lines, and a point
+  of light for each of 111 areas. Lamplight where there are plans, blue where there are chores.
+  No map service, so nobody else learns what you looked at.
+- **Areas, by whatever people call them.** Type HKV, MKT, BKC, Kala Ghoda or Shivaji Park. Each
+  has a line about what it's known for, places to meet, and what's near.
+- **Where you're around.** Up to three areas, only for distance. Never shown to anyone.
+- **What to do this month.** 65 plans with everything filled in: qawwali at Nizamuddin, a natak
+  at Shivaji Mandir, flamingos from Nerul. They know the season: no morning runs in Delhi's
+  winter air, no beach football in the monsoon. One tap makes one yours to host.
+- **Sign-up opens to two cities.** The rest have a waiting list, because an empty city is worse
+  than a closed one.
+
+**Counter-arguments considered.** *It's a guidebook, not a social app.* It would be if it were
+for reading; every idea on it ends in "Host this". *It fixes a city in place.* Yes: the places
+are in two plain files anyone can edit, and need someone local to keep them true. *Culture
+written from outside turns into cliché.* The real risk. A Delhiite and a Mumbaikar should each
+read their file before launch.
 
 ---
 
@@ -311,6 +338,7 @@ profile photos) is the usual answer and is on the roadmap.
   - photos
   - religion (optional; sensitive personal data, see below)
   - approximate location (optional, rounded to about 1 km)
+  - areas they're usually around, and which train they take (both optional)
   - hobbies, prompt answers and filters, and hobbies you said you're "in" for
   - swipes, matches and messages, plan group chats included
   - plans and chores, and what you say afterwards
@@ -338,7 +366,8 @@ profile photos) is the usual answer and is on the roadmap.
 
 ## 7. Launch and money
 
-- **One city, or one campus.** Density beats reach. Start where you live:
+- **Delhi and Mumbai, one side of each.** Density beats reach, and South Delhi or Bandra to
+  Andheri is the size of a small city ([LAUNCH.md](LAUNCH.md)). Where you live:
   host two plans a week yourself for the first month, so Plans is never
   empty.
 - **Seed through clubs.** Run clubs, climbing gyms, pottery studios, quiz
