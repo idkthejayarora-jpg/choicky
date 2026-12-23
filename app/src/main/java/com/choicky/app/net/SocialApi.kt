@@ -55,7 +55,12 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
 
 /** An API failure: [status] 0 means the server couldn't be reached. [code] is the server's stable error code. */
-class SocialException(val status: Int, val code: String, message: String) : Exception(message)
+class SocialException(val status: Int, val code: String, message: String) : Exception(message) {
+    companion object {
+        /** The answer came for someone who has since signed out: there's nobody to tell. */
+        const val ENDED = "ended"
+    }
+}
 
 val SocialJson = Json {
     ignoreUnknownKeys = true
@@ -65,9 +70,10 @@ val SocialJson = Json {
 
 /**
  * Blocking HTTP client for the Choicky server, on java.net only (no Android
- * dependency). Call it from a background dispatcher.
+ * dependency). Call it from a background dispatcher. An answer that arrives when the session is
+ * no longer [live], good or bad, is [SocialException.ENDED].
  */
-class SocialApi(baseUrl: String, private val token: String?) {
+class SocialApi(baseUrl: String, private val token: String?, private val live: () -> Boolean = { true }) {
     private val base = baseUrl.trimEnd('/')
 
     fun signUp(email: String, password: String): AuthReply = call("POST", "/api/auth/signup", SignUp(email, password))
@@ -178,6 +184,7 @@ class SocialApi(baseUrl: String, private val token: String?) {
             }
             val status = conn.responseCode
             val bytes = (if (status >= 400) conn.errorStream else conn.inputStream)?.use { it.readBytes() } ?: ByteArray(0)
+            if (!live()) throw SocialException(-1, SocialException.ENDED, "Signed out.")
             if (status >= 400) {
                 val err = runCatching { SocialJson.decodeFromString(ApiError.serializer(), bytes.decodeToString()) }.getOrNull()
                 throw SocialException(status, err?.error ?: "http_$status", err?.message ?: "Something went wrong (HTTP $status).")

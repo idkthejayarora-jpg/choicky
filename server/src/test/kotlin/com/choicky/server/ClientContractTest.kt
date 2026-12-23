@@ -1,11 +1,14 @@
 package com.choicky.server
 
 import com.choicky.app.net.MemoryPrefs
+import com.choicky.app.net.SocialApi
 import com.choicky.app.net.SocialController
+import com.choicky.app.net.SocialJson
 import com.choicky.app.net.SocialPhase
 import com.choicky.app.net.SocialState
 import com.choicky.core.Stat
 import com.choicky.core.social.Answer
+import com.choicky.core.social.AuthReply
 import com.choicky.core.social.ChoreInput
 import com.choicky.core.social.ChoreKind
 import com.choicky.core.social.ChoreStatus
@@ -13,21 +16,28 @@ import com.choicky.core.social.CommuteInput
 import com.choicky.core.social.Gender
 import com.choicky.core.social.LocationInput
 import com.choicky.core.social.LookingFor
+import com.choicky.core.social.Me
 import com.choicky.core.social.PlanInput
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.Prompts
+import com.choicky.core.social.PublicProfile
 import com.choicky.core.social.SocialLimits
 import com.choicky.core.social.Worlds
+import com.sun.net.httpserver.HttpServer
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import java.awt.Color
 import java.io.File
+import java.net.InetSocketAddress
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -92,6 +102,9 @@ class ClientContractTest {
             fail("timed out waiting for $what; state was ${state.value.phase}, notice=${state.value.notice}")
         }
     }
+
+    /** The phone shows a like at once; this waits until the server has it, so what depends on it can go on. */
+    private fun likeLanded(prefs: MemoryPrefs) = until("the like on the server") { SocialApi(base, prefs.token).me().likesLeft == SocialLimits.DAILY_LIKES - 1 }
 
     private fun until(what: String, ok: () -> Boolean) {
         val end = System.nanoTime() + 10_000_000_000
@@ -203,7 +216,7 @@ class ClientContractTest {
     @Test
     fun two_people_match_by_swiping_then_chat_and_plan() {
         val (asha, _) = signedUp("asha@example.com", profile("Asha", Gender.WOMAN, listOf("bouldering", "books", "pottery", "chess", "yoga")), Gender.MAN)
-        val (ben, _) = signedUp("ben@example.com", profile("Ben", Gender.MAN, listOf("bouldering", "chess", "cooking", "running", "gym")), Gender.WOMAN)
+        val (ben, benPrefs) = signedUp("ben@example.com", profile("Ben", Gender.MAN, listOf("bouldering", "chess", "cooking", "running", "gym")), Gender.WOMAN)
 
         // Ben signed up second, so Asha is already in his deck. Asha's deck was loaded before Ben existed.
         val card = ben.state.value.deck.single()
@@ -214,6 +227,7 @@ class ClientContractTest {
 
         ben.swipe(card.id, like = true)
         ben.await("liked") { it.deck.isEmpty() && it.likesLeft == SocialLimits.DAILY_LIKES - 1 }
+        likeLanded(benPrefs)
         assertNull(ben.state.value.newMatch)
 
         asha.refreshDeck()
@@ -261,7 +275,7 @@ class ClientContractTest {
     fun a_pass_taken_back_a_spark_a_plan_chat_and_a_report_with_its_conversation() {
         val hobbies = listOf("bouldering", "books", "pottery")
         val (asha, _) = signedUp("asha@example.com", profile("Asha", Gender.WOMAN, hobbies), Gender.MAN)
-        val (ben, _) = signedUp("ben@example.com", profile("Ben", Gender.MAN, hobbies), Gender.WOMAN)
+        val (ben, benPrefs) = signedUp("ben@example.com", profile("Ben", Gender.MAN, hobbies), Gender.WOMAN)
         val (cal, _) = signedUp("cal@example.com", profile("Cal", Gender.MAN, hobbies), Gender.WOMAN)
 
         // Passed by mistake, taken back at once: the card returns, and the server has forgotten the pass.
@@ -273,6 +287,7 @@ class ClientContractTest {
         assertEquals(listOf(card.id), ben.state.value.deck.map { it.id })
         ben.swipe(card.id, like = true)
         ben.await("liked") { it.likesLeft == SocialLimits.DAILY_LIKES - 1 && it.deck.isEmpty() }
+        likeLanded(benPrefs)
         assertNull(ben.state.value.passed, "a like can't be taken back")
         // The count above is the app's own; wait for the like itself, which follows the pass and its undoing.
         until("his like lands") { services.db!!.tx { exists("SELECT 1 FROM swipes WHERE liked") } }
@@ -323,9 +338,10 @@ class ClientContractTest {
     fun a_message_that_cant_be_sent_is_kept_to_send_again() {
         val hobbies = listOf("bouldering", "books", "pottery")
         val (asha, _) = signedUp("asha@example.com", profile("Asha", Gender.WOMAN, hobbies), Gender.MAN)
-        val (ben, _) = signedUp("ben@example.com", profile("Ben", Gender.MAN, hobbies), Gender.WOMAN)
+        val (ben, benPrefs) = signedUp("ben@example.com", profile("Ben", Gender.MAN, hobbies), Gender.WOMAN)
         ben.swipe(ben.state.value.deck.single().id, like = true)
         ben.await("liked") { it.likesLeft == SocialLimits.DAILY_LIKES - 1 }
+        likeLanded(benPrefs)
         asha.refreshDeck()
         asha.swipe(asha.await("card") { it.deck.isNotEmpty() }.deck.single().id, like = true)
         val match = asha.await("match") { it.matches.isNotEmpty() }.matches.single().id
@@ -377,6 +393,52 @@ class ClientContractTest {
         debug.overrideServer("$base/")
         assertEquals(SocialPhase.SignedOut, debug.state.value.phase)
         assertEquals(base, SocialController("", debugPrefs, scope).serverUrl)
+    }
+
+    /**
+     * A reply that was on its way when the account went. The server says there's no profile any
+     * more, which used to put someone who'd just deleted their account back at the start of
+     * sign-up; an old session's 401 could sign out the new one.
+     */
+    @Test
+    fun what_an_ended_session_still_hears_changes_nothing() {
+        val held = CountDownLatch(1)
+        val asked = CountDownLatch(1)
+        val json = SocialJson
+        val me = Me("u1", "asha@example.com", PublicProfile("u1", "Asha", 27, "mumbai", Gender.WOMAN, hobbies = listOf("chess"), answers = emptyList(), photos = emptyList()))
+        val fake = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        fake.executor = Executors.newCachedThreadPool()
+        fake.createContext("/") { x ->
+            val (status, body) = when {
+                x.requestMethod == "DELETE" -> 204 to ""
+                x.requestURI.path == "/api/auth/signin" -> 200 to json.encodeToString(AuthReply.serializer(), AuthReply("token-2", "u2", true))
+                x.requestURI.path == "/api/me" -> 200 to json.encodeToString(Me.serializer(), me)
+                x.requestURI.path == "/api/matches" && x.requestHeaders.getFirst("Authorization") == "Bearer token-1" -> {
+                    asked.countDown()
+                    held.await(10, TimeUnit.SECONDS)
+                    409 to """{"error":"profile_required","message":"Finish your profile first."}"""
+                }
+                x.requestURI.path == "/api/discover" -> 200 to """{"cards":[],"likesLeft":30}"""
+                x.requestURI.path == "/api/chores" -> 200 to """{"open":[],"mine":[]}"""
+                else -> 200 to "[]"
+            }
+            x.sendResponseHeaders(status, if (body.isEmpty()) -1 else body.toByteArray().size.toLong())
+            if (body.isNotEmpty()) x.responseBody.use { it.write(body.toByteArray()) }
+            x.close()
+        }
+        fake.start()
+        try {
+            val c = SocialController("http://127.0.0.1:${fake.address.port}", MemoryPrefs(token = "token-1"), scope, Dispatchers.IO)
+            assertTrue(asked.await(10, TimeUnit.SECONDS), "it was still loading")
+            c.deleteAccount()
+            c.await("deleted") { it.phase == SocialPhase.SignedOut && it.notice?.text?.contains("deleted") == true }
+            held.countDown()
+            Thread.sleep(400)
+            assertEquals(SocialPhase.SignedOut, c.state.value.phase)
+            assertTrue(c.state.value.notice!!.text.contains("deleted"))
+        } finally {
+            fake.stop(0)
+        }
     }
 
     @Test

@@ -118,12 +118,15 @@ class SocialController(
 
     private fun say(text: String, error: Boolean = false) = set { it.copy(notice = Notice(text, error)) }
 
+    /** A client for whoever is signed in now. What it hears once they aren't is dropped, so an old session can't touch the next. */
+    private fun api(url: String): SocialApi = prefs.token.let { mine -> SocialApi(url, mine) { prefs.token == mine } }
+
     /** Runs [block] on the IO dispatcher with a client for the current server and token. */
     private fun run(busy: Boolean = true, block: (SocialApi) -> Unit): Job = scope.launch {
         val url = serverUrl ?: return@launch
         if (busy) set { it.copy(busy = true) }
         try {
-            withContext(io) { block(SocialApi(url, prefs.token)) }
+            withContext(io) { block(api(url)) }
         } catch (e: SocialException) {
             fail(e)
         } finally {
@@ -133,6 +136,7 @@ class SocialController(
 
     private fun fail(e: SocialException) {
         when {
+            e.code == SocialException.ENDED -> Unit
             e.status == 401 && prefs.token != null -> {
                 prefs.token = null
                 stopThreads()
@@ -196,7 +200,7 @@ class SocialController(
 
     private fun signedIn(token: String) {
         prefs.token = token
-        val api = SocialApi(serverUrl!!, token)
+        val api = api(serverUrl!!)
         afterMe(api, api.me())
     }
 
@@ -338,7 +342,7 @@ class SocialController(
             before?.join()
             val url = serverUrl ?: return@launch
             try {
-                val reply = withContext(io) { SocialApi(url, prefs.token).swipe(id, like) }
+                val reply = withContext(io) { api(url).swipe(id, like) }
                 set { st ->
                     val match = reply.match
                     st.copy(
@@ -355,7 +359,7 @@ class SocialController(
                 }
                 fail(e)
             }
-            if (_state.value.deck.size < 4) refreshDeck()
+            if (_state.value.ready && _state.value.deck.size < 4) refreshDeck()
         }
     }
 
@@ -619,7 +623,7 @@ class SocialController(
                 while (isActive) {
                     val url = serverUrl ?: break
                     try {
-                        withContext(io) { fetch(SocialApi(url, prefs.token)) }
+                        withContext(io) { fetch(api(url)) }
                     } catch (e: SocialException) {
                         if (e.status != 0) {
                             fail(e)
@@ -673,7 +677,7 @@ class SocialController(
             lock.withLock {
                 val url = serverUrl ?: return@withLock
                 try {
-                    withContext(io) { send(SocialApi(url, prefs.token)) }
+                    withContext(io) { send(api(url)) }
                     unsent.remove(key)
                     outbox(thread) { list -> list.filterNot { it.key == key } }
                 } catch (e: SocialException) {
