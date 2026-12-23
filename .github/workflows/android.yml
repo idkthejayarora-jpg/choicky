@@ -22,9 +22,9 @@ jobs:
     env:
       CHOICKY_VERSION_CODE: ${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -35,9 +35,11 @@ jobs:
         run: ./gradlew :core:test --stacktrace
 
       - name: Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: ./gradlew :app:assembleSiteDebug --stacktrace
 
-      - name: Release APK + AAB (signed when secrets are set)
+      # Two copies of one app (see productFlavors): the website's APK, which updates itself, and
+      # Google Play's bundle, which mustn't.
+      - name: Website APK + Google Play bundle (signed when secrets are set)
         env:
           CHOICKY_KEYSTORE_B64: ${{ secrets.CHOICKY_KEYSTORE_B64 }}
           CHOICKY_KEYSTORE_PASSWORD: ${{ secrets.CHOICKY_KEYSTORE_PASSWORD }}
@@ -45,6 +47,7 @@ jobs:
           CHOICKY_KEY_PASSWORD: ${{ secrets.CHOICKY_KEY_PASSWORD }}
         run: |
           if [ -n "$CHOICKY_KEYSTORE_B64" ]; then
+            # The commonest mistake is pasting the password, or the file's name, instead of the file's contents.
             # Forgive a messy paste: drop marker lines ("----- BEGIN ..."), spaces and line breaks.
             printf '%s\n' "$CHOICKY_KEYSTORE_B64" | grep -v -e '-----' | tr -d ' \t\r\n' > "$RUNNER_TEMP/key.b64"
             if base64 -d "$RUNNER_TEMP/key.b64" > "$RUNNER_TEMP/choicky.jks" 2>/dev/null \
@@ -55,15 +58,47 @@ jobs:
               echo "::warning title=Signing key unreadable::CHOICKY_KEYSTORE_B64 didn't decode to a key that opens with CHOICKY_KEYSTORE_PASSWORD ($(wc -c < "$RUNNER_TEMP/key.b64") characters after cleaning; it should be 5732). Paste it again from choicky-keystore-base64.txt. This build uses the temporary key."
             fi
           fi
-          ./gradlew :app:assembleRelease :app:bundleRelease --stacktrace
+          ./gradlew :app:assembleSiteRelease :app:bundlePlayRelease --stacktrace
+
+          # Without the permanent key the APK is still the release build, signed with a key made
+          # now and thrown away. Never the debug build: that one lets a computer read the app's
+          # private files, and lets any app point it at another server.
+          OUT=app/build/outputs/apk/site/release
+          if [ -n "${CHOICKY_KEYSTORE:-}" ]; then
+            echo permanent > app/build/outputs/signing.txt
+          else
+            echo temporary > app/build/outputs/signing.txt
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.jks" -storepass android -keypass android \
+              -alias throwaway -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Choicky, temporary CI key"
+            "$BT/apksigner" sign --ks "$RUNNER_TEMP/throwaway.jks" --ks-pass pass:android --key-pass pass:android \
+              --out "$OUT/app-site-release.apk" "$OUT/app-site-release-unsigned.apk"
+            rm "$OUT/app-site-release-unsigned.apk"
+          fi
+
+      - name: What ships is what it should be
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=app/build/outputs/apk/site/release/app-site-release.apk
+          "$BT/aapt2" dump badging "$APK" > badging.txt
+          ! grep -q application-debuggable badging.txt || { echo "::error::the release APK is debuggable"; exit 1; }
+          grep -q REQUEST_INSTALL_PACKAGES badging.txt || { echo "::error::the website APK can't install its updates"; exit 1; }
+          # Google Play: no way to install packages, and none of the updater's code.
+          MANIFEST=$(find app/build/intermediates/merged_manifest*/playRelease -name AndroidManifest.xml | head -1)
+          [ -n "$MANIFEST" ] || { echo "::error::no merged manifest for playRelease"; exit 1; }
+          ! grep -q -e REQUEST_INSTALL_PACKAGES -e FileProvider "$MANIFEST" || { echo "::error::the Google Play build can install packages"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/aab" && unzip -qo app/build/outputs/bundle/playRelease/app-play-release.aab -d "$RUNNER_TEMP/aab"
+          ! grep -rq "application/vnd.android.package-archive" "$RUNNER_TEMP/aab/base/dex" || { echo "::error::the updater's code is in the Google Play build"; exit 1; }
+          echo "Website APK and Google Play bundle OK"
 
       - uses: actions/upload-artifact@v4
         with:
           name: choicky-apk
           path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/signing.txt
+            app/build/outputs/apk/site/debug/*.apk
+            app/build/outputs/apk/site/release/*.apk
+            app/build/outputs/bundle/playRelease/*.aab
           if-no-files-found: error
 
   # The social API server (server/) against a real Postgres, then the exact
@@ -83,9 +118,9 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -142,9 +177,9 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -165,20 +200,11 @@ jobs:
           name: choicky-apk
           path: out
 
-      - name: Prepare APKs (throwaway signature for an unsigned release)
+      - name: Prepare APKs
         run: |
           ls -R out
-          cp out/apk/debug/*.apk out/debug-smoke.apk
-          REL=$(ls out/apk/release/*.apk | head -1)
-          if [[ "$REL" == *unsigned* ]]; then
-            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-            keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.jks" -storepass android -keypass android \
-              -alias smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Choicky smoke test"
-            "$BT/apksigner" sign --ks "$RUNNER_TEMP/smoke.jks" --ks-pass pass:android --key-pass pass:android \
-              --out out/release-smoke.apk "$REL"
-          else
-            cp "$REL" out/release-smoke.apk
-          fi
+          cp out/apk/site/debug/*.apk out/debug-smoke.apk
+          cp out/apk/site/release/*.apk out/release-smoke.apk
 
       - name: Python imaging (screenshots in the log)
         run: python3 -m pip install --quiet pillow
@@ -236,7 +262,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           sparse-checkout: app/build.gradle.kts
           sparse-checkout-cone-mode: false
@@ -255,17 +281,13 @@ jobs:
           VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           [ -n "$VERSION" ] || { echo "versionName not found in app/build.gradle.kts"; exit 1; }
           TAG="v${VERSION}-build.${{ github.run_number }}"
-          REL=$(ls out/apk/release/*.apk | head -1)
-          if [[ "$REL" != *unsigned* ]]; then
-            cp "$REL" choicky.apk
+          cp out/apk/site/release/*.apk choicky.apk
+          if [ "$(cat out/signing.txt)" = permanent ]; then
             NOTE="Signed release build from ${GITHUB_SHA::7}, with Choicky's permanent key: later releases install over it. If you have an older test build of Choicky (signed with a temporary key), uninstall it first."
+          elif [ "$HAS_KEY" = "true" ]; then
+            NOTE="Release build from ${GITHUB_SHA::7}, signed with a temporary key: the CHOICKY_KEYSTORE_B64 secret is set but couldn't be read (see the build's warning), so paste it again. Uninstall the previous version before installing this one."
           else
-            cp out/apk/debug/*.apk choicky.apk
-            if [ "$HAS_KEY" = "true" ]; then
-              NOTE="Debug build from ${GITHUB_SHA::7}, signed with a temporary CI key: the CHOICKY_KEYSTORE_B64 secret is set but couldn't be read (see the build's warning), so paste it again. Uninstall the previous version before installing this one."
-            else
-              NOTE="Debug build from ${GITHUB_SHA::7}. The signing secrets aren't set, so this APK is signed with a temporary CI key: uninstall the previous version before installing this one. Add the CHOICKY_KEYSTORE secrets (see README) for releases that update in place."
-            fi
+            NOTE="Release build from ${GITHUB_SHA::7}, signed with a temporary key because the signing secrets aren't set: uninstall the previous version before installing this one. Add the CHOICKY_KEYSTORE secrets (see README) for releases that update in place."
           fi
           # Say in the notes which server the APK talks to, and whether it was up when it shipped.
           HEALTH=$(curl -fsS -m 20 "$CHOICKY_API_URL/api/health" 2>&1 || true)

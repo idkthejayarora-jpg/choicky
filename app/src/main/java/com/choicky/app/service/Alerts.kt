@@ -28,6 +28,7 @@ import com.choicky.app.R
 import com.choicky.app.net.SocialApi
 import com.choicky.app.net.SocialException
 import com.choicky.app.platform.AndroidSocialPrefs
+import com.choicky.core.social.Hobbies
 import com.choicky.core.social.PlanChangeKind
 import com.choicky.core.social.Updates
 import java.time.Duration
@@ -139,7 +140,21 @@ object Alerts {
                 PlanChangeKind.CANCELLED -> "${p.title} is cancelled" to "The host called it off. There are more plans this week."
                 PlanChangeKind.REMOVED -> "You're no longer on ${p.title}" to "The host changed the group. There are more plans this week."
             }
-            notify(context, "plan:${p.planId}:change", PLANS, title, body, "choicky://plan/${p.planId}")
+            // Removed from it, there's nothing to open: the plan isn't there for them any more.
+            notify(context, "plan:${p.planId}:change", PLANS, title, body, if (p.kind == PlanChangeKind.REMOVED) null else "choicky://plan/${p.planId}")
+        }
+        u.planMessages.forEach { m ->
+            val body = if (m.count > 1) "${m.from}: ${m.last} (${m.count} new)" else "${m.from}: ${m.last}"
+            notify(context, "group:${m.planId}", MESSAGES, m.title, body, "choicky://group/${m.planId}")
+        }
+        // The two moments a spark is for: someone has posted the plan, or there are enough of you to.
+        u.sparked.forEach { s ->
+            val hobby = Hobbies[s.hobby]?.name?.lowercase() ?: "a plan"
+            notify(context, "spark:${s.hobby}", PLANS, "Someone's hosting $hobby", "${s.title}. You said you're in: there's a place for you.", "choicky://plan/${s.planId}")
+        }
+        u.ready.forEach { h ->
+            val hobby = Hobbies[h]?.name ?: return@forEach
+            notify(context, "spark:$h", PLANS, "$hobby has enough people", "You're one of them. Pick a time and place, and it's a plan.", null, plans = true)
         }
         // Likes: one note a day at most, in the daytime, however many came in.
         seen.likes += u.likes
@@ -148,7 +163,7 @@ object Alerts {
         if (seen.likes > 0 && now - seen.likesToldAt > Duration.ofHours(20).toMillis() && hour in 10..21) {
             val n = seen.likes
             val title = if (n == 1) "Someone liked you" else "$n people liked you"
-            notify(context, "likes", LIKES, title, "They're near the top of Discover for you today.", null)
+            notify(context, "likes", LIKES, title, "They're near the top of Discover for you.", null)
             seen.likes = 0
             seen.likesToldAt = now
         }
@@ -158,11 +173,11 @@ object Alerts {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    private fun notify(context: Context, tag: String, channel: String, title: String, body: String, link: String?) {
+    private fun notify(context: Context, tag: String, channel: String, title: String, body: String, link: String?, plans: Boolean = false) {
         val target = if (link != null) {
             Intent(Intent.ACTION_VIEW, Uri.parse(link), context, MainActivity::class.java)
         } else {
-            Intent(context, MainActivity::class.java)
+            Intent(context, MainActivity::class.java).putExtra(Nudger.EXTRA_OPEN_PLANS, plans)
         }
         val intent = target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val open = PendingIntent.getActivity(context, tag.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -188,8 +203,8 @@ object Alerts {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         listOf(
             NotificationChannel(MATCHES, "New matches", NotificationManager.IMPORTANCE_HIGH).apply { description = "When someone you liked likes you back" },
-            NotificationChannel(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply { description = "Messages from your matches" },
-            NotificationChannel(PLANS, "Plans", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Reminders for plans you're going to, and if one is cancelled" },
+            NotificationChannel(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply { description = "From your matches, and the group chats of your plans" },
+            NotificationChannel(PLANS, "Plans", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Reminders for plans you're going to, changes to them, and when something you're in for gets going" },
             NotificationChannel(LIKES, "Likes, once a day", NotificationManager.IMPORTANCE_LOW).apply { description = "How many people liked you, at most once a day" },
         ).forEach(nm::createNotificationChannel)
     }

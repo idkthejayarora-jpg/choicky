@@ -11,8 +11,9 @@ whole first day of a new user:
      reach Choicky instead of hanging or crashing;
   2. pointed at the real server, creates an account with email and password;
   3. signs up in five steps (name, birthday, gender, city with location,
-     best effort, and five hobbies) and lands in the app, where Discover
-     asks to be set up; setting it up takes who to meet, looking for,
+     best effort, and five hobbies) and lands on Plans, where a hobby
+     three people here share could happen, and says "I'm in"; Discover
+     asks to be set up, which takes who to meet, looking for,
      religion, four photos through the system photo picker (falling back
      to the API if the picker can't be driven on this image) and three
      prompts, after which the deck shows;
@@ -25,7 +26,7 @@ whole first day of a new user:
   6. the Plans and Profile tabs open;
   7. a plan shared as a link: its page leaves the venue out, the link opens
      it in the app, and joining shows the venue, Directions, and sets two
-     reminders; with the app in the background, a message from the match
+     reminders; the people on it talk in its group chat; with the app in the background, a message from the match
      becomes a notification; after a force-stop the app comes back signed in;
   8. with the nudge on and a 1-minute limit, a minute of YouTube makes the
      background check post the screen-time notification;
@@ -421,6 +422,17 @@ def make_partner() -> str:
     return token
 
 
+def make_third() -> str:
+    """Kabir: a short profile, for Plans. With him, three people in Pune share chess, books and running."""
+    token = api("POST", "/api/auth/signup", body={"email": f"kabir.{STAMP}@example.com", "password": "gambit2026pune"})["token"]
+    api("PUT", "/api/me/profile", token, body={
+        "name": "Kabir", "birthDate": "1996-01-15", "gender": "MAN", "city": "pune",
+        "hobbies": ["chess", "books", "running"], "answers": [],
+    })
+    api("PUT", "/api/sparks/chess", token, body={"on": True})
+    return token
+
+
 def app_token() -> str:
     """The debug app's session token, read from its private preferences."""
     xml = sh(f"run-as {PKG} cat shared_prefs/social.xml", check=False)
@@ -438,7 +450,7 @@ def next_step(title: str) -> None:
 
 
 def signup_profile() -> None:
-    """Sign-up's five steps (name, birthday, gender, city, hobbies), ending on Discover's set-up card."""
+    """Sign-up's five steps (name, birthday, gender, city, hobbies), ending on Plans."""
     wait_text(r"What.s your first name\?")
     shot("03_name")
     type_into(ME["name"])
@@ -469,13 +481,21 @@ def signup_profile() -> None:
     wait_text(r"5 picked")
     shot("05_hobbies")
     tap_text(r"Finish")
-    # In the app straight away: Plans works, and Discover says what's left to set up.
-    wait_text(r"Set up Discover", timeout=40)
-    shot("06_setup")
+    # In the app straight away, on Plans: nothing is open yet, but Kabir is in for chess.
+    wait_text(r"Could happen", timeout=40)
+    wait_text(r"1 in\. 2 more make a group\.")
+    shot("06_plans_first")
+    tap(find(r"I.m in")[0])  # the first card: the one Kabir is in for
+    wait_text(r"2 in\. One more makes a group\.")
+    shot("06b_spark_in")
+    log("spark: in for chess with Kabir")
 
 
 def discover_until_photos() -> None:
-    """From Discover's set-up card to the photos step: who to meet, what you're looking for, religion."""
+    """From wherever the app opens to the photos step: who to meet, what you're looking for, religion."""
+    tap_text(r"Discover")
+    wait_text(r"Set up Discover", timeout=20)
+    shot("06c_setup")
     tap_text(r"Set up Discover")
     wait_text(r"Who would you like to meet\?")
     tap_text(r"Women")
@@ -536,7 +556,7 @@ def build_profile() -> None:
         log("photos uploaded through the API; restarting so the app loads them")
         sh(f"am force-stop {PKG}")
         launch()
-        wait_text(r"Set up Discover", timeout=40)
+        wait_text(r"Could happen", timeout=40)
         discover_until_photos()
     wait_text(r"4 added", timeout=90)
     shot("07_photos")
@@ -667,7 +687,48 @@ def shared_plan(partner: str) -> None:
     if count < before + 2:
         raise RuntimeError(f"joining a plan three days out should set two more reminders; {before} before, {count} after")
     log(f"reminders: two more set for the plan ({count} in all)")
+    group_chat(partner, pid)
     sh("input keyevent 4")  # back to Plans
+
+
+def group_chat(partner: str, pid: str) -> None:
+    """The plan's group chat: he writes, she reads it and answers, and her answer shows up."""
+    tap_text(r"Group chat")
+    wait_text(r"Only people on this plan can read this\..*|Say hello, or how to find you\.")
+    type_into("I will bring a clock")
+    tap_text(r"Send")
+    wait_text(r"I will bring a clock")
+    deadline = time.time() + 15
+    got: list[str] = []
+    while time.time() < deadline and "I will bring a clock" not in got:
+        got = [m["body"] for m in api("GET", f"/api/plans/{pid}/chat", partner)]
+        time.sleep(1)
+    if "I will bring a clock" not in got:
+        raise RuntimeError(f"the group chat line didn't reach the server: {got}")
+    api("POST", f"/api/plans/{pid}/chat", partner, body={"body": "Look for the green umbrella"})
+    wait_text(r"Look for the green umbrella", timeout=30)
+    shot("18_group_chat")
+    log("group chat: sent and received")
+    sh("input keyevent 4")  # back to the plan
+
+
+def report_sheet() -> None:
+    """From the chat's profile: reporting asks what it's about before anything is sent. Backs out again."""
+    tap_text(r"Profile")
+    for _ in range(12):
+        if find(rf"Report or block {HER['name']}"):
+            break
+        sh("input swipe 360 1200 360 400 200")
+        time.sleep(0.6)
+    tap_text(rf"Report or block {HER['name']}")
+    tap_text(r"Report")
+    wait_text(r"Harassment or threats")
+    shot("12d_report")
+    tap_text(r"Harassment or threats")
+    wait_text(r"Send our conversation")
+    shot("12e_report_details")
+    tap_text(r"Close")
+    gone(r"Send our conversation")
 
 
 def alerts(partner: str) -> None:
@@ -693,8 +754,14 @@ def tabs() -> None:
     sh("input keyevent 4")  # back from the chat to Matches
     wait_text(r"Matches")
     tap_text(r"Plans")
-    wait_text(r"Plans")
+    wait_text(r"Your plans")
+    time.sleep(1.5)
     shot("13_plans")
+    tap_text(r"Host a plan")
+    wait_text(r"Post")
+    shot("13b_host")
+    sh("input keyevent 4")
+    wait_text(r"Your plans")
     tap_text(r"Profile")
     wait_text(r"Edit profile")
     shot("14_profile")
@@ -787,7 +854,18 @@ def full_run() -> None:
     sh("input keyevent 4")  # back to the welcome
     wait_text(r"I have an account")
 
+    # The way back in for someone who forgot their password. This server can't send email, and says so.
+    tap_text(r"I have an account")
+    wait_text(r"Welcome back")
+    tap_text(r"Forgot your password\?")
+    wait_text(r"Email me a code")
+    shot("01b_forgot")
+    sh("input keyevent 4")
+    sh("input keyevent 4")
+    wait_text(r"I have an account")
+
     partner = make_partner()
+    make_third()
     log(f"the real server at {APP_SERVER}")
     launch(server=APP_SERVER)
     tap_text(r"Create account", timeout=40)
@@ -799,6 +877,7 @@ def full_run() -> None:
     build_profile()
     match_and_chat(partner)
     invite(partner)
+    report_sheet()
     tabs()
     shared_plan(partner)
     alerts(partner)

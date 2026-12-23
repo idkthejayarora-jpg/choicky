@@ -1,15 +1,9 @@
 package com.choicky.app.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
-import com.choicky.app.ui.components.pressable
-import com.choicky.app.ui.components.rim
-import com.choicky.app.ui.components.groupFill
-import com.choicky.app.ui.components.GlyphIcon
-import com.choicky.app.ui.components.LocalSite
-import com.choicky.app.ui.CalendarEvent
-import com.choicky.app.ui.Device
-import com.choicky.app.ui.components.arrive
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,16 +21,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.choicky.app.net.SocialActions
 import com.choicky.app.net.SocialState
+import com.choicky.app.ui.CalendarEvent
+import com.choicky.app.ui.Device
 import com.choicky.app.ui.components.Alert
+import com.choicky.app.ui.components.Avatar
 import com.choicky.app.ui.components.BarButton
 import com.choicky.app.ui.components.Button
 import com.choicky.app.ui.components.ButtonStyle
@@ -49,69 +54,132 @@ import com.choicky.app.ui.components.Field
 import com.choicky.app.ui.components.Footer
 import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.Glyph
+import com.choicky.app.ui.components.GlyphIcon
 import com.choicky.app.ui.components.Group
 import com.choicky.app.ui.components.HGap
 import com.choicky.app.ui.components.Header
 import com.choicky.app.ui.components.LargeTitle
 import com.choicky.app.ui.components.LocalInsets
+import com.choicky.app.ui.components.LocalSite
 import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.Page
 import com.choicky.app.ui.components.RoundButton
 import com.choicky.app.ui.components.Segmented
 import com.choicky.app.ui.components.Shapes
+import com.choicky.app.ui.components.Spinner
+import com.choicky.app.ui.components.arrive
+import com.choicky.app.ui.components.groupFill
+import com.choicky.app.ui.components.pressable
+import com.choicky.app.ui.components.rim
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
 import com.choicky.core.Clock
 import com.choicky.core.Stat
 import com.choicky.core.social.Audience
+import com.choicky.core.social.Credit
 import com.choicky.core.social.Gender
 import com.choicky.core.social.Hobbies
 import com.choicky.core.social.PlanDetail
 import com.choicky.core.social.PlanInput
 import com.choicky.core.social.PlanSummary
 import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.Spark
 import com.choicky.core.social.problems
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Plans this week in your city: yours first, then everything open. */
+/**
+ * Plans in your city: yours, a few picked for you, the ones that could happen (sparks), then
+ * everything open by date. This is where someone new lands, so there's always something to do on it.
+ */
 @Composable
-fun PlansScreen(social: SocialState, actions: SocialActions, onOpen: (String) -> Unit, onHost: () -> Unit) {
-    LaunchedEffect(Unit) { actions.refreshPlans(social.planFilter) }
+fun PlansScreen(social: SocialState, actions: SocialActions, clock: Clock, onOpen: (String) -> Unit, onHost: (String?) -> Unit) {
+    LaunchedEffect(Unit) {
+        actions.refreshPlans(social.planFilter)
+        actions.refreshSparks()
+    }
     val city = social.me?.profile?.city?.let(::cityName) ?: "your city"
     val mine = social.myPlans.sortedBy { it.startsAt }
     val mineIds = mine.map { it.id }.toSet()
     val open = social.plans.filter { it.id !in mineIds }.sortedBy { it.startsAt }
+    val all = social.planFilter == null
+    val picks = if (all) open.filter { it.pick } else emptyList()
 
     Column(Modifier.fillMaxSize()) {
         LargeTitle("Plans") {
-            RoundButton(Glyph.Plus, size = 40.dp, background = Color.Transparent, tint = Palette.Accent, iconSize = 22.dp, description = "Host a plan", onClick = onHost)
+            RoundButton(Glyph.Plus, size = 44.dp, background = Color.Transparent, tint = Palette.Accent, iconSize = 22.dp, description = "Host a plan") { onHost(null) }
         }
         Page(padding = 0.dp) {
             ChipRow(Modifier.padding(horizontal = 16.dp)) {
-                Chip("All", social.planFilter == null) { actions.refreshPlans(null) }
+                Chip("All", all) { actions.refreshPlans(null) }
                 Stat.entries.forEach { s -> Chip(s.label, social.planFilter == s) { actions.refreshPlans(s) } }
             }
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                if (mine.isNotEmpty()) {
-                    Header("Your plans")
-                    PlanList(mine, onOpen)
+            if (!social.plansLoaded) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 96.dp), contentAlignment = Alignment.Center) { Spinner() }
+                return@Page
+            }
+            if (mine.isNotEmpty()) Column(Modifier.padding(horizontal = 16.dp)) {
+                Header("Your plans")
+                PlanList(mine, onOpen)
+            }
+            if (picks.isNotEmpty()) {
+                Header("For you", Modifier.padding(horizontal = 16.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    picks.forEachIndexed { i, p -> PickCard(p, Modifier.arrive(i)) { onOpen(p.id) } }
                 }
-                Header(if (social.planFilter == null) "Open in $city" else "${social.planFilter.label} in $city")
+            }
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                val sparks = if (all) social.sparks else emptyList()
+                // With nothing open, what could happen comes first; otherwise it follows the week.
+                if (open.isEmpty() && sparks.isNotEmpty()) SparkSection(sparks, actions, onHost)
                 if (open.isEmpty()) {
-                    Empty("Nothing open yet", "Host one for 2 to 20 people. Only people who join see where to meet.") {
-                        Button("Host a plan", style = ButtonStyle.Gray, onClick = onHost)
+                    if (sparks.isEmpty()) {
+                        Header(if (all) "Open in $city" else "${social.planFilter?.label} in $city")
+                        Empty("Nothing open yet", "Host one for 2 to 20 people. Only people who join see where to meet.") {
+                            Button("Host a plan", style = ButtonStyle.Gray) { onHost(null) }
+                        }
                     }
                 } else {
-                    PlanList(open, onOpen)
+                    open.groupBy { planWhen(it.startsAt, clock.date) }.forEach { (label, plans) ->
+                        Header(label)
+                        PlanList(plans, onOpen)
+                    }
+                    if (sparks.isNotEmpty()) SparkSection(sparks, actions, onHost)
                 }
+                Gap(14.dp)
                 Footer("Meet in public places. The venue is only shown to people who join.")
                 Footer("Turning up to plans you join, and saying who came afterwards, helps you in Discover. Not turning up counts against you.")
             }
         }
+    }
+}
+
+@Composable
+private fun SparkSection(sparks: List<Spark>, actions: SocialActions, onHost: (String?) -> Unit) {
+    Header("Could happen")
+    SparkList(sparks, onSet = actions::setSpark, onHost = { onHost(it) })
+    Footer("Say you're in and we'll tell you when there's a group, or a plan. People see how many are in, not who.")
+}
+
+/** A plan picked for you, with the reason. */
+@Composable
+private fun PickCard(p: PlanSummary, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.width(256.dp).clip(Shapes.Card).background(groupFill).rim(Shapes.Card, strong = true).pressable(haptic = true, onClick = onClick).padding(18.dp),
+    ) {
+        Text(Hobbies[p.hobby]?.name ?: p.hobby, style = Ty.footnote.copy(fontWeight = FontWeight.Medium), color = Palette.Accent)
+        Gap(4.dp)
+        Text(p.title, style = Ty.title2, color = Palette.Label, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Gap(8.dp)
+        Text(planTime(p.startsAt), style = Ty.footnote, color = Palette.Label2, maxLines = 1)
+        Text("${p.area} · ${p.going} of ${p.capacity} going", style = Ty.footnote, color = Palette.Label2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Gap(12.dp)
+        Text(p.why ?: "Hosted by ${p.host.name}", style = Ty.subhead.copy(fontWeight = FontWeight.SemiBold), color = Palette.Glow, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -131,7 +199,7 @@ private fun PlanList(plans: List<PlanSummary>, onOpen: (String) -> Unit) {
 private fun PlanRow(p: PlanSummary, onClick: () -> Unit) {
     val (dow, day) = planDay(p.startsAt)
     val full = p.going >= p.capacity
-    Row(Modifier.fillMaxWidth().tap(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().tap(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(50.dp).clip(Shapes.Thumb).background(Palette.Surface2).padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(dow, style = Ty.caption.copy(fontWeight = FontWeight.SemiBold), color = Palette.Accent)
             Text(day, style = Ty.title2, color = Palette.Label)
@@ -150,7 +218,7 @@ private fun PlanRow(p: PlanSummary, onClick: () -> Unit) {
                 p.checkInOpen -> "Say who came"
                 p.isHost -> "You're hosting"
                 p.joined -> "You're going"
-                else -> "Hosted by ${p.host.name}"
+                else -> p.why ?: "Hosted by ${p.host.name}"
             }
             Text(
                 if (p.audience == Audience.WOMEN) "${p.audience.label} · $status" else status,
@@ -165,7 +233,7 @@ private fun PlanRow(p: PlanSummary, onClick: () -> Unit) {
 
 /** One plan. The venue and guest list appear once you've joined; the host can cancel or remove someone. */
 @Composable
-fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, device: Device, onBack: () -> Unit) {
+fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, device: Device, clock: Clock, onBack: () -> Unit, onChat: () -> Unit = {}, onPerson: (String) -> Unit = {}) {
     val insets = LocalInsets.current
     val site = LocalSite.current
     LaunchedEffect(id) { actions.openPlan(id) }
@@ -173,12 +241,21 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, de
         ?: (social.myPlans + social.plans).firstOrNull { it.id == id }?.let { PlanDetail(it) }
     val myId = social.me?.userId
     var cancelling by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = insets.top)) {
             NavBar(onBack = onBack, backLabel = "Plans")
-            if (detail == null) return@Column
+            if (detail == null) {
+                // Still on its way, or it isn't there: cancelled, full of people you've blocked, or not for you.
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    if (social.busy) Spinner() else Empty("This plan isn't available", "It may have been cancelled or removed. There are more plans this week.") {
+                        Button("See plans", style = ButtonStyle.Gray, onClick = onBack)
+                    }
+                }
+                return@Column
+            }
             val p = detail.plan
             val full = p.going >= p.capacity
             Page {
@@ -195,7 +272,20 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, de
                         Cell("Venue shown when you join", titleColor = Palette.Label2, divider = false)
                     }
                 }
+                if (detail.blockedGoing && !p.checkInOpen) {
+                    Gap(12.dp)
+                    Text(
+                        "Someone you blocked is going to this plan. You don't have to go: leaving costs you nothing.",
+                        style = Ty.subhead,
+                        color = Palette.Label,
+                        modifier = Modifier.fillMaxWidth().clip(Shapes.Group).border(1.dp, Palette.Orange, Shapes.Group).padding(16.dp),
+                    )
+                }
                 if (!p.cancelled && !p.checkInOpen) PlanActions(p, device)
+                if (p.joined || p.isHost) {
+                    Gap(12.dp)
+                    Group { Cell("Group chat", subtitle = "Running late, which gate, who has a spare", chevron = true, divider = false, onClick = onChat) }
+                }
                 if (p.note.isNotBlank()) {
                     Header("From ${p.host.name}")
                     Group { Text(p.note, style = Ty.body, color = Palette.Label, modifier = Modifier.padding(16.dp)) }
@@ -208,7 +298,9 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, de
                             Cell(
                                 a.name + if (a.id == myId) " (you)" else "",
                                 value = if (isHost) "Host" else null,
+                                leading = { Avatar(a.photo, a.name, 36.dp) },
                                 divider = i < detail.attendees.lastIndex,
+                                onClick = if (a.id == myId) null else ({ onPerson(a.id) }),
                             ) {
                                 if (!isHost && p.isHost && !p.cancelled && !p.checkInOpen) {
                                     BarButton("Remove", color = Palette.Red) { removing = p.id to a.id }
@@ -227,7 +319,7 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, de
                     p.cancelled -> Footer("The host cancelled this plan.")
                     p.checkInOpen -> Unit
                     p.isHost -> Button("Cancel plan", Modifier.fillMaxWidth(), style = ButtonStyle.Destructive) { cancelling = true }
-                    p.joined -> Button("Leave plan", Modifier.fillMaxWidth(), style = ButtonStyle.Destructive) { actions.leavePlan(p.id) }
+                    p.joined -> Button("Leave plan", Modifier.fillMaxWidth(), style = ButtonStyle.Destructive) { leaving = true }
                     full -> Button("Plan is full", Modifier.fillMaxWidth(), enabled = false) {}
                     else -> Button("Join", Modifier.fillMaxWidth(), loading = social.busy) { actions.joinPlan(p.id) }
                 }
@@ -241,7 +333,20 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, de
                 Footer("Meet in a public place and tell someone where you're going. If anything feels off, leave and report them.")
             }
         }
-        Alert(cancelling, "Cancel this plan?", "Everyone who joined will see it's cancelled.", "Cancel plan", destructive = true, cancel = "Keep", onConfirm = {
+        // What it costs is said before it's done, at the same times the server counts it (Credit).
+        val hours = detail?.plan?.startsAt?.let { at -> runCatching { Duration.between(Instant.ofEpochMilli(clock.nowMillis), Instant.parse(at)).toMinutes() / 60.0 }.getOrNull() } ?: 1e6
+        val others = (detail?.plan?.going ?: 1) > 1
+        Alert(
+            leaving,
+            "Leave this plan?",
+            if (detail?.blockedGoing != true && hours <= Credit.LATE_LEAVE_HOURS) "It starts in under ${Credit.LATE_LEAVE_HOURS} hours. Leaving this late counts against you in Discover." else "Your place opens up for someone else.",
+            "Leave",
+            destructive = true,
+            cancel = "Stay",
+            onConfirm = { detail?.let { actions.leavePlan(it.plan.id) } },
+            onDismiss = { leaving = false },
+        )
+        Alert(cancelling, "Cancel this plan?", "Everyone who joined will see it's cancelled." + if (others && hours <= Credit.LATE_CANCEL_HOURS) " It's less than a day away, so this counts against you in Discover." else "", "Cancel plan", destructive = true, cancel = "Keep", onConfirm = {
             detail?.let { actions.cancelPlan(it.plan.id) }
         }, onDismiss = { cancelling = false })
         Alert(removing != null, "Remove from plan?", "They won't be able to join again.", "Remove", destructive = true, onConfirm = {
@@ -317,36 +422,55 @@ private fun WhoCame(detail: PlanDetail, me: String, busy: Boolean, onSave: (List
     ) { onSave(picked.toList()) }
 }
 
+/** Common starts, one tap each; the buttons beside the time reach the rest. */
 private val StartTimes = listOf(
     LocalTime.of(7, 0), LocalTime.of(8, 30), LocalTime.of(10, 0), LocalTime.of(12, 0), LocalTime.of(16, 0),
     LocalTime.of(17, 30), LocalTime.of(18, 30), LocalTime.of(19, 30), LocalTime.of(20, 30),
 )
+private const val TIME_STEP = 15L
+private val clockFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+private fun LocalTime.label() = format(clockFormat).lowercase()
+
+/** "Saturday morning pottery": a title to start from, out of what's already been picked. */
+fun suggestTitle(hobby: String, date: LocalDate, time: LocalTime): String {
+    val part = when (time.hour) {
+        in 0..11 -> "morning"
+        in 12..16 -> "afternoon"
+        else -> "evening"
+    }
+    return "${date.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH))} $part ${hobbyName(hobby).lowercase()}"
+}
 
 /** Host a plan: hobby, title, when, where, how many. */
 @Composable
 fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, onBack: () -> Unit, onPosted: (String) -> Unit, startHobby: String? = null) {
     val insets = LocalInsets.current
     val myHobbies = social.me?.profile?.hobbies.orEmpty()
-    var hobby by remember { mutableStateOf(startHobby?.takeIf { Hobbies[it] != null } ?: myHobbies.firstOrNull() ?: Hobbies.all.first().id) }
-    var showAll by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf("") }
-    var dayOffset by remember { mutableIntStateOf(1) }
-    var time by remember { mutableStateOf(LocalTime.of(18, 30)) }
-    var area by remember { mutableStateOf("") }
-    var venue by remember { mutableStateOf("") }
-    var capacity by remember { mutableIntStateOf(6) }
-    var note by remember { mutableStateOf("") }
-    var audience by remember { mutableStateOf(Audience.EVERYONE) }
+    // Saveable, so turning the phone or answering a call doesn't lose a half-written plan.
+    var hobby by rememberSaveable { mutableStateOf(startHobby?.takeIf { Hobbies[it] != null } ?: myHobbies.firstOrNull() ?: Hobbies.all.first().id) }
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var dayOffset by rememberSaveable { mutableIntStateOf(1) }
+    var minutes by rememberSaveable { mutableIntStateOf(18 * 60 + 30) }
+    val time = LocalTime.of(minutes / 60, minutes % 60)
+    var area by rememberSaveable { mutableStateOf("") }
+    var venue by rememberSaveable { mutableStateOf("") }
+    var capacity by rememberSaveable { mutableIntStateOf(6) }
+    var note by rememberSaveable { mutableStateOf("") }
+    var audience by rememberSaveable { mutableStateOf(Audience.EVERYONE) }
     val canHostWomenOnly = social.me?.profile?.gender == Gender.WOMAN
-    var tried by remember { mutableStateOf(false) }
-    var submitted by remember { mutableStateOf(false) }
+    var tried by rememberSaveable { mutableStateOf(false) }
+    var submitted by rememberSaveable { mutableStateOf(false) }
 
-    val startsAt = clock.date.plusDays(dayOffset.toLong()).atTime(time).atZone(clock.zone).toInstant()
+    val date = clock.date.plusDays(dayOffset.toLong())
+    val startsAt = date.atTime(time).atZone(clock.zone).toInstant()
+    val now = Instant.ofEpochMilli(clock.nowMillis)
+    val spark = social.sparks.firstOrNull { it.hobby == hobby && it.interested > 0 }
     val input = PlanInput(
         hobby, title.trim(), startsAt.toString(), area.trim(), venue.trim(), capacity, note.trim(),
         audience = if (canHostWomenOnly) audience else Audience.EVERYONE,
     )
-    val problems = input.problems(Instant.ofEpochMilli(clock.nowMillis))
+    val problems = input.problems(now)
 
     LaunchedEffect(social.openPlan) {
         val p = social.openPlan?.plan
@@ -370,8 +494,17 @@ fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, on
                 shown.forEach { id -> Chip(hobbyName(id), hobby == id) { hobby = id } }
                 if (myHobbies.isNotEmpty()) Chip(if (showAll) "Fewer" else "More…", false) { showAll = !showAll }
             }
+            if (spark != null) {
+                val others = spark.interested - if (spark.mine) 1 else 0
+                if (others > 0) Footer("$others ${if (others == 1) "person is" else "people are"} already in for ${hobbyName(hobby).lowercase()}. We'll tell them when you post.")
+            }
             Header("Title")
-            Field(title, { title = it }, "Thursday evening bouldering", maxLength = SocialLimits.PLAN_TITLE_MAX)
+            val suggestion = suggestTitle(hobby, date, time)
+            Field(title, { title = it }, suggestion, maxLength = SocialLimits.PLAN_TITLE_MAX)
+            if (title.isBlank()) {
+                Gap(8.dp)
+                Chip("Use “$suggestion”", selected = false) { title = suggestion.take(SocialLimits.PLAN_TITLE_MAX) }
+            }
             Header("When")
             ChipRow {
                 (0..13).forEach { d ->
@@ -385,9 +518,18 @@ fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, on
                 }
             }
             Gap(8.dp)
-            ChipRow {
-                StartTimes.forEach { t ->
-                    Chip(t.format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)).lowercase(), time == t) { time = t }
+            // Times already gone today aren't offered.
+            val times = StartTimes.filter { date.atTime(it).atZone(clock.zone).toInstant().isAfter(now) }
+            if (times.isNotEmpty()) {
+                ChipRow { times.forEach { t -> Chip(t.label(), time == t) { minutes = t.hour * 60 + t.minute } } }
+                Gap(8.dp)
+            }
+            Group {
+                Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val gone = !startsAt.isAfter(now)
+                    Text(if (gone) "${time.label()} has passed" else "Starts at ${time.label()}", style = Ty.body, color = if (gone) Palette.Red else Palette.Label, modifier = Modifier.weight(1f))
+                    val day = 24 * 60
+                    Stepper(minutes, 0, day - TIME_STEP.toInt(), TIME_STEP.toInt(), "time") { minutes = it.coerceIn(0, day - TIME_STEP.toInt()) }
                 }
             }
             Header("Where")
@@ -399,7 +541,7 @@ fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, on
             Group {
                 Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("$capacity people, including you", style = Ty.body, color = Palette.Label, modifier = Modifier.weight(1f))
-                    Stepper(capacity, SocialLimits.PLAN_CAPACITY_MIN, SocialLimits.PLAN_CAPACITY_MAX) { capacity = it }
+                    Stepper(capacity, SocialLimits.PLAN_CAPACITY_MIN, SocialLimits.PLAN_CAPACITY_MAX, 1, "size") { capacity = it }
                 }
             }
             if (canHostWomenOnly) {
@@ -417,12 +559,20 @@ fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, on
     }
 }
 
-/** iOS stepper: minus and plus in one capsule. */
+/** Minus and plus in one capsule. [what] names it to a screen reader. */
 @Composable
-fun Stepper(value: Int, min: Int, max: Int, onChange: (Int) -> Unit) {
+fun Stepper(value: Int, min: Int, max: Int, step: Int, what: String, onChange: (Int) -> Unit) {
+    @Composable
+    fun Half(sign: String, label: String, on: Boolean, to: Int) = Text(
+        sign,
+        style = Ty.title3,
+        color = if (on) Palette.Label else Palette.Label3,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.semantics { contentDescription = label }.tap(enabled = on, role = Role.Button) { onChange(to) }.width(56.dp).padding(vertical = 12.dp),
+    )
     Row(Modifier.clip(Shapes.Thumb).background(Palette.Surface2), verticalAlignment = Alignment.CenterVertically) {
-        Text("−", style = Ty.title3, color = if (value > min) Palette.Label else Palette.Label3, modifier = Modifier.tap(enabled = value > min) { onChange(value - 1) }.padding(horizontal = 20.dp, vertical = 6.dp))
-        Box(Modifier.width(0.5.dp).height(18.dp).background(Palette.Separator))
-        Text("+", style = Ty.title3, color = if (value < max) Palette.Label else Palette.Label3, modifier = Modifier.tap(enabled = value < max) { onChange(value + 1) }.padding(horizontal = 20.dp, vertical = 6.dp))
+        Half("−", if (what == "time") "Earlier" else "Fewer", value - step >= min, value - step)
+        Box(Modifier.width(0.5.dp).height(20.dp).background(Palette.Separator))
+        Half("+", if (what == "time") "Later" else "More", value + step <= max, value + step)
     }
 }

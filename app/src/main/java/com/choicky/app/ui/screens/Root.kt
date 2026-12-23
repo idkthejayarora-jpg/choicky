@@ -1,55 +1,52 @@
 package com.choicky.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import com.choicky.app.ui.components.Shapes
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.border
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import com.choicky.app.ui.components.Arrival
-import com.choicky.app.ui.components.Emphasized
-import com.choicky.app.ui.components.Glide
-import com.choicky.app.ui.components.LocalIntro
-import com.choicky.app.ui.components.afterIntro
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.choicky.app.net.SocialActions
@@ -59,14 +56,20 @@ import com.choicky.app.ui.BackSlot
 import com.choicky.app.ui.Device
 import com.choicky.app.ui.ScreenTime
 import com.choicky.app.ui.ScreenTimeActions
+import com.choicky.app.ui.components.Arrival
+import com.choicky.app.ui.components.Emphasized
+import com.choicky.app.ui.components.Glide
 import com.choicky.app.ui.components.Glyph
 import com.choicky.app.ui.components.GlyphIcon
 import com.choicky.app.ui.components.LocalInsets
+import com.choicky.app.ui.components.LocalIntro
+import com.choicky.app.ui.components.Shapes
 import com.choicky.app.ui.components.Sheet
 import com.choicky.app.ui.components.Toast
+import com.choicky.app.ui.components.afterIntro
+import com.choicky.app.ui.components.backdrop
 import com.choicky.app.ui.components.barGlass
 import com.choicky.app.ui.components.rim
-import com.choicky.app.ui.components.backdrop
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
@@ -87,6 +90,7 @@ private enum class Stage { Welcome, Account, Onboarding, App }
 sealed interface Route {
     data class Thread(val matchId: String) : Route
     data class Plan(val id: String) : Route
+    data class PlanChat(val id: String) : Route
     /** Hosting a plan; [hobby] starts it on a hobby, e.g. one you share with a match. */
     data class Host(val hobby: String? = null) : Route
     data object EditProfile : Route
@@ -95,9 +99,42 @@ sealed interface Route {
     data object DiscoverSetup : Route
 }
 
+/** The pushed screens as strings, so turning the phone comes back to the same place. */
+private val RouteSaver = listSaver<SnapshotStateList<Route>, String>(
+    save = { stack ->
+        stack.map { r ->
+            when (r) {
+                is Route.Thread -> "thread:${r.matchId}"
+                is Route.Plan -> "plan:${r.id}"
+                is Route.PlanChat -> "chat:${r.id}"
+                is Route.Host -> "host:${r.hobby.orEmpty()}"
+                Route.EditProfile -> "edit:"
+                Route.ScreenTime -> "time:"
+                Route.DiscoverSetup -> "setup:"
+            }
+        }
+    },
+    restore = { saved ->
+        saved.mapNotNull<String, Route> { s ->
+            val id = s.substringAfter(':')
+            when (s.substringBefore(':')) {
+                "thread" -> Route.Thread(id)
+                "plan" -> Route.Plan(id)
+                "chat" -> Route.PlanChat(id)
+                "host" -> Route.Host(id.ifEmpty { null })
+                "edit" -> Route.EditProfile
+                "time" -> Route.ScreenTime
+                "setup" -> Route.DiscoverSetup
+                else -> null
+            }
+        }.toMutableStateList()
+    },
+)
+
 /** Where to start; previews use it to open a particular screen. */
 data class Start(
-    val tab: Tab = Tab.Discover,
+    /** Null: Discover once it's set up, and Plans until then. */
+    val tab: Tab? = null,
     val routes: List<Route> = emptyList(),
     val filters: Boolean = false,
     val viewing: PublicProfile? = null,
@@ -124,6 +161,9 @@ fun ChoickyRoot(
     /** A chat to open, from a match or message notification. */
     openChat: String? = null,
     onChatOpened: () -> Unit = {},
+    /** A plan's group chat to open, from its notification. */
+    openPlanChat: String? = null,
+    onPlanChatOpened: () -> Unit = {},
 ) {
     // Signing up or in, and which: null on the welcome screen.
     var creating by remember { mutableStateOf(start.creating) }
@@ -133,8 +173,18 @@ fun ChoickyRoot(
         SocialPhase.SignedOut -> if (creating != null) Stage.Account else Stage.Welcome
         else -> Stage.Welcome
     }
-    LaunchedEffect(stage) { if (stage == Stage.Onboarding || stage == Stage.App) creating = null }
-    back(stage == Stage.Account) { creating = null }
+    // Setting a new password, and the email it was opened with.
+    var forgot by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(stage) {
+        if (stage == Stage.Onboarding || stage == Stage.App) {
+            creating = null
+            forgot = null
+        }
+    }
+    fun leaveForgot() {
+        if (social.resetFor != null) actions.cancelReset() else forgot = null
+    }
+    back(stage == Stage.Account) { if (forgot != null) leaveForgot() else creating = null }
 
     val intro = LocalIntro.current
     // The opening animation waits for the session, then hands over to the right first screen.
@@ -158,10 +208,12 @@ fun ChoickyRoot(
             Box(Modifier.fillMaxSize().backdrop()) {
                 when (s) {
                     Stage.Onboarding -> OnboardingScreen(social, actions, device, clock, back, start.step, start.draft)
-                    Stage.App -> Shell(social, actions, device, clock, back, screenTime, screenTimeActions, openPlans, start, openPlan, onPlanOpened, openChat, onChatOpened)
+                    Stage.App -> Shell(social, actions, device, clock, back, screenTime, screenTimeActions, openPlans, start, openPlan, onPlanOpened, openChat, onChatOpened, openPlanChat, onPlanChatOpened)
                     Stage.Account -> {
                         val mode = creating ?: true
-                        AccountScreen(mode, social, actions, onBack = { creating = null }, onSwitch = { creating = !mode })
+                        val email = forgot
+                        if (email != null) ForgotScreen(social, actions, email, onBack = ::leaveForgot)
+                        else AccountScreen(mode, social, actions, onBack = { creating = null }, onSwitch = { creating = !mode }, onForgot = { forgot = it })
                     }
                     Stage.Welcome -> WelcomeScreen(social, actions, onCreate = { creating = true }, onSignIn = { creating = false })
                 }
@@ -187,16 +239,36 @@ private fun Shell(
     onPlanOpened: () -> Unit,
     openChat: String?,
     onChatOpened: () -> Unit,
+    openPlanChat: String?,
+    onPlanChatOpened: () -> Unit,
 ) {
     val insets = LocalInsets.current
-    var tab by rememberSaveable { mutableStateOf(start.tab) }
-    val stack = remember { mutableStateListOf<Route>().also { it.addAll(start.routes) } }
+    // Plans works from the first minute; Discover needs photos and prompts first. So that's where
+    // someone new lands, rather than on a list of things still to do.
+    val home = if (social.discoverReady) Tab.Discover else Tab.Plans
+    var tab by rememberSaveable { mutableStateOf(start.tab ?: home) }
+    val stack = rememberSaveable(saver = RouteSaver) { start.routes.toMutableStateList() }
     var pushing by remember { mutableStateOf(true) }
     var filters by remember { mutableStateOf(start.filters) }
     // The profile in the sheet, and whether it came from the deck (so it can be liked or passed).
     var viewing by remember { mutableStateOf(start.viewing) }
     var viewingFromDeck by remember { mutableStateOf(start.viewing != null) }
     var safety by remember { mutableStateOf<PublicProfile?>(null) }
+    var verifying by remember { mutableStateOf(false) }
+    val verify = (verifying || social.askVerify) && social.me?.emailVerified == false
+    fun closeVerify() {
+        verifying = false
+        actions.dismissVerify()
+    }
+
+    // Someone from a guest list or a group chat, once their profile has loaded.
+    LaunchedEffect(social.person) {
+        social.person?.let {
+            viewing = it
+            viewingFromDeck = false
+            actions.closePerson()
+        }
+    }
 
     fun push(r: Route) {
         pushing = true
@@ -233,14 +305,25 @@ private fun Shell(
         }
     }
 
-    val sheetOpen = filters || viewing != null || safety != null
-    back(sheetOpen || stack.isNotEmpty() || tab != Tab.Discover) {
+    LaunchedEffect(openPlanChat) {
+        if (openPlanChat != null) {
+            stack.clear()
+            tab = Tab.Plans
+            push(Route.Plan(openPlanChat))
+            push(Route.PlanChat(openPlanChat))
+            onPlanChatOpened()
+        }
+    }
+
+    val sheetOpen = filters || viewing != null || safety != null || verify
+    back(sheetOpen || stack.isNotEmpty() || tab != home) {
         when {
+            verify -> closeVerify()
             safety != null -> safety = null
             viewing != null -> viewing = null
             filters -> filters = false
             stack.isNotEmpty() -> pop()
-            else -> tab = Tab.Discover
+            else -> tab = home
         }
     }
 
@@ -281,28 +364,37 @@ private fun Shell(
                                             onSetUp = { push(Route.DiscoverSetup) },
                                             onPlans = { tab = Tab.Plans },
                                         )
-                                        Tab.Plans -> PlansScreen(social, actions, onOpen = { push(Route.Plan(it)) }, onHost = { push(Route.Host()) })
-                                        Tab.Matches -> MatchesScreen(social, actions, clock) { push(Route.Thread(it)) }
+                                        Tab.Plans -> PlansScreen(social, actions, clock, onOpen = { push(Route.Plan(it)) }, onHost = { push(Route.Host(it)) })
+                                        Tab.Matches -> MatchesScreen(social, actions, clock, onPlans = { tab = Tab.Plans }) { push(Route.Thread(it)) }
                                         Tab.Profile -> ProfileScreen(
                                             social, actions, device, screenTime,
                                             onEdit = { push(Route.EditProfile) },
                                             onPreview = { social.me?.profile?.let { viewing = it; viewingFromDeck = false } },
                                             onFilters = { filters = true },
                                             onScreenTime = { push(Route.ScreenTime) },
+                                            onPlans = { tab = Tab.Plans },
+                                            onVerify = { verifying = true },
                                         )
                                     }
                                 }
                             }
                         }
-                        TabBar(tab, dot = social.newMatches.isNotEmpty()) { tab = it }
+                        TabBar(
+                            tab,
+                            waiting = buildMap {
+                                if (social.newMatches.isNotEmpty()) put(Tab.Matches, "new match")
+                                if (social.myPlans.any { it.checkInOpen && it.going > 1 }) put(Tab.Plans, "say who came")
+                            },
+                        ) { tab = it }
                     }
                     is Route.Thread -> ThreadScreen(
-                        route.matchId, social, actions, onBack = ::pop,
+                        route.matchId, social, actions, clock, onBack = ::pop,
                         onProfile = { viewing = it.other; viewingFromDeck = false },
                         onPlan = { push(Route.Plan(it)) },
                         onHost = { hobby -> push(Route.Host(hobby)) },
                     )
-                    is Route.Plan -> PlanDetailScreen(route.id, social, actions, device, onBack = ::pop)
+                    is Route.Plan -> PlanDetailScreen(route.id, social, actions, device, clock, onBack = ::pop, onChat = { push(Route.PlanChat(route.id)) }, onPerson = actions::openPerson)
+                    is Route.PlanChat -> PlanChatScreen(route.id, social, actions, clock, onBack = ::pop, onPerson = actions::openPerson)
                     is Route.Host -> HostPlanScreen(social, actions, clock, onBack = ::pop, onPosted = { id -> pop(); push(Route.Plan(id)) }, startHobby = route.hobby)
                     Route.EditProfile -> EditProfileScreen(social, actions, clock, onBack = ::pop)
                     Route.ScreenTime -> ScreenTimeScreen(screenTime, screenTimeActions, onBack = ::pop)
@@ -322,7 +414,7 @@ private fun Shell(
                     p,
                     onLike = if (viewingFromDeck && !isMe && social.likesLeft > 0) ({ actions.swipe(p.id, true); viewing = null }) else null,
                     onPass = if (viewingFromDeck && !isMe) ({ actions.swipe(p.id, false); viewing = null }) else null,
-                    onSafety = { if (!isMe) { safety = p; viewing = null } },
+                    onSafety = if (isMe) null else ({ safety = p; viewing = null }),
                 )
             }
         }
@@ -336,11 +428,15 @@ private fun Shell(
             SafetyView(
                 p.name,
                 matched = match != null,
+                talked = match?.lastMessage != null,
                 onUnmatch = { match?.let { actions.unmatch(it.id) }; done() },
                 onBlock = { actions.block(p.id); done() },
-                onReport = { reason -> actions.report(p.id, reason); done() },
+                onReport = { kind, reason, share -> actions.report(p.id, kind, reason, share); done() },
                 onClose = { safety = null },
             )
+        }
+        Sheet(verify, onDismiss = ::closeVerify) {
+            VerifyEmailView(social.me?.email.orEmpty(), social, actions, onClose = ::closeVerify)
         }
 
         val match = social.newMatch
@@ -365,10 +461,11 @@ private fun Shell(
 
 /**
  * The tabs: a floating capsule dock. The current tab is a sand pill with its name; the others
- * are just their icons (each still carries its name for screen readers).
+ * are just their icons (each still carries its name for screen readers). A dot marks a tab with
+ * something [waiting], and says what.
  */
 @Composable
-private fun TabBar(current: Tab, dot: Boolean, onSelect: (Tab) -> Unit) {
+private fun TabBar(current: Tab, waiting: Map<Tab, String>, onSelect: (Tab) -> Unit) {
     val insets = LocalInsets.current
     Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = insets.bottom + 10.dp).afterIntro(), contentAlignment = Alignment.Center) {
         Row(
@@ -383,14 +480,16 @@ private fun TabBar(current: Tab, dot: Boolean, onSelect: (Tab) -> Unit) {
                 Row(
                     Modifier.weight(w).fillMaxHeight().clip(Shapes.Capsule)
                         .background(Palette.Accent.copy(alpha = fill))
-                        .tap { onSelect(t) },
+                        .chosen(on)
+                        .semantics { waiting[t]?.let { stateDescription = it } }
+                        .tap(role = Role.Tab) { onSelect(t) },
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box {
                         GlyphIcon(t.glyph, if (on) Palette.OnAccent else Palette.Label2, size = 21.dp, description = if (on) null else t.label)
-                        if (dot && t == Tab.Matches) {
-                            Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(9.dp).clip(CircleShape).background(Palette.Glow))
+                        if (t in waiting) {
+                            Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(9.dp).clip(CircleShape).background(if (on) Palette.OnAccent else Palette.Glow))
                         }
                     }
                     AnimatedVisibility(on, enter = fadeIn(tween(220)) + expandHorizontally(), exit = fadeOut(tween(120)) + shrinkHorizontally()) {

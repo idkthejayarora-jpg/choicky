@@ -13,8 +13,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Puts the nudge's 15-minute check back after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- In-app updates: the app is installed from the website, so it hands its own updates to Android's installer. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!--
         Package visibility without QUERY_ALL_PACKAGES: only the social apps the
@@ -73,19 +71,19 @@
                 <data android:scheme="choicky" />
                 <data android:host="plan" />
                 <data android:host="chat" />
+                <data android:host="group" />
+            </intent-filter>
+            <!-- The same shared plans by their web address. Android opens them here without asking once
+                 the site's /.well-known/assetlinks.json names this app's key (ANDROID_CERT_SHA256). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="${siteHost}" />
+                <data android:pathPrefix="/p/" />
             </intent-filter>
         </activity>
-
-        <!-- Lets Android's installer read a downloaded update, and only that. -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.updates"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/update_paths" />
-        </provider>
 
         <!-- Plan reminders: the evening before and two hours before a plan you're going to. -->
         <receiver

@@ -30,8 +30,12 @@ object Palette {
     val Surface3 = Color(0xFF38312B)
 
     val Label = Color(0xFFF1E6D5)
-    val Label2 = Color(0xA6F1E6D5)
-    val Label3 = Color(0x59F1E6D5)
+    /**
+     * Second and third voices. Both stay above 4.5:1 on the page, on cards and in sheets, even
+     * where the backdrop is brightest: safety advice is set in the third.
+     */
+    val Label2 = Color(0xC4F1E6D5)
+    val Label3 = Color(0x9CF1E6D5)
     val Label4 = Color(0x33F1E6D5)
     val Separator = Color(0x8C655447)
 

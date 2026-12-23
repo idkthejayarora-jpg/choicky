@@ -1,5 +1,16 @@
 package com.choicky.app.ui.components
 
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -213,7 +224,7 @@ fun Divider(modifier: Modifier = Modifier, inset: Dp = 0.dp) {
 
 /** Squeezes a little while pressed, and springs back. */
 @Composable
-fun Modifier.pressable(enabled: Boolean = true, haptic: Boolean = false, onClick: () -> Unit): Modifier {
+fun Modifier.pressable(enabled: Boolean = true, haptic: Boolean = false, role: Role? = Role.Button, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), label = "press")
@@ -224,7 +235,7 @@ fun Modifier.pressable(enabled: Boolean = true, haptic: Boolean = false, onClick
             scaleY = scale
             alpha = if (pressed) 0.88f else 1f
         }
-        .clickable(interactionSource = source, indication = null, enabled = enabled) {
+        .clickable(interactionSource = source, indication = null, enabled = enabled, role = role) {
             if (haptic) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         }
@@ -232,8 +243,11 @@ fun Modifier.pressable(enabled: Boolean = true, haptic: Boolean = false, onClick
 
 /** Taps without the ripple or press effect, for rows that highlight themselves. */
 @Composable
-fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier =
-    clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = enabled, onClick = onClick)
+fun Modifier.tap(enabled: Boolean = true, role: Role? = null, onClick: () -> Unit): Modifier =
+    clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = enabled, role = role, onClick = onClick)
+
+/** Says whether this is the chosen one, for screen readers: colour alone doesn't. */
+fun Modifier.chosen(on: Boolean): Modifier = semantics { selected = on }
 
 // ----------------------------------------------------------------- buttons
 
@@ -293,8 +307,9 @@ fun RoundButton(
     description: String? = null,
     onClick: () -> Unit,
 ) {
+    // At least 48 dp to touch, however small it's drawn.
     Box(
-        modifier.size(size).clip(CircleShape).background(background)
+        modifier.minimumInteractiveComponentSize().size(size).clip(CircleShape).background(background)
             .then(if (background == Palette.Surface2 || background == Color.Transparent) Modifier.rim(CircleShape) else Modifier)
             .pressable(enabled = enabled, haptic = true, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -400,7 +415,13 @@ fun Header(text: String, modifier: Modifier = Modifier) {
     Row(modifier.padding(start = 6.dp, end = 16.dp, top = 28.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(5.dp).clip(CircleShape).background(Palette.Accent))
         HGap(8.dp)
-        Text(text.uppercase(), style = Ty.caption.copy(letterSpacing = 0.16.em, fontWeight = FontWeight.SemiBold), color = Palette.Clay)
+        // Read as written: some screen readers spell out capitals.
+        Text(
+            text.uppercase(),
+            style = Ty.caption.copy(letterSpacing = 0.16.em, fontWeight = FontWeight.SemiBold),
+            color = Palette.Accent,
+            modifier = Modifier.semantics { heading(); contentDescription = text },
+        )
     }
 }
 
@@ -467,7 +488,7 @@ fun Cell(
 
 /** A switch: a sand capsule with a dark knob when on, a quiet outline when off. */
 @Composable
-fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, label: String? = null) {
     val knob by animateDpAsState(if (checked) 20.dp else 0.dp, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "knob")
     val haptics = LocalHapticFeedback.current
     Box(
@@ -476,7 +497,11 @@ fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = M
             .clip(Shapes.Capsule)
             .background(if (checked) Palette.Accent else Palette.Surface2)
             .border(1.dp, if (checked) Color.Transparent else Palette.EdgeStrong, Shapes.Capsule)
-            .tap {
+            .semantics {
+                toggleableState = ToggleableState(checked)
+                label?.let { contentDescription = it }
+            }
+            .tap(role = Role.Switch) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onChange(!checked)
             }
@@ -491,7 +516,8 @@ fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = M
 fun Check(checked: Boolean, modifier: Modifier = Modifier) {
     val pop by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = 600f), label = "check")
     Box(
-        modifier.size(24.dp).clip(CircleShape).border(1.5.dp, if (checked) Color.Transparent else Palette.EdgeStrong, CircleShape),
+        modifier.semantics { stateDescription = if (checked) "Ticked" else "Not ticked" }
+            .size(24.dp).clip(CircleShape).border(1.5.dp, if (checked) Color.Transparent else Palette.EdgeStrong, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -511,7 +537,7 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled
             .heightIn(min = 40.dp)
             .lit(selected, Shapes.Capsule, base = Color.Transparent)
             .border(1.dp, if (selected) Color.Transparent else if (enabled) Palette.EdgeStrong else Palette.Edge, Shapes.Capsule)
-            .then(if (onClick != null) Modifier.pressable(enabled = enabled, haptic = true, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.chosen(selected).pressable(enabled = enabled, haptic = true, onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -556,7 +582,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
         Row(Modifier.fillMaxSize()) {
             options.forEach { o ->
                 val on = o == selected
-                Box(Modifier.weight(1f).fillMaxHeight().tap { onSelect(o) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxHeight().chosen(on).tap(role = Role.RadioButton) { onSelect(o) }, contentAlignment = Alignment.Center) {
                     Text(label(o), style = Ty.subhead.copy(fontWeight = FontWeight.SemiBold), color = if (on) Palette.OnAccent else Palette.Label2, maxLines = 1)
                 }
             }
@@ -579,7 +605,7 @@ fun Progress(fraction: Float, modifier: Modifier = Modifier) {
 @Composable
 fun LargeTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
     Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = Ty.largeTitle, color = Palette.Label, modifier = Modifier.weight(1f).padding(top = 4.dp))
+        Text(text, style = Ty.largeTitle, color = Palette.Label, modifier = Modifier.weight(1f).padding(top = 4.dp).semantics { heading() })
         trailing()
     }
 }
@@ -598,7 +624,7 @@ fun NavBar(
     Box(modifier.fillMaxWidth().then(if (glass) Modifier.barGlass() else Modifier).height(58.dp).padding(horizontal = 12.dp)) {
         if (onBack != null) {
             Box(
-                Modifier.align(Alignment.CenterStart).size(42.dp).clip(CircleShape).background(controlFill).rim(CircleShape)
+                Modifier.align(Alignment.CenterStart).size(48.dp).clip(CircleShape).background(controlFill).rim(CircleShape)
                     .pressable(haptic = true, onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
@@ -606,7 +632,7 @@ fun NavBar(
             }
         }
         Box(Modifier.align(Alignment.Center).widthIn(max = 240.dp)) {
-            if (center != null) center() else Text(title, style = Ty.title2.copy(fontSize = 23.sp), color = Palette.Label, maxLines = 1)
+            if (center != null) center() else Text(title, style = Ty.title2.copy(fontSize = 23.sp), color = Palette.Label, maxLines = 1, modifier = Modifier.semantics { heading() })
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, content = trailing)
     }
@@ -634,7 +660,7 @@ fun Page(
 
 /** An empty state: the mark, a serif title and a line, centred. */
 @Composable
-fun Empty(title: String, body: String, modifier: Modifier = Modifier, glyph: Glyph? = null, action: (@Composable () -> Unit)? = null) {
+fun Empty(title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Mark(88.dp)
         Gap(20.dp)
@@ -645,7 +671,6 @@ fun Empty(title: String, body: String, modifier: Modifier = Modifier, glyph: Gly
             Gap(22.dp)
             action()
         }
-        @Suppress("UNUSED_EXPRESSION") glyph
     }
 }
 
@@ -744,13 +769,14 @@ fun BoxScope.Toast(notice: Notice?, onDismiss: () -> Unit) {
     if (notice != null) last = notice
     AnimatedVisibility(
         notice != null,
-        modifier = Modifier.align(Alignment.TopCenter).padding(top = insets.top + 8.dp, start = 16.dp, end = 16.dp),
+        // Spoken when it appears: it's often the only sign that something failed.
+        modifier = Modifier.align(Alignment.TopCenter).padding(top = insets.top + 8.dp, start = 16.dp, end = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
         enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = 500f)) { -it * 2 } + fadeIn(),
         exit = slideOutVertically(tween(200)) { -it * 2 } + fadeOut(),
     ) {
         val n = last ?: return@AnimatedVisibility
         Row(
-            Modifier.widthIn(max = 560.dp).clip(Shapes.Capsule).background(Palette.Surface2).rim(Shapes.Capsule, strong = true).tap(onClick = onDismiss)
+            Modifier.widthIn(max = 560.dp).clip(Shapes.Group).background(Palette.Surface2).rim(Shapes.Group, strong = true).tap(onClick = onDismiss)
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -28,7 +28,7 @@ import kotlin.math.sin
 enum class Glyph {
     Cards, Calendar, Chat, Person,
     Chevron, Back, Plus, Check, Close, More, Info,
-    Heart, HeartFilled, Send, Sliders, Camera, Location, Pin, Lock, Bell, Hourglass, Gear, Flag, People,
+    Heart, HeartFilled, Send, Sliders, Camera, Location, Pin, Lock, Bell, Hourglass, Gear, Flag, People, Rewind,
 }
 
 @Composable
@@ -147,6 +147,11 @@ fun DrawScope.drawGlyph(glyph: Glyph, color: Color) {
         Glyph.Flag -> {
             drawLine(color, p(0.24f, 0.12f), p(0.24f, 0.88f), w, StrokeCap.Round)
             drawPath(path { m(0.24f, 0.16f); c(0.42f, 0.1f, 0.56f, 0.26f, 0.78f, 0.18f); l(0.78f, 0.56f); c(0.56f, 0.64f, 0.42f, 0.48f, 0.24f, 0.54f) }, color, style = line)
+        }
+        Glyph.Rewind -> {
+            // An arrow curling back to the left: take the last one back.
+            drawPath(path { m(0.2f, 0.36f); l(0.6f, 0.36f); c(0.74f, 0.36f, 0.84f, 0.46f, 0.84f, 0.59f); c(0.84f, 0.72f, 0.74f, 0.82f, 0.6f, 0.82f); l(0.36f, 0.82f) }, color, style = Stroke(w * 1.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path { m(0.38f, 0.17f); l(0.18f, 0.36f); l(0.38f, 0.55f) }, color, style = Stroke(w * 1.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         Glyph.People -> {
             drawCircle(color, radius = 0.13f * s, center = p(0.38f, 0.34f), style = line)

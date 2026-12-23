@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,7 +42,6 @@ import com.choicky.app.ui.components.Cell
 import com.choicky.app.ui.components.Check
 import com.choicky.app.ui.components.Chip
 import com.choicky.app.ui.components.ChipFlow
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.choicky.app.ui.components.Field
 import com.choicky.app.ui.components.Footer
 import com.choicky.app.ui.components.Gap
@@ -75,7 +77,10 @@ fun ProfileScreen(
     onPreview: () -> Unit,
     onFilters: () -> Unit,
     onScreenTime: () -> Unit,
+    onPlans: () -> Unit = {},
+    onVerify: () -> Unit = {},
 ) {
+    LaunchedEffect(Unit) { actions.refreshPassport() }
     val me = social.me
     val p = me?.profile
     var deleting by remember { mutableStateOf(false) }
@@ -97,6 +102,10 @@ fun ProfileScreen(
                     }
                 }
 
+                Header("Your passport")
+                PassportCard(social.passport, onPlans)
+                Footer("Only you see this.")
+
                 Header("Photos")
                 PhotoGrid(
                     social.photos,
@@ -104,7 +113,8 @@ fun ProfileScreen(
                     onAdd = { device.pickPhotos(SocialLimits.PHOTOS_MAX - social.photos.size - social.uploading) },
                     onMakeMain = { actions.reorderPhotos(social.photos.movedToFront(it)) },
                     onRemove = actions::deletePhoto,
-                    canRemove = social.photos.size > SocialLimits.PHOTOS_MIN,
+                    // The four only have to stay once you're in Discover, as on the server.
+                    canRemove = me?.input?.lookingFor == null || social.photos.size > SocialLimits.PHOTOS_MIN,
                 )
 
                 Header("Discovery")
@@ -141,7 +151,7 @@ fun ProfileScreen(
                 if (site.isNotEmpty()) {
                     val uri = LocalUriHandler.current
                     val pages = listOf(
-                        "Safety tips" to "safety", "Community guidelines" to "guidelines", "Terms of use" to "terms",
+                        "Safety tips" to "safety", "Community guidelines" to "guidelines", "Child safety" to "child-safety", "Terms of use" to "terms",
                         "Privacy policy" to "privacy", "Contact and grievances" to "grievances", "Open-source licences" to "licenses",
                     )
                     Header("Legal and safety")
@@ -154,7 +164,8 @@ fun ProfileScreen(
 
                 Header("Account")
                 Group {
-                    Cell("Email", value = me?.email)
+                    if (me?.emailVerified == false) Cell("Email", subtitle = "${me.email}. Not confirmed yet", value = "Confirm", chevron = true, onClick = onVerify)
+                    else Cell("Email", subtitle = me?.email)
                     Cell("Sign out", titleColor = Palette.Accent, onClick = actions::signOut)
                     Cell("Delete account", titleColor = Palette.Red, divider = false, onClick = { deleting = true })
                 }
@@ -245,7 +256,7 @@ fun ScreenTimeScreen(st: ScreenTime, actions: ScreenTimeActions, onBack: () -> U
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
             )
             Gap(8.dp)
-            Group { Cell("Nudge me", divider = false) { Switch(st.enabled, actions::setEnabled) } }
+            Group { Cell("Nudge me", divider = false) { Switch(st.enabled, actions::setEnabled, label = "Nudge me") } }
             if (!st.enabled) return@Page
 
             Header("Permissions")

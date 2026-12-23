@@ -90,6 +90,8 @@ class MainActivity : ComponentActivity() {
     private val planRequest = mutableStateOf<String?>(null)
     /** A chat to open, from a match or message notification (choicky://chat/{matchId}). */
     private val chatRequest = mutableStateOf<String?>(null)
+    /** A plan's group chat to open, from its notification (choicky://group/{planId}). */
+    private val groupRequest = mutableStateOf<String?>(null)
     private val nudge by lazy { NudgePrefs(this) }
     /** Installed catalogue apps with their icons, loaded once per activity. */
     private var installed: List<InstalledApp>? = null
@@ -179,6 +181,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        override val selfUpdates: Boolean get() = BuildConfig.SELF_UPDATES
         override val update: UpdateState get() = updater.state
         override val version: String get() = updater.version
         override fun checkForUpdate(manual: Boolean) = updater.check(manual)
@@ -240,6 +243,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             debugServer(intent)
             planLink(intent)
+            plansRequested(intent)
         }
         // Plan reminders follow your plans: set when you join or host, cleared when you leave,
         // when a plan is cancelled, or when you sign out.
@@ -271,7 +275,7 @@ class MainActivity : ComponentActivity() {
         }
         // A copy built by CI with a run number checks for a newer release once per launch.
         // Local builds (version 1) and the emulator test's debug builds don't.
-        if (savedInstanceState == null && !BuildConfig.DEBUG && BuildConfig.VERSION_CODE > 1) updater.check(manual = false)
+        if (savedInstanceState == null && BuildConfig.SELF_UPDATES && !BuildConfig.DEBUG && BuildConfig.VERSION_CODE > 1) updater.check(manual = false)
         setContent {
             val haze = remember { HazeGlass(HazeState()) }
             // Screens lay themselves out edge to edge and pad by these; bars draw under the system bars.
@@ -313,6 +317,8 @@ class MainActivity : ComponentActivity() {
                                 onPlanOpened = { planRequest.value = null },
                                 openChat = chatRequest.value,
                                 onChatOpened = { chatRequest.value = null },
+                                openPlanChat = groupRequest.value,
+                                onPlanChatOpened = { groupRequest.value = null },
                             )
                         }
                         // The opening animation, once per launch, over whatever comes first
@@ -325,9 +331,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(Nudger.EXTRA_OPEN_PLANS, false)) homeRequest.intValue++
+        plansRequested(intent)
         debugServer(intent)
         planLink(intent)
+    }
+
+    /** From the nudge, or a spark that became a group: open on Plans, whether the app was running or not. */
+    private fun plansRequested(intent: Intent?) {
+        if (intent?.getBooleanExtra(Nudger.EXTRA_OPEN_PLANS, false) == true) homeRequest.intValue++
     }
 
     /** The system's notification question, once; the screen-time settings can ask again later. */
@@ -341,7 +352,8 @@ class MainActivity : ComponentActivity() {
 
     /**
      * choicky://plan/{id}, from a shared plan's page or a reminder, opens that plan (after
-     * sign-up, for someone new); choicky://chat/{matchId}, from a notification, opens the chat.
+     * sign-up, for someone new), and so does its web address, https://<site>/p/{id};
+     * choicky://chat/{matchId} and choicky://group/{planId}, from notifications, open a chat.
      * Debug builds also take --ei check_updates <seconds> to run the background check soon.
      */
     private fun planLink(intent: Intent?) {
@@ -349,11 +361,12 @@ class MainActivity : ComponentActivity() {
             UpdatesWorker.runSoon(applicationContext, intent.getIntExtra(EXTRA_CHECK_UPDATES, 5).toLong())
         }
         val data = intent?.data ?: return
-        if (data.scheme != "choicky") return
+        if (data.scheme != "choicky" && data.scheme != "https") return
         val id = data.lastPathSegment?.takeIf { it.matches(Regex("[0-9a-fA-F-]{36}")) } ?: return
-        when (data.host) {
-            "plan" -> planRequest.value = id
-            "chat" -> chatRequest.value = id
+        when {
+            data.scheme == "https" || data.host == "plan" -> planRequest.value = id
+            data.host == "chat" -> chatRequest.value = id
+            data.host == "group" -> groupRequest.value = id
         }
     }
 

@@ -20,14 +20,31 @@ android {
         targetSdk = 36
         // CI passes the run number so every published APK can update the last one.
         versionCode = System.getenv("CHOICKY_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "0.5.0"
+        versionName = "0.6.0"
         // The social server this build talks to (CHOICKY_API_URL, or the CHOICKY_API_URL
         // repository variable in CI). Empty means none, and the welcome screen says so.
         val apiUrl = System.getenv("CHOICKY_API_URL").orEmpty().trim().trimEnd('/')
         buildConfigField("String", "SOCIAL_API_URL", "\"$apiUrl\"")
+        // Shared plan links open in the app by their web address too. Without a server, a name that can't exist.
+        manifestPlaceholders["siteHost"] = apiUrl.removePrefix("https://").removePrefix("http://").substringBefore('/').substringBefore(':').ifEmpty { "choicky.invalid" }
         // Where in-app updates come from: this repository's GitHub releases.
         val repo = System.getenv("GITHUB_REPOSITORY") ?: "idkthejayarora-jpg/choicky"
         buildConfigField("String", "UPDATE_REPO", "\"$repo\"")
+    }
+
+    // One app, two ways to get it. "site" is the APK from the website, which updates itself from
+    // GitHub releases. "play" is for Google Play, which updates it, and whose policy forbids an
+    // app that updates itself: that copy has neither the updater nor the permission to install.
+    flavorDimensions += "store"
+    productFlavors {
+        create("site") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATES", "true")
+        }
+        create("play") {
+            dimension = "store"
+            buildConfigField("boolean", "SELF_UPDATES", "false")
+        }
     }
 
     signingConfigs {
