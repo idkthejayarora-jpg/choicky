@@ -259,7 +259,7 @@ jobs:
             *) echo "::warning title=Live server::not answering: $HEALTH" ;;
           esac
 
-  # When main changes and the smoke test passes, publish the APK as a GitHub
+  # When the app changes on main and the smoke test passes, publish the APK as a GitHub
   # Release. The download page in web/ (deployed on Railway) links to
   # releases/latest, so it always serves the newest tested build.
   release:
@@ -286,6 +286,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HAS_KEY: ${{ secrets.CHOICKY_KEYSTORE_B64 != '' }}
         run: |
+          # A change to the site, the server or the docs isn't a new app, and people shouldn't be asked to
+          # update for it. "Run workflow" always publishes, and so does anything we can't be sure about.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            LAST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .target_commitish 2>/dev/null || true)
+            CHANGED=$(gh api "repos/$GITHUB_REPOSITORY/compare/$LAST...$GITHUB_SHA" --jq 'if (.files | length) >= 300 then "app/src/main/" else .files[].filename end' 2>/dev/null || echo app/src/main/)
+            if ! grep -qE '^(app/(src/(main|site|play)/|build\.gradle|proguard)|core/(src/main/|build\.gradle)|gradle/|gradlew|gradle\.properties|build\.gradle|settings\.gradle)' <<<"$CHANGED"; then
+              echo "::notice title=No new app::Nothing in the app has changed since the last release ($LAST), so there's nothing to publish."
+              exit 0
+            fi
+          fi
           # The tag carries the app's versionName, so the landing page shows the version people install.
           VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           [ -n "$VERSION" ] || { echo "versionName not found in app/build.gradle.kts"; exit 1; }
