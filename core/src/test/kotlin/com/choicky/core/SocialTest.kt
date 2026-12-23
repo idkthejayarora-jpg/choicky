@@ -68,9 +68,9 @@ class SocialTest {
     )
 
     @Test
-    fun catalogue_has_eight_unique_hobbies_per_category() {
-        assertEquals(48, Hobbies.all.map { it.id }.toSet().size)
-        Stat.entries.forEach { assertEquals(8, Hobbies.of(it).size, it.name) }
+    fun catalogue_has_unique_hobbies_and_enough_in_each_category() {
+        assertEquals(52, Hobbies.all.map { it.id }.toSet().size)
+        Stat.entries.forEach { assertTrue(Hobbies.of(it).size in 8..10, it.name) }
     }
 
     @Test

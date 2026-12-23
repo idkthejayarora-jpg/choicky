@@ -47,6 +47,8 @@ object Hobbies {
         Hobby("badminton", "Badminton", Stat.VITALITY),
         Hobby("yoga", "Yoga", Stat.VITALITY),
         Hobby("trekking", "Trekking", Stat.VITALITY),
+        Hobby("cricket", "Cricket", Stat.VITALITY),
+        Hobby("pickleball", "Pickleball", Stat.VITALITY),
         // Spirit
         Hobby("meditation", "Meditation", Stat.SPIRIT),
         Hobby("journaling", "Journaling", Stat.SPIRIT),
@@ -65,6 +67,7 @@ object Hobbies {
         Hobby("guitar", "Guitar", Stat.CRAFT),
         Hobby("dance", "Dance", Stat.CRAFT),
         Hobby("film_making", "Film-making", Stat.CRAFT),
+        Hobby("poetry", "Poetry", Stat.CRAFT),
         // Bond
         Hobby("live_music", "Live music", Stat.BOND),
         Hobby("stand_up", "Stand-up comedy", Stat.BOND),
@@ -74,6 +77,7 @@ object Hobbies {
         Hobby("karaoke", "Karaoke", Stat.BOND),
         Hobby("road_trips", "Road trips", Stat.BOND),
         Hobby("dinner_parties", "Dinner parties", Stat.BOND),
+        Hobby("films", "Films", Stat.BOND),
     )
     private val byId = all.associateBy { it.id }
     operator fun get(id: String): Hobby? = byId[id]
@@ -101,15 +105,26 @@ object Prompts {
     operator fun get(id: String): Prompt? = byId[id]
 }
 
-/** A launch city and its centre, used for distance when someone hasn't shared their location. */
-data class City(val id: String, val name: String, val lat: Double, val lng: Double)
+/**
+ * A city and its centre, used for distance when someone hasn't said where they're around.
+ * [open] ones take new people; the rest have a waiting list, and anyone already there stays.
+ * [also] is what else people type for it.
+ */
+data class City(val id: String, val name: String, val lat: Double, val lng: Double, val open: Boolean = false, val also: List<String> = emptyList())
 
-/** Launch cities. Discovery and plans stay inside one city, so density stays in one place. */
+/**
+ * Cities. Discovery and plans stay inside one, so density stays in one place. Delhi and Mumbai
+ * open first, and each has a map of its own ([Worlds]). The server can open others without an
+ * update to the app (OPEN_CITIES).
+ *
+ * It's Mumbai everywhere in the app. The old name is a live political argument there, and it's
+ * understood if someone types it.
+ */
 object Cities {
     val all: List<City> = listOf(
         City("bengaluru", "Bengaluru", 12.972, 77.594),
-        City("mumbai", "Mumbai", 19.076, 72.878),
-        City("delhi_ncr", "Delhi NCR", 28.614, 77.209),
+        City("mumbai", "Mumbai", 19.076, 72.878, open = true, also = listOf("Bombay", "Bambai", "Thane", "Navi Mumbai")),
+        City("delhi_ncr", "Delhi NCR", 28.614, 77.209, open = true, also = listOf("Delhi", "New Delhi", "Dilli", "NCR")),
         City("hyderabad", "Hyderabad", 17.385, 78.487),
         City("pune", "Pune", 18.520, 73.857),
         City("chennai", "Chennai", 13.083, 80.271),
@@ -124,6 +139,7 @@ object Cities {
     )
     private val byId = all.associateBy { it.id }
     operator fun get(id: String): City? = byId[id]
+    val open: List<City> = all.filter { it.open }
 }
 
 @Serializable
@@ -179,8 +195,16 @@ object SocialLimits {
     const val ANSWER_MAX = 200
     const val HOBBIES_MIN = 3
     const val HOBBIES_MAX = 10
+    /** Areas someone is usually around: home, work, wherever. */
+    const val HAUNTS_MAX = 3
     const val DAILY_LIKES = 30
     const val DECK_SIZE = 20
+
+    /** Someone you passed can come round again after this long, if they're still around. */
+    const val PASS_DAYS = 45L
+
+    /** How long the last pass can be taken back. */
+    const val REWIND_MINUTES = 10L
     const val MESSAGE_MAX = 1000
     const val PLAN_TITLE_MIN = 3
     const val PLAN_TITLE_MAX = 60

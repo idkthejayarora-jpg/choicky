@@ -1,5 +1,16 @@
 package com.choicky.app.ui.components
 
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -86,6 +97,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.choicky.app.net.Notice
+import com.choicky.app.ui.theme.Day
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
 import kotlinx.coroutines.delay
@@ -142,6 +154,9 @@ val LocalInsets = staticCompositionLocalOf { Insets() }
  * Empty in a build without a server, and then the app shows no policy links.
  */
 val LocalSite = staticCompositionLocalOf { "" }
+
+/** The light a section is lit by, which is what chosen things light up in: sand, or in Chores the sky ([Daylit]). */
+val LocalLight = staticCompositionLocalOf { Palette.Accent }
 
 // ------------------------------------------------------------------ shapes
 
@@ -213,7 +228,7 @@ fun Divider(modifier: Modifier = Modifier, inset: Dp = 0.dp) {
 
 /** Squeezes a little while pressed, and springs back. */
 @Composable
-fun Modifier.pressable(enabled: Boolean = true, haptic: Boolean = false, onClick: () -> Unit): Modifier {
+fun Modifier.pressable(enabled: Boolean = true, haptic: Boolean = false, role: Role? = Role.Button, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium), label = "press")
@@ -224,7 +239,7 @@ fun Modifier.pressable(enabled: Boolean = true, haptic: Boolean = false, onClick
             scaleY = scale
             alpha = if (pressed) 0.88f else 1f
         }
-        .clickable(interactionSource = source, indication = null, enabled = enabled) {
+        .clickable(interactionSource = source, indication = null, enabled = enabled, role = role) {
             if (haptic) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         }
@@ -232,12 +247,15 @@ fun Modifier.pressable(enabled: Boolean = true, haptic: Boolean = false, onClick
 
 /** Taps without the ripple or press effect, for rows that highlight themselves. */
 @Composable
-fun Modifier.tap(enabled: Boolean = true, onClick: () -> Unit): Modifier =
-    clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = enabled, onClick = onClick)
+fun Modifier.tap(enabled: Boolean = true, role: Role? = null, onClick: () -> Unit): Modifier =
+    clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = enabled, role = role, onClick = onClick)
+
+/** Says whether this is the chosen one, for screen readers: colour alone doesn't. */
+fun Modifier.chosen(on: Boolean): Modifier = semantics { selected = on }
 
 // ----------------------------------------------------------------- buttons
 
-enum class ButtonStyle { Filled, Gray, Plain, Destructive }
+enum class ButtonStyle { Filled, Gray, Plain, Destructive, /** The main thing to do in Chores: daylight, not lamplight. */ Daylight }
 
 /** A capsule button. Filled is warm sand light; Gray is an outline; [loading] swaps the label for the rings. */
 @Composable
@@ -253,13 +271,15 @@ fun Button(
     val fg = when {
         off -> Palette.Label3
         style == ButtonStyle.Filled -> Palette.OnAccent
+        style == ButtonStyle.Daylight -> Day.Ink
         style == ButtonStyle.Plain -> Palette.Accent
         style == ButtonStyle.Destructive -> Palette.Red
         else -> Palette.Label
     }
     val fill = when {
         style == ButtonStyle.Filled && !off -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFFE2CDB2), Palette.Accent, Color(0xFFBFA484))))
-        style == ButtonStyle.Filled -> Modifier.background(controlFill)
+        style == ButtonStyle.Daylight && !off -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFFC3DDF0), Day.Sky, Day.SkyDeep)))
+        style == ButtonStyle.Filled || style == ButtonStyle.Daylight -> Modifier.background(controlFill)
         style == ButtonStyle.Plain -> Modifier
         else -> Modifier.border(1.dp, if (style == ButtonStyle.Destructive) Palette.Red.copy(alpha = 0.5f) else Palette.EdgeStrong, Shapes.Button)
     }
@@ -293,8 +313,9 @@ fun RoundButton(
     description: String? = null,
     onClick: () -> Unit,
 ) {
+    // At least 48 dp to touch, however small it's drawn.
     Box(
-        modifier.size(size).clip(CircleShape).background(background)
+        modifier.minimumInteractiveComponentSize().size(size).clip(CircleShape).background(background)
             .then(if (background == Palette.Surface2 || background == Color.Transparent) Modifier.rim(CircleShape) else Modifier)
             .pressable(enabled = enabled, haptic = true, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -360,7 +381,7 @@ fun Field(
     val focused by focus.collectIsFocusedAsState()
     Row(
         modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Shapes.Field).background(groupFill)
-            .then(if (focused) Modifier.border(1.dp, Palette.Accent.copy(alpha = 0.75f), Shapes.Field) else Modifier.rim(Shapes.Field))
+            .then(if (focused) Modifier.border(1.dp, LocalLight.current.copy(alpha = 0.75f), Shapes.Field) else Modifier.rim(Shapes.Field))
             .padding(start = 18.dp, end = 12.dp),
         verticalAlignment = if (lines > 1) Alignment.Top else Alignment.CenterVertically,
     ) {
@@ -370,7 +391,7 @@ fun Field(
                 value = value,
                 onValueChange = { onChange(it.take(maxLength)) },
                 textStyle = style.copy(color = Palette.Label),
-                cursorBrush = SolidColor(Palette.Accent),
+                cursorBrush = SolidColor(LocalLight.current),
                 singleLine = lines == 1,
                 minLines = lines,
                 maxLines = if (lines == 1) 1 else lines + 4,
@@ -400,7 +421,13 @@ fun Header(text: String, modifier: Modifier = Modifier) {
     Row(modifier.padding(start = 6.dp, end = 16.dp, top = 28.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(5.dp).clip(CircleShape).background(Palette.Accent))
         HGap(8.dp)
-        Text(text.uppercase(), style = Ty.caption.copy(letterSpacing = 0.16.em, fontWeight = FontWeight.SemiBold), color = Palette.Clay)
+        // Read as written: some screen readers spell out capitals.
+        Text(
+            text.uppercase(),
+            style = Ty.caption.copy(letterSpacing = 0.16.em, fontWeight = FontWeight.SemiBold),
+            color = Palette.Accent,
+            modifier = Modifier.semantics { heading(); contentDescription = text },
+        )
     }
 }
 
@@ -458,7 +485,7 @@ fun Cell(
             }
             if (chevron) {
                 HGap(8.dp)
-                GlyphIcon(Glyph.Chevron, Palette.Accent.copy(alpha = 0.7f), size = 13.dp)
+                GlyphIcon(Glyph.Chevron, LocalLight.current.copy(alpha = 0.7f), size = 13.dp)
             }
         }
         if (divider) Box(Modifier.padding(start = if (leading != null) 62.dp else 18.dp, end = 18.dp).fillMaxWidth().height(1.dp).background(Palette.Edge))
@@ -467,16 +494,20 @@ fun Cell(
 
 /** A switch: a sand capsule with a dark knob when on, a quiet outline when off. */
 @Composable
-fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, label: String? = null) {
     val knob by animateDpAsState(if (checked) 20.dp else 0.dp, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium), label = "knob")
     val haptics = LocalHapticFeedback.current
     Box(
         modifier
             .size(width = 50.dp, height = 30.dp)
             .clip(Shapes.Capsule)
-            .background(if (checked) Palette.Accent else Palette.Surface2)
+            .background(if (checked) LocalLight.current else Palette.Surface2)
             .border(1.dp, if (checked) Color.Transparent else Palette.EdgeStrong, Shapes.Capsule)
-            .tap {
+            .semantics {
+                toggleableState = ToggleableState(checked)
+                label?.let { contentDescription = it }
+            }
+            .tap(role = Role.Switch) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onChange(!checked)
             }
@@ -491,11 +522,12 @@ fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = M
 fun Check(checked: Boolean, modifier: Modifier = Modifier) {
     val pop by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = 600f), label = "check")
     Box(
-        modifier.size(24.dp).clip(CircleShape).border(1.5.dp, if (checked) Color.Transparent else Palette.EdgeStrong, CircleShape),
+        modifier.semantics { stateDescription = if (checked) "Ticked" else "Not ticked" }
+            .size(24.dp).clip(CircleShape).border(1.5.dp, if (checked) Color.Transparent else Palette.EdgeStrong, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.fillMaxSize().graphicsLayer { scaleX = pop; scaleY = pop; alpha = pop.coerceIn(0f, 1f) }.clip(CircleShape).background(Palette.Accent),
+            Modifier.fillMaxSize().graphicsLayer { scaleX = pop; scaleY = pop; alpha = pop.coerceIn(0f, 1f) }.clip(CircleShape).background(LocalLight.current),
             contentAlignment = Alignment.Center,
         ) { GlyphIcon(Glyph.Check, Palette.OnAccent, size = 13.dp) }
     }
@@ -509,9 +541,9 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled
     Row(
         modifier
             .heightIn(min = 40.dp)
-            .lit(selected, Shapes.Capsule, base = Color.Transparent)
+            .lit(selected, Shapes.Capsule, base = Color.Transparent, color = LocalLight.current)
             .border(1.dp, if (selected) Color.Transparent else if (enabled) Palette.EdgeStrong else Palette.Edge, Shapes.Capsule)
-            .then(if (onClick != null) Modifier.pressable(enabled = enabled, haptic = true, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.chosen(selected).pressable(enabled = enabled, haptic = true, onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -552,11 +584,11 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
     ) {
         val w = maxWidth / options.size
         val x by animateDpAsState(w * index, spring(dampingRatio = 0.75f, stiffness = 500f), label = "segment")
-        Box(Modifier.offset(x = x).width(w).fillMaxHeight().clip(Shapes.Capsule).background(Palette.Accent))
+        Box(Modifier.offset(x = x).width(w).fillMaxHeight().clip(Shapes.Capsule).background(LocalLight.current))
         Row(Modifier.fillMaxSize()) {
             options.forEach { o ->
                 val on = o == selected
-                Box(Modifier.weight(1f).fillMaxHeight().tap { onSelect(o) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxHeight().chosen(on).tap(role = Role.RadioButton) { onSelect(o) }, contentAlignment = Alignment.Center) {
                     Text(label(o), style = Ty.subhead.copy(fontWeight = FontWeight.SemiBold), color = if (on) Palette.OnAccent else Palette.Label2, maxLines = 1)
                 }
             }
@@ -579,7 +611,7 @@ fun Progress(fraction: Float, modifier: Modifier = Modifier) {
 @Composable
 fun LargeTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
     Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = Ty.largeTitle, color = Palette.Label, modifier = Modifier.weight(1f).padding(top = 4.dp))
+        Text(text, style = Ty.largeTitle, color = Palette.Label, modifier = Modifier.weight(1f).padding(top = 4.dp).semantics { heading() })
         trailing()
     }
 }
@@ -598,7 +630,7 @@ fun NavBar(
     Box(modifier.fillMaxWidth().then(if (glass) Modifier.barGlass() else Modifier).height(58.dp).padding(horizontal = 12.dp)) {
         if (onBack != null) {
             Box(
-                Modifier.align(Alignment.CenterStart).size(42.dp).clip(CircleShape).background(controlFill).rim(CircleShape)
+                Modifier.align(Alignment.CenterStart).size(48.dp).clip(CircleShape).background(controlFill).rim(CircleShape)
                     .pressable(haptic = true, onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
@@ -606,7 +638,7 @@ fun NavBar(
             }
         }
         Box(Modifier.align(Alignment.Center).widthIn(max = 240.dp)) {
-            if (center != null) center() else Text(title, style = Ty.title2.copy(fontSize = 23.sp), color = Palette.Label, maxLines = 1)
+            if (center != null) center() else Text(title, style = Ty.title2.copy(fontSize = 23.sp), color = Palette.Label, maxLines = 1, modifier = Modifier.semantics { heading() })
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, content = trailing)
     }
@@ -634,7 +666,7 @@ fun Page(
 
 /** An empty state: the mark, a serif title and a line, centred. */
 @Composable
-fun Empty(title: String, body: String, modifier: Modifier = Modifier, glyph: Glyph? = null, action: (@Composable () -> Unit)? = null) {
+fun Empty(title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Mark(88.dp)
         Gap(20.dp)
@@ -645,7 +677,6 @@ fun Empty(title: String, body: String, modifier: Modifier = Modifier, glyph: Gly
             Gap(22.dp)
             action()
         }
-        @Suppress("UNUSED_EXPRESSION") glyph
     }
 }
 
@@ -744,13 +775,14 @@ fun BoxScope.Toast(notice: Notice?, onDismiss: () -> Unit) {
     if (notice != null) last = notice
     AnimatedVisibility(
         notice != null,
-        modifier = Modifier.align(Alignment.TopCenter).padding(top = insets.top + 8.dp, start = 16.dp, end = 16.dp),
+        // Spoken when it appears: it's often the only sign that something failed.
+        modifier = Modifier.align(Alignment.TopCenter).padding(top = insets.top + 8.dp, start = 16.dp, end = 16.dp).semantics { liveRegion = LiveRegionMode.Polite },
         enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = 500f)) { -it * 2 } + fadeIn(),
         exit = slideOutVertically(tween(200)) { -it * 2 } + fadeOut(),
     ) {
         val n = last ?: return@AnimatedVisibility
         Row(
-            Modifier.widthIn(max = 560.dp).clip(Shapes.Capsule).background(Palette.Surface2).rim(Shapes.Capsule, strong = true).tap(onClick = onDismiss)
+            Modifier.widthIn(max = 560.dp).clip(Shapes.Group).background(Palette.Surface2).rim(Shapes.Group, strong = true).tap(onClick = onDismiss)
                 .padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

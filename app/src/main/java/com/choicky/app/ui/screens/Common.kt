@@ -1,23 +1,18 @@
 package com.choicky.app.ui.screens
 
-import com.choicky.app.ui.components.lit
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
-import com.choicky.app.ui.components.Check
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,8 +20,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,27 +35,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.choicky.app.ui.components.chosen
+import com.choicky.app.ui.components.BarButton
 import com.choicky.app.ui.components.Button
 import com.choicky.app.ui.components.ButtonStyle
-import com.choicky.app.ui.components.Chip
-import com.choicky.app.ui.components.ChipFlow
+import com.choicky.app.ui.components.Cell
+import com.choicky.app.ui.components.Check
 import com.choicky.app.ui.components.Field
 import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.Glyph
 import com.choicky.app.ui.components.GlyphIcon
 import com.choicky.app.ui.components.Group
-import com.choicky.app.ui.components.groupFill
-import com.choicky.app.ui.components.rim
-import com.choicky.app.ui.components.Cell
 import com.choicky.app.ui.components.HGap
 import com.choicky.app.ui.components.NavBar
-import com.choicky.app.ui.components.BarButton
 import com.choicky.app.ui.components.Photo
 import com.choicky.app.ui.components.Shapes
 import com.choicky.app.ui.components.Spinner
+import com.choicky.app.ui.components.groupFill
+import com.choicky.app.ui.components.lit
 import com.choicky.app.ui.components.pressable
+import com.choicky.app.ui.components.rim
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
@@ -70,8 +69,10 @@ import com.choicky.core.social.Prompts
 import com.choicky.core.social.SocialLimits
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 // ------------------------------------------------------------- formatting
@@ -85,6 +86,21 @@ private fun zoned(iso: String) = runCatching { Instant.parse(iso).atZone(ZoneId.
 /** "Sat 14 Dec · 6:30 pm" */
 fun planTime(iso: String): String =
     zoned(iso)?.format(DateTimeFormatter.ofPattern("EEE d MMM · h:mm a", Locale.ENGLISH))?.replace("AM", "am")?.replace("PM", "pm") ?: iso
+
+/** "6:30 pm" */
+fun clockTime(iso: String): String =
+    zoned(iso)?.format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH))?.lowercase() ?: ""
+
+/** Which part of the coming weeks a plan falls in, for the headings between them. */
+fun planWhen(iso: String, today: LocalDate): String {
+    val day = zoned(iso)?.toLocalDate() ?: return "Later"
+    return when (ChronoUnit.DAYS.between(today, day)) {
+        in Long.MIN_VALUE..0L -> "Today"
+        1L -> "Tomorrow"
+        in 2L..6L -> "This week"
+        else -> "Later"
+    }
+}
 
 /** ("SAT", "14") for the date tile. */
 fun planDay(iso: String): Pair<String, String> =
@@ -146,7 +162,7 @@ fun PhotoGrid(
                     ) {
                         when {
                             id != null -> {
-                                Photo(id, Modifier.fillMaxSize().padding(if (isSelected) 2.5.dp else 0.dp).clip(Shapes.Thumb), description = "Photo ${i + 1}")
+                                Photo(id, Modifier.chosen(isSelected).fillMaxSize().padding(if (isSelected) 2.5.dp else 0.dp).clip(Shapes.Thumb), description = "Photo ${i + 1}")
                                 if (i == 0) {
                                     Text(
                                         "Main",
@@ -198,9 +214,9 @@ fun List<String>.movedToFront(id: String): List<String> = listOf(id) + filterNot
 // ----------------------------------------------------------------- hobbies
 
 /**
- * Picking three to ten of 48 hobbies without a wall of capsules: your picks sit on top (tap one
+ * Picking three to ten of 52 hobbies without a wall of capsules: your picks sit on top (tap one
  * to let it go), the six kinds are tabs with how many you've picked in each, and one kind at a
- * time shows its eight as tiles. Swipe sideways, or tap a tab, to move between kinds.
+ * time shows its own as tiles. Swipe sideways, or tap a tab, to move between kinds.
  */
 @Composable
 fun HobbyPicker(selected: List<String>, onChange: (List<String>) -> Unit, modifier: Modifier = Modifier) {
@@ -237,7 +253,7 @@ fun HobbyPicker(selected: List<String>, onChange: (List<String>) -> Unit, modifi
                 val on = stat == kind
                 val count = Hobbies.of(stat).count { it.id in selected }
                 Row(
-                    Modifier.clip(Shapes.Capsule)
+                    Modifier.chosen(on).clip(Shapes.Capsule)
                         .background(if (on) Palette.Label else Color.Transparent)
                         .border(1.dp, if (on) Color.Transparent else Palette.EdgeStrong, Shapes.Capsule)
                         .pressable(haptic = true) { go(stat) }
@@ -313,7 +329,7 @@ private fun HobbyTile(name: String, on: Boolean, enabled: Boolean, modifier: Mod
         label = "ink",
     )
     Row(
-        modifier.heightIn(min = 58.dp).lit(on, Shapes.Thumb, base = groupFill)
+        modifier.chosen(on).heightIn(min = 58.dp).lit(on, Shapes.Thumb, base = groupFill)
             .then(if (on) Modifier else Modifier.rim(Shapes.Thumb))
             .pressable(enabled = enabled, haptic = true, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -334,7 +350,7 @@ private fun HobbyTile(name: String, on: Boolean, enabled: Boolean, modifier: Mod
 @Composable
 fun Option(title: String, subtitle: String?, on: Boolean, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 64.dp).lit(on, Shapes.Group, base = groupFill, color = Palette.Accent.copy(alpha = 0.12f))
+        modifier.chosen(on).fillMaxWidth().heightIn(min = 64.dp).lit(on, Shapes.Group, base = groupFill, color = Palette.Accent.copy(alpha = 0.12f))
             .then(if (on) Modifier.border(1.5.dp, Palette.Accent, Shapes.Group) else Modifier.rim(Shapes.Group))
             .pressable(haptic = true, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 14.dp),

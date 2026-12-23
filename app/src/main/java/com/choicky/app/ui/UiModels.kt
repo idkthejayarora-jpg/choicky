@@ -53,6 +53,8 @@ interface Device {
     /** Asks for approximate location and reports it rounded to about a kilometre, or null if refused or unknown. */
     fun locate(onResult: (LocationInput?) -> Unit)
 
+    /** Whether this copy updates itself: the website's does, Google Play's mustn't. */
+    val selfUpdates: Boolean get() = false
     /** In-app updates, for an app installed from the website rather than a store. Observable state. */
     val update: UpdateState get() = UpdateState.None
     /** The installed app's version, as "0.5.0 (build 50)". */

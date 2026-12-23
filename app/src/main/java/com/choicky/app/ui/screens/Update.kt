@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.choicky.app.ui.Device
 import com.choicky.app.ui.UpdateState
 import com.choicky.app.ui.components.Button
+import com.choicky.app.ui.components.Cell
 import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.Glyph
 import com.choicky.app.ui.components.GlyphIcon
@@ -139,6 +140,10 @@ fun BoxScope.UpdateCard(device: Device) {
 /** The app's version, and a way to check for a newer one, for the bottom of Profile. */
 @Composable
 fun UpdateRow(device: Device) {
+    if (!device.selfUpdates) {
+        Cell("Version", value = device.version, divider = false)
+        return
+    }
     val state = device.update
     Row(
         Modifier.fillMaxWidth().pressable { if (state !is UpdateState.Downloading) device.checkForUpdate(manual = true) }

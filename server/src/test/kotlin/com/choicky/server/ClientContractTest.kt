@@ -6,6 +6,10 @@ import com.choicky.app.net.SocialPhase
 import com.choicky.app.net.SocialState
 import com.choicky.core.Stat
 import com.choicky.core.social.Answer
+import com.choicky.core.social.ChoreInput
+import com.choicky.core.social.ChoreKind
+import com.choicky.core.social.ChoreStatus
+import com.choicky.core.social.CommuteInput
 import com.choicky.core.social.Gender
 import com.choicky.core.social.LocationInput
 import com.choicky.core.social.LookingFor
@@ -13,18 +17,22 @@ import com.choicky.core.social.PlanInput
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.Prompts
 import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.Worlds
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import java.awt.Color
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -63,7 +71,7 @@ class ClientContractTest {
             }
         }
         services = services(
-            Config(0, dbUrl, ZoneOffset.UTC, siteDir = null, fontsDir = File("missing"), passwordIterations = 1_000),
+            Config(0, dbUrl, ZoneOffset.UTC, siteDir = null, fontsDir = File("missing"), passwordIterations = 1_000, openCities = setOf("pune", "mumbai")),
         )
         server = embeddedServer(CIO, port = 0, host = "127.0.0.1") { choicky(services) }.start(wait = false)
         val port = runBlocking { server.engine.resolvedConnectors().first().port }
@@ -82,6 +90,14 @@ class ClientContractTest {
             withTimeout(10_000) { state.first(ok) }
         } catch (e: Exception) {
             fail("timed out waiting for $what; state was ${state.value.phase}, notice=${state.value.notice}")
+        }
+    }
+
+    private fun until(what: String, ok: () -> Boolean) {
+        val end = System.nanoTime() + 10_000_000_000
+        while (!ok()) {
+            if (System.nanoTime() > end) fail("timed out waiting: $what")
+            Thread.sleep(20)
         }
     }
 
@@ -106,6 +122,82 @@ class ClientContractTest {
         assertEquals(listOf(showMe), ready.filters.genders)
         assertTrue(ready.me!!.located)
         return c to prefs
+    }
+
+    @Test
+    fun a_new_person_finds_their_way_round_mumbai() {
+        val prefs = MemoryPrefs()
+        val c = SocialController(base, prefs, scope, Dispatchers.IO, pollMillis = 150)
+        c.await("signed out") { it.phase == SocialPhase.SignedOut }
+        c.signUp("juhi@example.com", "bouldering at 7")
+        assertEquals(listOf("mumbai", "pune"), c.await("profile step") { it.phase == SocialPhase.NeedsProfile }.me?.openCities)
+        c.waitForCity("jaipur")
+        assertEquals("jaipur", c.await("on the list") { it.me?.waitingFor != null }.me?.waitingFor)
+        val mumbai = Worlds["mumbai"]!!
+        val idea = mumbai.ideas.single { it.id == "m_prithvi" }
+        c.finishProfile(profile("Juhi", Gender.WOMAN, listOf("theatre", "books", "cricket")).copy(city = "mumbai", lookingFor = null, answers = emptyList(), haunts = listOf("juhu")), null, null)
+        c.await("ready") { it.phase == SocialPhase.Ready && it.plansLoaded && it.me?.input?.haunts == listOf("juhu") }
+
+        // An idea off the map, posted as it stands.
+        val at = idea.next(LocalDateTime.now(ZoneOffset.UTC)).toInstant(ZoneOffset.UTC)
+        c.hostPlan(PlanInput(idea.hobby, idea.title, at.toString(), mumbai.area(idea.area)!!.name, Worlds.spot(idea.spot)!!.name, idea.capacity, idea.note, place = idea.area))
+        val plan = c.await("hosted") { it.myPlans.size == 1 }.myPlans.single()
+        assertEquals("juhu" to 0, plan.place to plan.km)
+        c.refreshCity()
+        assertEquals("mumbai", c.await("the map") { it.pulse != null }.pulse?.city)
+
+        c.setCommute(CommuteInput("wr", 0, 17, true))
+        assertEquals(1, c.await("her train") { it.commutes.isNotEmpty() }.commutes.single().people)
+        c.setCommute(CommuteInput("wr", 0, 17, false))
+        c.await("off it") { it.commutes.isEmpty() }
+    }
+
+    @Test
+    fun a_chore_from_putting_it_up_to_doing_it_again() {
+        val (asha, prefs) = signedUp("asha@example.com", profile("Asha", Gender.WOMAN, listOf("bouldering", "books", "pottery", "chess", "yoga")), Gender.MAN)
+        val (ben, _) = signedUp("ben@example.com", profile("Ben", Gender.MAN, listOf("bouldering", "chess", "cooking", "running", "gym")), Gender.WOMAN)
+        assertFalse(asha.state.value.choresSeen, "the introduction is still to come")
+        asha.sawChores()
+        assertTrue(prefs.choresSeen && asha.state.value.choresSeen, "and comes once")
+
+        // Tomorrow at noon: in the daytime whenever this runs.
+        val noon = LocalDate.now(ZoneOffset.UTC).plusDays(1).atTime(12, 0).toInstant(ZoneOffset.UTC)
+        asha.postChore(ChoreInput(ChoreKind.CAFE, noon.toString(), 15, "FC Road", "Vaishali, by the door", "Waiting for the bank to open", location = LocationInput(18.52, 73.84)))
+        val id = assertNotNull(asha.await("it's up") { it.chorePosted != null && it.chores.mine.size == 1 }.chorePosted)
+        asha.choreShown()
+        asha.openChore(id)
+
+        ben.refreshChores()
+        val slip = ben.await("he sees it") { it.chores.open.size == 1 }.chores.open.single()
+        assertEquals(listOf("bouldering", "chess"), slip.shared.sorted())
+        assertEquals(null, slip.venue)
+        ben.openChore(id)
+        ben.askChore(id, "I'm at the bank too")
+        ben.await("asked") { it.openChore?.chore?.status == ChoreStatus.ASKED && it.chores.mine.size == 1 && it.chores.open.isEmpty() }
+
+        // Her screen finds out by itself, and so does his.
+        val asking = asha.await("she sees him asking") { it.openChore?.requests?.size == 1 }.openChore!!.requests.single()
+        assertEquals("Ben" to "I'm at the bank too", asking.who.name to asking.note)
+        asha.answerChore(id, asking.who, yes = true)
+        val his = ben.await("he's in") { it.openChore?.chore?.status == ChoreStatus.IN }.openChore!!
+        assertEquals("Vaishali, by the door", his.chore.venue)
+        ben.openPlanChat(id)
+        ben.sayInPlan(id, "Blue shirt")
+        ben.await("said") { s -> s.planChats[id].orEmpty().any { it.body == "Blue shirt" } && s.outbox[id].isNullOrEmpty() }
+
+        // It's happened: both would do it again, so they match.
+        services.db!!.tx { update("UPDATE plans SET starts_at = now() - interval '1 hour' WHERE id = ?::uuid", id) }
+        val (ashaId, benId) = asha.state.value.me!!.userId to ben.state.value.me!!.userId
+        asha.afterChore(id, listOf(benId), listOf(benId))
+        asha.await("saved") { it.openChore?.chore?.answered == true }
+        assertEquals(null, asha.state.value.newMatch)
+        ben.afterChore(id, listOf(ashaId), listOf(ashaId))
+        assertEquals("Asha", ben.await("a match") { it.newMatch != null }.newMatch!!.other.name)
+
+        // One that isn't there says so, and nobody is signed out or shouted at.
+        ben.openChore("00000000-0000-0000-0000-000000000000")
+        ben.await("gone") { it.choreGone != null && it.phase == SocialPhase.Ready }
+        listOf(asha, ben).forEach { it.closeChore(id); it.closePlanChat(id) }
     }
 
     @Test
@@ -163,6 +255,92 @@ class ClientContractTest {
         ben.await("blocked") { it.matches.isEmpty() && it.notice?.text?.startsWith("Blocked") == true }
         asha.refreshChats()
         asha.await("asha's side cleared") { it.matches.isEmpty() }
+    }
+
+    @Test
+    fun a_pass_taken_back_a_spark_a_plan_chat_and_a_report_with_its_conversation() {
+        val hobbies = listOf("bouldering", "books", "pottery")
+        val (asha, _) = signedUp("asha@example.com", profile("Asha", Gender.WOMAN, hobbies), Gender.MAN)
+        val (ben, _) = signedUp("ben@example.com", profile("Ben", Gender.MAN, hobbies), Gender.WOMAN)
+        val (cal, _) = signedUp("cal@example.com", profile("Cal", Gender.MAN, hobbies), Gender.WOMAN)
+
+        // Passed by mistake, taken back at once: the card returns, and the server has forgotten the pass.
+        val card = ben.state.value.deck.single()
+        ben.swipe(card.id, like = false)
+        assertEquals(card.id, ben.state.value.passed?.id)
+        ben.rewind()
+        assertNull(ben.state.value.passed)
+        assertEquals(listOf(card.id), ben.state.value.deck.map { it.id })
+        ben.swipe(card.id, like = true)
+        ben.await("liked") { it.likesLeft == SocialLimits.DAILY_LIKES - 1 && it.deck.isEmpty() }
+        assertNull(ben.state.value.passed, "a like can't be taken back")
+        // The count above is the app's own; wait for the like itself, which follows the pass and its undoing.
+        until("his like lands") { services.db!!.tx { exists("SELECT 1 FROM swipes WHERE liked") } }
+        asha.refreshDeck()
+        val him = asha.await("ben in deck") { s -> s.deck.any { it.name == "Ben" } }.deck.first { it.name == "Ben" }
+        asha.swipe(him.id, like = true)
+        val match = asha.await("match") { it.matches.isNotEmpty() }.matches.single()
+
+        // Three people in for pottery: enough for a group.
+        for (c in listOf(asha, ben, cal)) {
+            c.refreshSparks()
+            c.await("sparks") { s -> s.sparks.any { it.hobby == "pottery" } }
+            c.setSpark("pottery", true)
+            c.await("in") { s -> s.sparks.any { it.hobby == "pottery" && it.mine } }
+        }
+        until("all three are in") { services.db!!.tx { one("SELECT count(*) FROM sparks") { it.getInt(1) } } == 3 }
+        // They tapped within the same few milliseconds, so each saw only some of the others. A refresh, as on opening Plans.
+        cal.refreshSparks()
+        cal.await("a group") { s -> s.sparks.any { it.hobby == "pottery" && it.ready && it.interested == 3 } }
+
+        // Asha hosts it; Ben joins, and they talk in its chat.
+        val starts = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES)
+        asha.hostPlan(PlanInput("pottery", "Sunday pottery", starts.toString(), "Baner", "The Mud House", 6))
+        val plan = asha.await("hosted") { it.openPlan != null }.openPlan!!.plan.id
+        assertTrue(asha.state.value.sparks.none { it.hobby == "pottery" }, "the plan answers the spark")
+        ben.joinPlan(plan)
+        ben.await("joined") { it.openPlan?.plan?.joined == true }
+        ben.openPlanChat(plan)
+        asha.sayInPlan(plan, "Wear old clothes")
+        ben.await("line arrives") { s -> s.planChats[plan]?.map { it.body } == listOf("Wear old clothes") }
+        asha.await("sent") { it.outbox.isEmpty() && it.planChats[plan]?.size == 1 }
+        ben.closePlanChat(plan)
+        ben.openPerson(asha.state.value.me!!.userId)
+        assertEquals("Asha", ben.await("her profile") { it.person != null }.person!!.name)
+
+        // Ben writes something rude; Asha reports him with the conversation, and he's off her plan.
+        ben.refreshChats()
+        ben.await("ben's match") { it.matches.isNotEmpty() }
+        ben.send(match.id, "Something rude")
+        ben.await("sent") { it.outbox.isEmpty() && it.threads[match.id]?.size == 1 }
+        asha.report(him.id, com.choicky.core.social.ReportKind.HARASSMENT, "", shareChat = true)
+        asha.await("gone") { it.matches.isEmpty() && it.openPlan?.plan?.going == 1 }
+        val report = services.admin!!.reports("open", 0, 10).rows.single()
+        assertEquals(listOf("Something rude"), services.moderation!!.chat(report.id).map { it.body })
+    }
+
+    @Test
+    fun a_message_that_cant_be_sent_is_kept_to_send_again() {
+        val hobbies = listOf("bouldering", "books", "pottery")
+        val (asha, _) = signedUp("asha@example.com", profile("Asha", Gender.WOMAN, hobbies), Gender.MAN)
+        val (ben, _) = signedUp("ben@example.com", profile("Ben", Gender.MAN, hobbies), Gender.WOMAN)
+        ben.swipe(ben.state.value.deck.single().id, like = true)
+        ben.await("liked") { it.likesLeft == SocialLimits.DAILY_LIKES - 1 }
+        asha.refreshDeck()
+        asha.swipe(asha.await("card") { it.deck.isNotEmpty() }.deck.single().id, like = true)
+        val match = asha.await("match") { it.matches.isNotEmpty() }.matches.single().id
+
+        val port = base.substringAfterLast(':').toInt()
+        server.stop(100, 500)
+        asha.send(match, "Bring chalk?")
+        asha.send(match, "And tape")
+        val stuck = asha.await("both failed") { s -> s.outbox[match]?.size == 2 && s.outbox[match]!!.all { it.failed } }.outbox[match]!!
+        assertEquals(listOf("Bring chalk?", "And tape"), stuck.map { it.body }, "nothing written is lost")
+
+        server = embeddedServer(CIO, port = port, host = "127.0.0.1") { choicky(services) }.start(wait = false)
+        asha.resend(match, stuck[0].key)
+        asha.discard(match, stuck[1].key)
+        asha.await("sent on the second try") { s -> s.outbox.isEmpty() && s.threads[match]?.map { it.body } == listOf("Bring chalk?") }
     }
 
     @Test

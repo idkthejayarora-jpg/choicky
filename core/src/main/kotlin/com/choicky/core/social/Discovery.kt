@@ -19,10 +19,18 @@ data class Person(
     val lastActiveMillis: Long,
     /** The hidden credit score, 0–100; see [Credit]. */
     val credit: Double = Credit.NEUTRAL,
+    /** When they joined Choicky. */
+    val joinedMillis: Long = 0L,
 )
 
-/** A candidate with what made them rank where they did. */
-data class Ranked(val person: Person, val score: Double, val km: Double, val shared: List<String>)
+/**
+ * A candidate with what made them rank where they did. [shared] is rarest first; [why] is the
+ * one line shown on their card, when there's something true and specific to say.
+ */
+data class Ranked(val person: Person, val score: Double, val km: Double, val shared: List<String>, val why: String? = null) {
+    /** What they mostly have in common with the viewer: the rarest hobby they share. */
+    val lead: String? get() = shared.firstOrNull()
+}
 
 /** How two people know each other through plans, weakest first. */
 enum class Tie(val points: Double) {
@@ -33,6 +41,9 @@ enum class Tie(val points: Double) {
 
     /** Both were on a plan that has happened, and nobody said who came. */
     JOINED(3.0),
+
+    /** Both say the other turned up for a chore. Fifteen minutes is less than an evening, and more than a plan nobody vouched for. */
+    CHORE(5.0),
 
     /** Both were checked in at the same plan by people who were there. */
     MET(7.0),
@@ -80,27 +91,27 @@ object Discovery {
      * Someone who already liked you is lifted, so a match is never far away.
      * Having met at a plan lifts someone nearly as much, so matches grow out of
      * plans. The hidden credit score scales what you have in common, up for
-     * people who turn up and more so for viewers who do too; recent activity
-     * and being nearby add smaller amounts.
+     * people who turn up and more so for viewers who do too; recent activity,
+     * being nearby and having just joined add smaller amounts.
      * docs/matchmaking.md walks through every term.
      */
     fun rank(viewer: Person, pool: List<Person>, nowMillis: Long, facts: (Person) -> PairFacts = { PairFacts() }): List<Ranked> {
         val visible = pool.filter { mutual(viewer, it) }
         val counts = HashMap<String, Int>()
         pool.forEach { p -> p.hobbies.distinct().forEach { counts[it] = (counts[it] ?: 0) + 1 } }
-        val n = pool.size.toDouble()
-        fun rarity(h: String) = ln((n + 1) / ((counts[h] ?: 0) + 1)) + 1
+        fun rarity(h: String) = rarity(counts[h] ?: 0, pool.size)
         val mine = viewer.hobbies.toSet()
         val myStats = viewer.hobbies.mapNotNull { Hobbies[it]?.stat }.toSet()
         val reach = (viewer.filters.maxKm ?: 25).toDouble().coerceAtLeast(5.0)
 
         return visible.map { p ->
             val km = distance(viewer, p)
-            val shared = p.hobbies.filter { it in mine }
+            val shared = p.hobbies.distinct().filter { it in mine }.sortedByDescending { rarity(it) }
             val f = facts(p)
             var affinity = shared.sumOf { rarity(it) }
             affinity += 0.5 * p.hobbies.mapNotNull { Hobbies[it]?.stat }.toSet().count { it in myStats }
-            affinity += 1.0 * minOf(2, mentions(p.answers, mine) + mentions(viewer.answers, p.hobbies.toSet()))
+            val named = named(p.answers, mine)
+            affinity += 1.0 * minOf(2, named.size + mentions(viewer.answers, p.hobbies.toSet()))
             var score = affinity * Credit.multiplier(viewer.credit, p.credit)
             if (f.likedViewer) score += 6.0
             score += f.tie.points
@@ -111,13 +122,72 @@ object Discovery {
                 else -> 0.0
             }
             score += 1.5 * (1 - km / reach).coerceAtLeast(0.0)
-            Ranked(p, score, km, shared)
+            // Nobody has seen a newcomer yet: a hand in their first week, or they'd sink before they start.
+            val fresh = isNew(p, nowMillis)
+            if (fresh) score += NEWCOMER
+            Ranked(p, score, km, shared, why(shared, { counts[it] ?: 0 }, pool.size, named, fresh))
         }.sortedWith(compareByDescending<Ranked> { it.score }.thenByDescending { it.person.lastActiveMillis })
     }
 
-    /** How many of [hobbies] the answers name, like "bouldering" in "Bouldering at Equilibrium on Sundays". */
-    fun mentions(answers: List<Answer>, hobbies: Set<String>): Int {
-        val text = answers.joinToString(" ") { it.text.lowercase() }
-        return hobbies.count { id -> Hobbies[id]?.name?.lowercase()?.let { it in text } == true }
+    /** What sharing a hobby is worth when [with] of [pool] people list it: about 1 if everyone does, more the rarer it is. */
+    fun rarity(with: Int, pool: Int): Double = ln((pool + 1.0) / (with + 1)) + 1
+
+    /** Points for someone in their first [NEW_DAYS] days. */
+    const val NEWCOMER = 1.5
+    const val NEW_DAYS = 7L
+
+    private fun isNew(p: Person, nowMillis: Long) = p.joinedMillis > 0 && nowMillis - p.joinedMillis <= NEW_DAYS * 86_400_000L
+
+    /** Every this many cards, one is someone unlike the rest of the deck; see [deal]. */
+    const val WILD_EVERY = 5
+
+    /** What each of the last three cards costs the next one if it's about the same hobby. */
+    private const val REPEAT = 1.5
+
+    /**
+     * Turns a ranking into a deck worth going through. Straight ranking deals six climbers in a
+     * row to someone who climbs; it's right about each of them and dull together. So a card
+     * costs a little for repeating the lead hobby of the three before it, and every
+     * [WILD_EVERY]th card is the best person whose lead hobby hasn't come up at all. It only
+     * reorders people who already fit both ways: nobody appears who ranking wouldn't show, and
+     * someone who liked you or met you at a plan is far enough ahead to stay in front.
+     */
+    fun deal(ranked: List<Ranked>, size: Int): List<Ranked> {
+        val left = ranked.toMutableList()
+        val out = ArrayList<Ranked>(minOf(size, left.size))
+        while (out.size < size && left.isNotEmpty()) {
+            val seen = out.map { it.lead }.toSet()
+            val wild = if ((out.size + 1) % WILD_EVERY == 0) left.firstOrNull { it.lead !in seen } else null
+            val recent = out.takeLast(3).mapNotNull { it.lead }
+            // [left] stays in score order, so the first of equals is the higher ranked.
+            val next = wild ?: left.maxBy { r -> r.score - REPEAT * recent.count { it == r.lead } }
+            out += next
+            left.remove(next)
+        }
+        return out
     }
+
+    /** The one line on a card. Always something true about the two of them, never a score. */
+    private fun why(shared: List<String>, count: (String) -> Int, pool: Int, named: List<String>, fresh: Boolean): String? {
+        fun name(id: String) = Hobbies[id]?.name?.lowercase() ?: id
+        val rarest = shared.firstOrNull()
+        // Everyone who does it, the viewer included.
+        val both = rarest?.let { count(it) + 1 } ?: 0
+        return when {
+            rarest != null && pool >= 20 && both <= maxOf(4, pool / 20) ->
+                if (both <= 2) "You're the only two here into ${name(rarest)}" else "You're two of $both people here into ${name(rarest)}"
+            named.isNotEmpty() -> "Wrote about ${name(named.first())}, one of yours"
+            shared.size >= 4 -> "${shared.size} hobbies in common"
+            fresh -> "New here this week"
+            else -> null
+        }
+    }
+
+    /** Which of [hobbies] the answers name, like "bouldering" in "Bouldering at Equilibrium on Sundays". */
+    fun named(answers: List<Answer>, hobbies: Set<String>): List<String> {
+        val text = answers.joinToString(" ") { it.text.lowercase() }
+        return hobbies.filter { id -> Hobbies[id]?.name?.lowercase()?.let { it in text } == true }
+    }
+
+    fun mentions(answers: List<Answer>, hobbies: Set<String>): Int = named(answers, hobbies).size
 }

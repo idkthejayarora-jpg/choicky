@@ -14,7 +14,7 @@
   <a class="back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Choicky</a>
   <div class="eyebrow">Legal</div>
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated 7 December 2026</p>
+  <p class="updated">Last updated 23 December 2026</p>
   <p class="lede">What Choicky collects, why, who sees it, and how to have it deleted. Written to match what the app actually does.</p>
   <nav class="glass" aria-label="Contents">
     <ol class="toc">
@@ -57,17 +57,23 @@
     <div class="table"><table>
       <thead><tr><th>What</th><th>Why we need it</th><th>Who else sees it</th></tr></thead>
       <tbody>
-        <tr><td>Email address and password</td><td>To sign you in. We store the password only as a salted PBKDF2 hash, so we never know it.</td><td>Nobody</td></tr>
+        <tr><td>Email address and password</td><td>To sign you in, and to email you a code when you confirm your address or forget your password. We store the password only as a salted PBKDF2 hash, so we never know it.</td><td>Our email provider, Resend, when we send you a code (section 6)</td></tr>
         <tr><td>Name, date of birth, gender, who you want to meet, what you're looking for</td><td>Your profile, the age and fit rules in Discover, and who can join women-only plans</td><td>People in Discover see your name, age (not your birthday), gender and what you're looking for</td></tr>
         <tr><td>City, hobbies, prompt answers, photos</td><td>Your profile, and finding people and plans near you who share your hobbies</td><td>People in your city who fit your settings and theirs</td></tr>
         <tr><td>Religion (optional)</td><td>Shown on your profile if you add it, and used by filters people choose</td><td>People in Discover, if you add it</td></tr>
-        <tr><td>Location (optional)</td><td>Distance filters and "N km away". We round it to about 1 km before storing it.</td><td>Others see only a distance in whole kilometres</td></tr>
+        <tr><td>Up to three areas you're usually around (optional), like "Juhu" or "Saket"</td><td>Saying how far plans, chores and people are, without your phone's location</td><td>Nobody sees which areas are yours. Others see only a distance in whole kilometres. The city map shows roughly how many people are around an area, in fives, and nothing under five.</td></tr>
+        <tr><td>Which train you take (optional): a line, a direction and a half hour</td><td>Showing how many others take it</td><td>Others see how many, never who. We never ask for your station. It lapses after 45 days.</td></tr>
+        <tr><td>A city you're waiting for</td><td>Telling you once when Choicky opens there</td><td>Nobody</td></tr>
+        <tr><td>Location (optional)</td><td>Distance filters and "N km away", and how far a chore is if you say it's near where you are. We round it to about 1 km before storing it.</td><td>Others see only a distance in whole kilometres</td></tr>
         <tr><td>Discover filters</td><td>Choosing whom to show you</td><td>Nobody</td></tr>
         <tr><td>Likes and passes, matches, messages</td><td>Introducing people who both said yes, and letting them talk</td><td>A match sees what you send them. Messages are stored on our server so they can be delivered; they are not end-to-end encrypted.</td></tr>
-        <tr><td>Plans you host or join, and who you said came</td><td>Running plans, and checking who actually met</td><td>People on the plan see who's going. Nobody sees who ticked whom.</td></tr>
+        <tr><td>Plans you host or join, who you said came, and what you write in a plan's chat</td><td>Running plans, and checking who actually met</td><td>People on the plan see who's going, with your name and main photo, and the chat. Nobody sees who ticked whom. Someone you've matched with or met may see that one of their matches, or someone they've met, is going to a plan, without your name.</td></tr>
+        <tr><td>Chores you post or ask to join, and how you say they went</td><td>Finding company for a short errand or wait, and knowing who turns up</td><td>People you choose (everyone in your city, women only, or people you know) see what it is, the area, the time, your name and main photo. Only people you say yes to see the exact place. When you ask to join one, whoever posted it sees your profile. Nobody sees what you say afterwards; if you'd both do it again, you match.</td></tr>
+        <tr><td>Hobbies you say you're "in" for</td><td>Finding enough people for a plan nobody has hosted yet</td><td>Others see how many people are in, not who. It lapses after 14 days.</td></tr>
         <tr><td>Reliability record ("credit")</td><td>Turning up, hosting and being reported change a hidden score that slightly reorders Discover (see section 5)</td><td>Nobody, including you</td></tr>
-        <tr><td>Blocks and reports</td><td>Keeping people safe. A block hides two people from each other everywhere.</td><td>Nobody. The person you block or report isn't told.</td></tr>
+        <tr><td>Blocks and reports</td><td>Keeping people safe. A block hides two people from each other everywhere. When you report someone you can choose to send us your conversation with them; if you don't, we never see it.</td><td>The Choicky team. The person you block or report isn't told.</td></tr>
         <tr><td>Technical data</td><td>Keeping accounts secure: hashed sign-in tokens, a count of failed sign-ins (10 in a row locks an account for 15 minutes), and IP addresses, held briefly in memory to limit abuse. Our host logs each request's path, status and time.</td><td>Our host, Railway (section 6)</td></tr>
+        <tr><td>A push address for your phone, while you're signed in</td><td>Telling your phone the moment there's news</td><td>Google, which delivers it (section 6)</td></tr>
       </tbody>
     </table></div>
     <p>We collect your data on the basis of your consent, which you give by creating an account, and you can withdraw it at any time (section 9). We don't read your messages as a matter of course. We may look at a conversation, a profile or a plan to investigate a report, to keep someone safe, or when the law requires it.</p>
@@ -89,7 +95,9 @@
 
   <section id="ranking">
     <h2>How Discover decides the order</h2>
-    <p>Software decides the order of people in Discover, not a person. It first applies fixed rules: same city, intentions that fit, each other's gender and age settings, distance and other filters, no blocks, and a complete profile. Then it ranks people by the hobbies you share, any plans you've been on together, and the hidden reliability score. That score goes up when people say you came to a plan, when you host and when you make friends from plans, and goes down for no-shows, very late cancellations and reports from people you've met.</p>
+    <p>Software decides the order of people in Discover, not a person. It first applies fixed rules: same city, intentions that fit, each other's gender and age settings, distance and other filters, no blocks, and a complete profile. Then it ranks people by the hobbies you share, any plans you've been on together, and the hidden reliability score. That score goes up when people say you came to a plan, when you host and when you make friends from plans, and goes down for no-shows, very late cancellations and reports from people you've met, once someone on our team has upheld them.</p>
+    <p>Plans are listed by date. Up to three are lifted above the list for you, by your hobbies, whether people you know are going, how near they are, how soon and how full. If several people report someone, software hides them from Discover until a person on our team has looked; nobody is suspended by software alone.</p>
+    <p>Chores are ordered by how near and how soon they are, the hobbies you share with whoever posted them, whether you've met, and the reliability score. Not turning up for one counts against you only once two different people have said so.</p>
     <p>The score never stops you using Choicky; it only changes the order. <a href="https://github.com/idkthejayarora-jpg/choicky/blob/main/docs/matchmaking.md">The full rules and numbers are published.</a></p>
   </section>
 
@@ -98,6 +106,8 @@
     <p>We don't sell your data, show ads or share your data for advertising. Apart from the people described in section 2, these see it:</p>
     <ul>
       <li><b>Railway</b>, a hosting company based in the USA, runs our server, database and this website, so your account data is stored on its servers, which may be outside India. The DPDP Act allows this unless the Government restricts transfers to a country.</li>
+      <li><b>Resend</b>, an email company based in the USA, delivers the codes we email you, so it handles your email address and those emails.</li>
+      <li><b>Google</b> (Firebase Cloud Messaging) delivers push notifications. We send it your phone's push address and the fact that there's news, never what it is or who it's from. Your phone then asks our server.</li>
       <li><b>GitHub</b> (GitHub, Inc., a Microsoft company) hosts the APK downloads. When you download the app, GitHub sees your IP address, under <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">its privacy statement</a>.</li>
       <li><b>Authorities</b>, when Indian law, a court order or a lawful request from a government agency requires it. Where the law allows, we'll tell you first.</li>
       <li><b>A new owner</b>, if Choicky is ever transferred. This policy would continue to apply to your data until you're told otherwise and given the chance to delete your account.</li>
@@ -115,6 +125,7 @@
     <ul>
       <li><b>A registration record</b> of your email address, account ID and the dates you signed up and left, for 180 days, because Rule 3(1)(h) of the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021 (the "IT Rules") requires it. After 180 days it is deleted automatically.</li>
       <li><b>Reports</b> you made, or that were made about you, with both names removed, so we can still see patterns of abuse.</li>
+      <li><b>If your account was suspended</b> for breaking the rules, a one-way hash of your email address, so the same address can't sign up again. We can't turn it back into the address.</li>
       <li><b>Content we removed</b> because of a complaint or an order, together with the related records, for 180 days (or longer if an authority asks), because Rule 3(1)(g) of the IT Rules requires it.</li>
     </ul>
     <p>Our host keeps request logs for a limited time under its own policies. We don't keep separate copies of deleted accounts.</p>
@@ -141,7 +152,7 @@
 
   <section id="security">
     <h2>Security</h2>
-    <p>Passwords are stored as salted PBKDF2 hashes and sign-in tokens as hashes. Traffic is encrypted with HTTPS, sign-in attempts are rate-limited, and every uploaded photo is processed into a new image. Only the Choicky team can open our admin console, which is locked with a secret key; it shows accounts, profiles, plans and reports so we can run Choicky and handle complaints, and it shows how many messages exist but never what they say. No system is perfect. If a breach affects your data, we'll tell you and the Data Protection Board of India, as the DPDP Act requires.</p>
+    <p>Passwords are stored as salted PBKDF2 hashes and sign-in tokens as hashes. Traffic is encrypted with HTTPS, sign-in attempts are rate-limited, and every uploaded photo is processed into a new image. Only the Choicky team can open our admin console, which is locked with a secret key; it shows accounts, profiles, plans and reports so we can run Choicky and handle complaints, and it shows how many messages exist but not what they say, except in a conversation that someone chose to send us with a report. No system is perfect. If a breach affects your data, we'll tell you and the Data Protection Board of India, as the DPDP Act requires.</p>
   </section>
 
   <section id="changes">
@@ -161,6 +172,7 @@
       <a href="/terms.html">Terms</a>
       <a href="/guidelines.html">Community guidelines</a>
       <a href="/safety.html">Safety</a>
+      <a href="/child-safety.html">Child safety</a>
       <a href="/grievances.html">Contact and grievances</a>
       <a href="/licenses.html">Licences</a>
       <a href="/delete.html">Delete account</a>

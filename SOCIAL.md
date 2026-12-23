@@ -162,22 +162,81 @@ plan, and meeting the person you matched.
 | Measure | Status |
 |---|---|
 | 18+ enforced server-side from date of birth | ✅ |
-| Phone-verified sign-in (one account per number) | ✅ (dev codes; real SMS needs a provider, §4) |
+| Email confirmed before hosting | ✅ once the server can send email (§4) |
 | Exact venue visible only to people who joined | ✅ |
 | Block: hides both people everywhere, ends any match | ✅ |
-| Report (always also blocks) | ✅ stored; review tooling is roadmap |
+| Report (always also blocks): what it's about, and the conversation if the reporter sends it | ✅ decided by a person in the admin console; costs credit only once upheld |
+| Hold: three people who dealt with someone reporting them takes them out of Discover until it's decided; a possible minor, one | ✅ |
+| Suspend, and keep the address out | ✅ |
+| Someone a host removed can't join again; a block takes each off the other's plans | ✅ |
+| Published child safety standards (Google Play asks for them) | ✅ `/child-safety.html` |
 | Account deletion in the app, deleting everything | ✅ |
 | Photo verification (selfie match) | Roadmap, required before photos |
-| Moderation queue and auto-hide after repeated reports | Roadmap, required before public launch |
+| Moderation queue and auto-hide after repeated reports | ✅ |
 | Plan safety copy: public places, tell a friend | ✅ shown when hosting |
 
 ### Sector 15: Self-limits 節
 
-- Server-enforced caps: 6 picks and 8 likes a day.
+- Server-enforced caps: 30 likes a day.
 - Roadmap: an option to count Choicky's own browsing (People and Plans, not
   chats) toward the nudge's limit. Choicky would then hold itself to the
   rule it applies to Instagram, which no competitor can copy without hurting
   its own metrics.
+
+### Sector 16: Chores 隙 (the gaps)
+
+隙 is a gap: in a wall, in a day. Plans ask for an evening. Most of a day isn't evenings:
+it's fifteen minutes in a café waiting for a repair, a market run, a queue at the bank.
+**Company for the small stuff.**
+
+- Post what you're doing anyway, for 15, 30, 45 or 60 minutes, today or tomorrow. People ask
+  to come, you see who they are, and only a yes shows the place.
+- It has its own tab, in the middle, and its own look: paper and daylight, where the rest is
+  glass and lamplight ([docs/brand.md](docs/brand.md)). The first visit plays a short story
+  of what it's for.
+- It runs on the same signals as everything else, weighed for minutes
+  ([docs/matchmaking.md](docs/matchmaking.md), step 8), and feeds them back.
+
+**The case against it.** It's usually one stranger meeting one stranger, at a time and place
+known ahead, which is riskier than a group. And "a person on demand" is how paid companionship
+is sold, which the terms and Google Play forbid. So: chores are listed, people never are;
+approval, a face and a public place are required; and "Asked for money" is a reason to report.
+
+**The case that it can't work yet.** A rough estimate says 300 active people give you someone
+free within a kilometre *right now* 8% of the time. Posting a few hours ahead works at that
+size; "I'm free now" needs about 3,000. So it isn't built, and when it is it should open city
+by city, at 1,000 people active in two weeks.
+
+**Same train.** You say which line, which way and about when; you see how many here take it,
+and at three everyone on it is told. Then riding together is a chore like any other: ask, and
+the platform is shown on a yes. Never a station, because that's where you live and work. In
+Mumbai "train friends" are an institution already; this is a way to get some.
+
+**Next:** "free right now". No shared rides: India has no clear legal route for app
+carpooling. **When to stop:** [LAUNCH.md](LAUNCH.md) has the numbers.
+
+### Sector 17: The city 街 (Delhi and Mumbai)
+
+街 is a street, and the part of town around it. "Plans in Mumbai" is no use to someone in
+Thane if they're all in Colaba, and a city is more than a list of what's on.
+
+- **The map.** Each city is drawn from open data, in the app: water, train lines, and a point
+  of light for each of 111 areas. Lamplight where there are plans, blue where there are chores.
+  No map service, so nobody else learns what you looked at.
+- **Areas, by whatever people call them.** Type HKV, MKT, BKC, Kala Ghoda or Shivaji Park. Each
+  has a line about what it's known for, places to meet, and what's near.
+- **Where you're around.** Up to three areas, only for distance. Never shown to anyone.
+- **What to do this month.** 65 plans with everything filled in: qawwali at Nizamuddin, a natak
+  at Shivaji Mandir, flamingos from Nerul. They know the season: no morning runs in Delhi's
+  winter air, no beach football in the monsoon. One tap makes one yours to host.
+- **Sign-up opens to two cities.** The rest have a waiting list, because an empty city is worse
+  than a closed one.
+
+**Counter-arguments considered.** *It's a guidebook, not a social app.* It would be if it were
+for reading; every idea on it ends in "Host this". *It fixes a city in place.* Yes: the places
+are in two plain files anyone can edit, and need someone local to keep them true. *Culture
+written from outside turns into cliché.* The real risk. A Delhiite and a Mumbaikar should each
+read their file before launch.
 
 ---
 
@@ -234,12 +293,10 @@ Android app ── HTTPS/JSON ──► Ktor server (Railway) ──► Postgres
   - Sign-up and sign-in are rate-limited to 20 a minute per IP address.
   - Sessions use random 256-bit tokens, stored only as hashes.
 
-**What email accounts don't do yet.** There is no email verification and
-no password reset, because both need an email provider (Postmark, SES,
-Resend). Until then, anyone can sign up with an address they don't own, and
-a forgotten password means asking support. Both should be built before a
-public launch. Email also verifies less than a phone number did: one person
-can make many accounts. Photo verification (a live selfie matched to the
+**Email.** With `RESEND_API_KEY` and `MAIL_FROM` set, a forgotten password is
+replaced with an emailed code, and hosting a plan asks for a confirmed address.
+Without them the server says it can't send email and asks nobody. Email verifies
+less than a phone number did: one person can make many accounts. Photo verification (a live selfie matched to the
 profile photos) is the usual answer and is on the roadmap.
 
 ---
@@ -249,12 +306,13 @@ profile photos) is the usual answer and is on the roadmap.
 | Area | In this build | Before public launch | Later |
 |---|---|---|---|
 | Profiles | Short sign-up (name, birthday, gender, city, 3+ hobbies) straight into the app; Discover set up after (photos, prompts, what you're looking for), and needed on both sides to browse or be seen | Selfie verification | Age-range preference |
-| Plans | Host, browse, join/leave, cancel, remove; women-only plans; peer check-in; hidden credit; directions, add to calendar, "tell a friend where I'll be"; share links (`/p/{id}`, public side only) that open in the app; reminders the evening before and 2 hours before | Verification for women-only plans; moderation of reports before they cost credit | Recurring plans; venue/club pages |
-| Discover | Photo deck ranked by shared hobbies, filters both ways, 30 likes/day, match animation | — | "Met at" plan recaps |
-| Chats | Threads, unmatch; openers for a new match; ask a match to a plan from the chat (a card they join from); notifications for new matches, messages and plan changes while the app is closed (checked every ~15 minutes), likes in one note a day at most | Push (FCM) instead of the periodic check | Plan group chats |
-| Safety | Block, report, deletion, venue privacy | Moderation queue, auto-hide on reports | — |
+| Plans | Host, browse, join/leave, cancel, remove; up to three picked for you with a reason; sparks for plans that don't exist yet; a group chat on each plan; a passport of plans you were seen at; women-only plans; peer check-in; hidden credit; directions, add to calendar, "tell a friend where I'll be"; share links (`/p/{id}`, public side only) that open in the app; reminders the evening before and 2 hours before | Verification for women-only plans | A waitlist when a plan is full; editing a posted plan; recurring plans; venue/club pages |
+| Chores | Post, ask, say yes or no; a hidden place; three audiences; ranked by near, soon and in common; a chat; "how was it?" with a match if both would again; a reminder before and "All good?" after | — | Same route; free right now; a partner café's open table |
+| Discover | Photo deck ranked by shared hobbies and dealt for variety, one true line on a card, filters both ways, 30 likes/day, taking back a pass, passes that lapse after 45 days, match animation | — | "Met at" plan recaps |
+| Chats | Threads, unmatch; openers for a new match; ask a match to a plan from the chat (a card they join from); notifications for new matches, messages, plan and chore changes while the app is closed, by push where a Firebase project is set up and by a check every ~15 minutes otherwise; likes in one note a day at most | The Firebase project | — |
+| Safety | Block, report, deletion, venue privacy, moderation queue, holds, suspensions | A named Grievance Officer | — |
 | Self-limits | Daily like cap; social-media nudge | Count Choicky's own browsing in the nudge | Weekly-picks mode |
-| Auth | Email and password, lockout after repeated wrong passwords | — | Sign in with Google |
+| Auth | Email and password, lockout after repeated wrong passwords, reset and confirmation by email | An email provider's keys on the server | Sign in with Google |
 
 ---
 
@@ -266,7 +324,8 @@ profile photos) is the usual answer and is on the roadmap.
   - in-app reporting and blocking
   - moderation that actually acts on reports
 
-  The first two exist. The third must exist before launch.
+  All three exist. The third only works if someone opens the admin console
+  every day: the promise is an acknowledgement in 24 hours.
 - **Dating features** must be 18+ and rated for mature audiences. Expect
   more review scrutiny.
 - **Account deletion.** Play requires both in-app deletion and a web link to
@@ -279,9 +338,11 @@ profile photos) is the usual answer and is on the roadmap.
   - photos
   - religion (optional; sensitive personal data, see below)
   - approximate location (optional, rounded to about 1 km)
-  - hobbies, prompt answers and filters
-  - swipes, matches and messages
-  - plans
+  - areas they're usually around, and which train they take (both optional)
+  - hobbies, prompt answers and filters, and hobbies you said you're "in" for
+  - swipes, matches and messages, plan group chats included
+  - plans and chores, and what you say afterwards
+  - a device identifier, for push (Firebase Cloud Messaging)
 
   All of it is used for app functionality only and never sold. Usage data
   is processed on the device only, so it is not "collected" in Play's
@@ -305,7 +366,8 @@ profile photos) is the usual answer and is on the roadmap.
 
 ## 7. Launch and money
 
-- **One city, or one campus.** Density beats reach. Start where you live:
+- **Delhi and Mumbai, one side of each.** Density beats reach, and South Delhi or Bandra to
+  Andheri is the size of a small city ([LAUNCH.md](LAUNCH.md)). Where you live:
   host two plans a week yourself for the first month, so Plans is never
   empty.
 - **Seed through clubs.** Run clubs, climbing gyms, pottery studios, quiz

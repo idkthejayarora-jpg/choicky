@@ -3,18 +3,33 @@ package com.choicky.server
 import com.choicky.core.Stat
 import com.choicky.core.social.ApiError
 import com.choicky.core.social.AttendanceInput
+import com.choicky.core.social.AreaPulse
+import com.choicky.core.social.ChoreAfter
+import com.choicky.core.social.ChoreAnswer
+import com.choicky.core.social.ChoreAsk
+import com.choicky.core.social.ChoreInput
+import com.choicky.core.social.Cities
+import com.choicky.core.social.CityPulse
+import com.choicky.core.social.CommuteInput
+import com.choicky.core.social.WaitlistInput
 import com.choicky.core.social.Filters
+import com.choicky.core.social.ForgotPassword
 import com.choicky.core.social.LocationInput
 import com.choicky.core.social.MessageInput
 import com.choicky.core.social.PhotoOrder
 import com.choicky.core.social.PlanInput
+import com.choicky.core.social.PlanMessageInput
 import com.choicky.core.social.ProfileInput
+import com.choicky.core.social.PushInput
 import com.choicky.core.social.ReportInput
+import com.choicky.core.social.ResetPassword
 import com.choicky.core.social.SignIn
 import com.choicky.core.social.SignUp
 import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.SparkInput
 import com.choicky.core.social.SwipeInput
 import com.choicky.core.social.UserRef
+import com.choicky.core.social.VerifyEmail
 import io.ktor.http.CacheControl
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -63,6 +78,12 @@ import kotlinx.coroutines.withContext
 import io.ktor.utils.io.readRemaining
 import kotlinx.io.readByteArray
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import org.slf4j.LoggerFactory
 
 val apiJson = Json {
@@ -85,6 +106,13 @@ class Services(
     val adminKey: AdminKey? = null,
     val clock: Clock = Clock.systemUTC(),
     val zone: ZoneId = ZoneId.of("Asia/Kolkata"),
+    val sparks: SparkStore? = null,
+    val moderation: ModerationStore? = null,
+    val chores: ChoreStore? = null,
+    val push: PushStore? = null,
+    val commutes: CommuteStore? = null,
+    val mailer: Mailer? = null,
+    val certFingerprints: List<String> = emptyList(),
     /** Railway's deploy details, shown in the admin console. */
     val commit: String? = null,
     val region: String? = null,
@@ -102,8 +130,19 @@ data class Config(
     val adminToken: String? = null,
     val commit: String? = null,
     val region: String? = null,
+    /** Email, for confirming addresses and new passwords: a Resend API key, and who it's from. Both or neither. */
+    val resendKey: String? = null,
+    val mailFrom: String? = null,
+    /** Push notifications: the Firebase service account's JSON key. */
+    val fcmAccount: String? = null,
+    /** Cities taking new people. */
+    val openCities: Set<String> = Cities.open.map { it.id }.toSet(),
+    /** SHA-256 fingerprints of the app's signing certificates, so Android opens shared links in the app. */
+    val certFingerprints: List<String> = emptyList(),
 ) {
     companion object {
+        private val CERT = Regex("([0-9A-F]{2}:){31}[0-9A-F]{2}")
+
         fun fromEnv(env: Map<String, String> = System.getenv()): Config {
             fun v(k: String) = env[k]?.trim()?.ifEmpty { null }
             return Config(
@@ -115,12 +154,17 @@ data class Config(
                 adminToken = v("ADMIN_TOKEN"),
                 commit = v("RAILWAY_GIT_COMMIT_SHA"),
                 region = v("RAILWAY_REPLICA_REGION"),
+                resendKey = v("RESEND_API_KEY"),
+                mailFrom = v("MAIL_FROM"),
+                fcmAccount = v("FCM_SERVICE_ACCOUNT"),
+                openCities = v("OPEN_CITIES")?.split(',', ' ')?.map { it.trim() }?.filter { Cities[it] != null }?.toSet()?.ifEmpty { null } ?: Cities.open.map { it.id }.toSet(),
+                certFingerprints = v("ANDROID_CERT_SHA256").orEmpty().split(',', ' ', '\n').map { it.trim().uppercase() }.filter { CERT.matches(it) },
             )
         }
     }
 }
 
-fun services(cfg: Config, clock: Clock = Clock.systemUTC()): Services {
+fun services(cfg: Config, clock: Clock = Clock.systemUTC(), mail: Mailer? = null, push: PushSender? = null): Services {
     val log = LoggerFactory.getLogger("choicky")
     val db = cfg.databaseUrl?.let { Db.connectWhenReady(it, log = log::warn) }
     if (db == null) log.warn("DATABASE_URL is not set: serving the landing page only; the API answers 503.")
@@ -128,11 +172,28 @@ fun services(cfg: Config, clock: Clock = Clock.systemUTC()): Services {
         if (t.length >= AdminKey.MIN_LENGTH) AdminKey(t)
         else null.also { log.warn("ADMIN_TOKEN is shorter than {} characters, so the admin console stays off.", AdminKey.MIN_LENGTH) }
     }
+    val mailer = mail ?: if (cfg.resendKey != null && cfg.mailFrom != null) ResendMailer(cfg.resendKey, cfg.mailFrom) else null
+    if (db != null && mailer == null) log.warn("RESEND_API_KEY and MAIL_FROM aren't set: nobody can reset a password or confirm an email.")
+    // A key that can't be read turns push off and says so; it must never stop the server starting.
+    val sender = push ?: cfg.fcmAccount?.let { json ->
+        runCatching { FcmSender(json) }.onFailure { log.warn("FCM_SERVICE_ACCOUNT can't be used, so push is off: {}", it.message) }.getOrNull()
+    }
+    if (db != null && sender == null) log.warn("No FCM_SERVICE_ACCOUNT: phones hear news from their own check, about every 15 minutes.")
+    val social = db?.let { SocialStore(it, clock, cfg.zone, apiJson, mail = mailer != null, openCities = cfg.openCities) }
+    val pushes = db?.let { PushStore(it, clock, sender) }
+    db?.onNews = pushes?.let { p -> { users -> p.wake(users) } }
     return Services(
         db = db,
-        auth = db?.let { AuthService(it, clock, Passwords(cfg.passwordIterations)) },
-        social = db?.let { SocialStore(it, clock, cfg.zone, apiJson) },
-        plans = db?.let { PlanStore(it, clock) },
+        auth = db?.let { AuthService(it, clock, Passwords(cfg.passwordIterations), mailer) },
+        social = social,
+        chores = if (db != null && social != null) ChoreStore(db, clock, cfg.zone, social, needEmail = mailer != null) else null,
+        push = pushes,
+        commutes = db?.let { CommuteStore(it, clock) },
+        mailer = mailer,
+        plans = db?.let { PlanStore(it, clock, hostsNeedEmail = mailer != null) },
+        sparks = db?.let { SparkStore(it, clock) },
+        moderation = db?.let { ModerationStore(it, clock, apiJson) },
+        certFingerprints = cfg.certFingerprints,
         photos = db?.let { PhotoStore(it) },
         siteDir = cfg.siteDir,
         fontsDir = cfg.fontsDir,
@@ -150,15 +211,15 @@ fun main() {
     val s = services(cfg)
     val plans = s.plans
     val social = s.social
-    if (plans != null && social != null) housekeepingEvery10Minutes(plans, social)
+    if (plans != null && social != null) housekeepingEvery10Minutes(plans, social, s.mailer)
     embeddedServer(CIO, port = cfg.port, host = "0.0.0.0") { choicky(s) }.start(wait = true)
 }
 
 /**
- * Closes check-in on finished plans and writes their credit, and forgets deleted accounts'
+ * Closes check-in on finished plans and writes their credit, tells people whose city has opened, and forgets deleted accounts'
  * registration records after 180 days. Safe with several servers running.
  */
-private fun housekeepingEvery10Minutes(plans: PlanStore, social: SocialStore) {
+private fun housekeepingEvery10Minutes(plans: PlanStore, social: SocialStore, mailer: Mailer?) {
     val log = LoggerFactory.getLogger("housekeeping")
     Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "housekeeping").apply { isDaemon = true } }
         .scheduleWithFixedDelay({
@@ -168,12 +229,20 @@ private fun housekeepingEvery10Minutes(plans: PlanStore, social: SocialStore) {
                 log.error("settling plans failed", e)
             }
             try {
+                mailer?.let(social::tellWaiting)?.takeIf { it > 0 }?.let { log.info("told {} people their city is open", it) }
+            } catch (e: Exception) {
+                log.error("telling people waiting for a city failed", e)
+            }
+            try {
                 social.purgeDeletedAccounts().takeIf { it > 0 }?.let { log.info("forgot {} deleted accounts", it) }
             } catch (e: Exception) {
                 log.error("purging deleted accounts failed", e)
             }
         }, 1, 10, TimeUnit.MINUTES)
 }
+
+/** Far more than a city signing in at once needs, and about what one small server can hash. */
+internal const val AUTH_PER_MINUTE = 300
 
 internal suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
@@ -202,6 +271,12 @@ fun Application.choicky(s: Services) {
             rateLimiter(limit = 20, refillPeriod = 1.minutes)
             requestKey { it.request.origin.remoteHost }
         }
+        // The one above trusts the proxy's word for who's calling. This one trusts nobody: every
+        // sign-in, sign-up and code together, so faking addresses can't buy unlimited guesses.
+        register(RateLimitName("auth-all")) {
+            rateLimiter(limit = AUTH_PER_MINUTE, refillPeriod = 1.minutes)
+            requestKey { "all" }
+        }
         register(RateLimitName("admin")) {
             rateLimiter(limit = 300, refillPeriod = 1.minutes)
             requestKey { it.request.origin.remoteHost }
@@ -219,11 +294,17 @@ fun Application.choicky(s: Services) {
     routing {
         get("/healthz") { call.respondText("ok") }
         get("/api/health") {
-            call.respond(mapOf("api" to "ok", "database" to if (s.db != null) "ok" else "missing"))
+            // Asks the database, rather than assuming: this is what says whether accounts work.
+            val database = when {
+                s.db == null -> "missing"
+                runCatching { io { s.db.tx { one("SELECT 1") { it.getInt(1) } } } }.isSuccess -> "ok"
+                else -> "unreachable"
+            }
+            call.respond(mapOf("api" to "ok", "database" to database))
         }
 
         route("/api") {
-            rateLimit(RateLimitName("auth")) {
+            rateLimit(RateLimitName("auth-all")) { rateLimit(RateLimitName("auth")) {
                 post("/auth/signup") {
                     val body = call.receive<SignUp>()
                     call.respond(io { s.need(s.auth).signUp(body.email, body.password) })
@@ -232,7 +313,16 @@ fun Application.choicky(s: Services) {
                     val body = call.receive<SignIn>()
                     call.respond(io { s.need(s.auth).signIn(body.email, body.password) })
                 }
-            }
+                post("/auth/forgot") {
+                    val body = call.receive<ForgotPassword>()
+                    io { s.need(s.auth).forgot(body.email) }
+                    call.respond(HttpStatusCode.NoContent)
+                }
+                post("/auth/reset") {
+                    val body = call.receive<ResetPassword>()
+                    call.respond(io { s.need(s.auth).reset(body.email, body.code, body.password) })
+                }
+            } }
             rateLimit(RateLimitName("api")) {
                 post("/auth/logout") {
                     val token = call.bearer() ?: throw unauthorized()
@@ -244,6 +334,7 @@ fun Application.choicky(s: Services) {
                 peopleRoutes(s)
                 chatRoutes(s)
                 planRoutes(s)
+                choreRoutes(s)
             }
             rateLimit(RateLimitName("admin")) {
                 route("/admin") { adminRoutes(s) }
@@ -261,6 +352,11 @@ fun Application.choicky(s: Services) {
                 call.response.header(HttpHeaders.CacheControl, "no-cache")
                 call.respondText(html, ContentType.Text.Html, if (plan == null) HttpStatusCode.NotFound else HttpStatusCode.OK)
             }
+        }
+
+        // Lets Android open shared plan links in the app without asking; see Config.certFingerprints.
+        get("/.well-known/assetlinks.json") {
+            call.respondText(assetLinks(s.certFingerprints), ContentType.Application.Json)
         }
 
         // The admin console's short address.
@@ -289,10 +385,44 @@ fun Application.choicky(s: Services) {
     }
 }
 
+/** Digital Asset Links: which signed copies of the app may open this site's links. An empty list until they're set. */
+internal fun assetLinks(fingerprints: List<String>): String = buildJsonArray {
+    if (fingerprints.isNotEmpty()) addJsonObject {
+        putJsonArray("relation") { add("delegate_permission/common.handle_all_urls") }
+        putJsonObject("target") {
+            put("namespace", "android_app")
+            put("package_name", "com.choicky.app")
+            putJsonArray("sha256_cert_fingerprints") { fingerprints.forEach { add(it) } }
+        }
+    }
+}.toString()
+
 private fun Route.meRoutes(s: Services) {
     get("/me") {
         val me = call.user(s)
         call.respond(io { s.need(s.social).me(me) })
+    }
+    get("/me/passport") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.social).passport(me) })
+    }
+    // Where to knock when there's news. Belongs to this session, and goes with it.
+    put("/me/push") {
+        val token = call.bearer() ?: throw unauthorized()
+        val me = call.user(s)
+        val body = call.receive<PushInput>()
+        io { s.need(s.push).register(me, token, body.token) }
+        call.respond(HttpStatusCode.NoContent)
+    }
+    post("/me/email/code") {
+        val me = call.user(s)
+        io { s.need(s.auth).sendVerification(me) }
+        call.respond(HttpStatusCode.NoContent)
+    }
+    post("/me/email/verify") {
+        val me = call.user(s)
+        val body = call.receive<VerifyEmail>()
+        call.respond(io { s.need(s.auth).verify(me, body.code); s.need(s.social).me(me) })
     }
     put("/me/profile") {
         val me = call.user(s)
@@ -324,7 +454,7 @@ private fun Route.meRoutes(s: Services) {
     post("/reports") {
         val me = call.user(s)
         val body = call.receive<ReportInput>()
-        io { s.need(s.social).report(me, body.user.toUuid(), body.reason) }
+        io { s.need(s.social).report(me, body.user.toUuid(), body) }
         call.respond(HttpStatusCode.NoContent)
     }
 }
@@ -364,6 +494,11 @@ private fun Route.peopleRoutes(s: Services) {
         val me = call.user(s)
         val body = call.receive<SwipeInput>()
         call.respond(io { s.need(s.social).swipe(me, body) })
+    }
+    // Takes back the last pass.
+    post("/swipes/rewind") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.social).rewind(me) })
     }
     get("/people/{id}") {
         val me = call.user(s)
@@ -433,10 +568,101 @@ private fun Route.planRoutes(s: Services) {
         val body = call.receive<UserRef>()
         call.respond(io { s.need(s.plans).remove(me, call.param("id"), body.user.toUuid()) })
     }
+    get("/plans/{id}/chat") {
+        val me = call.user(s)
+        val after = call.request.queryParameters["after"]?.toLongOrNull() ?: 0L
+        call.respond(io { s.need(s.plans).chat(me, call.param("id"), after) })
+    }
+    post("/plans/{id}/chat") {
+        val me = call.user(s)
+        val body = call.receive<PlanMessageInput>()
+        call.respond(io { s.need(s.plans).say(me, call.param("id"), body.body) })
+    }
+    get("/sparks") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.sparks).list(me) })
+    }
+    put("/sparks/{hobby}") {
+        val me = call.user(s)
+        val body = call.receive<SparkInput>()
+        call.respond(io { s.need(s.sparks).set(me, call.parameters["hobby"].orEmpty(), body.on) })
+    }
     post("/plans/{id}/attendance") {
         val me = call.user(s)
         val body = call.receive<AttendanceInput>()
         call.respond(io { s.need(s.plans).attendance(me, call.param("id"), body.present) })
+    }
+}
+
+private fun Route.choreRoutes(s: Services) {
+    // The city now, by area: what this person could join, and roughly how many people are around.
+    get("/city") {
+        val me = call.user(s)
+        call.respond(io {
+            val (city, people) = s.need(s.social).around(me)
+            val plans = s.need(s.plans).list(me, null, mine = false).filter { !it.isHost && it.going < it.capacity }.mapNotNull { it.place }.groupingBy { it }.eachCount()
+            val chores = s.need(s.chores).board(me).open.mapNotNull { it.place }.groupingBy { it }.eachCount()
+            CityPulse(city, (people.filterValues { it > 0 }.keys + plans.keys + chores.keys).sorted().map { AreaPulse(it, plans[it] ?: 0, chores[it] ?: 0, people[it] ?: 0) })
+        })
+    }
+    get("/commutes") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.commutes).list(me) })
+    }
+    put("/commutes") {
+        val me = call.user(s)
+        val body = call.receive<CommuteInput>()
+        call.respond(io { s.need(s.commutes).set(me, body) })
+    }
+    put("/me/waitlist") {
+        val me = call.user(s)
+        val body = call.receive<WaitlistInput>()
+        call.respond(io { s.need(s.social).waitFor(me, body.city) })
+    }
+    get("/chores") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.chores).board(me) })
+    }
+    post("/chores") {
+        val me = call.user(s)
+        val body = call.receive<ChoreInput>()
+        call.respond(io { s.need(s.chores).post(me, body) })
+    }
+    get("/chores/{id}") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.chores).detail(me, call.param("id")) })
+    }
+    post("/chores/{id}/ask") {
+        val me = call.user(s)
+        val body = call.receive<ChoreAsk>()
+        call.respond(io { s.need(s.chores).ask(me, call.param("id"), body.note) })
+    }
+    delete("/chores/{id}/ask") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.chores).withdraw(me, call.param("id")) })
+    }
+    post("/chores/{id}/answer") {
+        val me = call.user(s)
+        val body = call.receive<ChoreAnswer>()
+        call.respond(io { s.need(s.chores).answer(me, call.param("id"), body.user.toUuid(), body.yes) })
+    }
+    post("/chores/{id}/leave") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.chores).leave(me, call.param("id")) })
+    }
+    post("/chores/{id}/cancel") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.chores).cancel(me, call.param("id")) })
+    }
+    post("/chores/{id}/remove") {
+        val me = call.user(s)
+        val body = call.receive<UserRef>()
+        call.respond(io { s.need(s.chores).remove(me, call.param("id"), body.user.toUuid()) })
+    }
+    post("/chores/{id}/after") {
+        val me = call.user(s)
+        val body = call.receive<ChoreAfter>()
+        call.respond(io { s.need(s.chores).after(me, call.param("id"), body) })
     }
 }
 

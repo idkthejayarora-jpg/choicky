@@ -30,8 +30,12 @@ object Palette {
     val Surface3 = Color(0xFF38312B)
 
     val Label = Color(0xFFF1E6D5)
-    val Label2 = Color(0xA6F1E6D5)
-    val Label3 = Color(0x59F1E6D5)
+    /**
+     * Second and third voices. Both stay above 4.5:1 on the page, on cards and in sheets, even
+     * where the backdrop is brightest: safety advice is set in the third.
+     */
+    val Label2 = Color(0xC4F1E6D5)
+    val Label3 = Color(0x9CF1E6D5)
     val Label4 = Color(0x33F1E6D5)
     val Separator = Color(0x8C655447)
 
@@ -52,6 +56,26 @@ object Palette {
     val OnAccent = Color(0xFF171615)
     /** Glass bars: tint over the blurred content. */
     val Bar = Color(0xFF141210)
+}
+
+/**
+ * Chores' own light. The rest of Choicky is lamplight on dark glass: evenings. A chore happens
+ * in the daytime, on paper: a token slip in the brand's cream, written in ink and stamped in
+ * blue. Blue is the only cool colour in the app, so it never reads as an error or a warning.
+ */
+object Day {
+    val Paper = Color(0xFFF3E9DA)
+    val PaperShade = Color(0xFFE4D6C1)
+    val Ink = Color(0xFF171615)
+    /** The quieter ink. 6.9:1 on paper. */
+    val Ink2 = Color(0xFF574A3E)
+    /** What's printed on the slip before anything is written: the dial's ring, the perforation. */
+    val Print = Color(0x3D171615)
+    /** Stamp ink, on paper: 6:1. */
+    val Stamp = Color(0xFF245A8D)
+    /** The same blue as light, on the dark room. */
+    val Sky = Color(0xFFA9CBE3)
+    val SkyDeep = Color(0xFF86B2D1)
 }
 
 @Immutable

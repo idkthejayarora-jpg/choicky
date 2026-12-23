@@ -1,27 +1,18 @@
 package com.choicky.app.ui.screens
 
-import androidx.compose.ui.text.style.TextAlign
-import com.choicky.core.social.SocialLimits
-import com.choicky.app.ui.components.groupFill
-import com.choicky.app.ui.components.Mark
-import com.choicky.app.ui.components.Check
-import kotlin.math.sin
-import kotlin.math.cos
-import com.choicky.app.ui.components.pressable
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.foundation.border
-import androidx.compose.foundation.Canvas
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector2D
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -58,18 +50,28 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.choicky.app.net.SocialActions
 import com.choicky.app.net.SocialState
 import com.choicky.app.ui.components.Button
 import com.choicky.app.ui.components.ButtonStyle
+import com.choicky.app.ui.components.Check
 import com.choicky.app.ui.components.Chip
 import com.choicky.app.ui.components.ChipFlow
 import com.choicky.app.ui.components.Empty
@@ -77,20 +79,26 @@ import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.Glyph
 import com.choicky.app.ui.components.GlyphIcon
 import com.choicky.app.ui.components.HGap
+import com.choicky.app.ui.components.Mark
 import com.choicky.app.ui.components.Photo
 import com.choicky.app.ui.components.Prefetch
 import com.choicky.app.ui.components.RoundButton
 import com.choicky.app.ui.components.Shapes
 import com.choicky.app.ui.components.Spinner
 import com.choicky.app.ui.components.arrive
-import com.choicky.app.ui.components.tap
+import com.choicky.app.ui.components.groupFill
+import com.choicky.app.ui.components.pressable
 import com.choicky.app.ui.components.rim
+import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
 import com.choicky.core.social.Geo
 import com.choicky.core.social.PublicProfile
+import com.choicky.core.social.SocialLimits
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.sign
+import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -109,6 +117,9 @@ private class Leaving(val card: PublicProfile, val photo: Int, val offset: Anima
 private class DeckState(val scope: CoroutineScope) {
     val leaving = mutableStateListOf<Leaving>()
     var handoff by mutableFloatStateOf(BEHIND)
+
+    /** The card last passed: if it's on top again it was taken back, and comes in from where it left. */
+    var lastPassed: String? = null
 }
 
 /**
@@ -144,15 +155,20 @@ fun DiscoverScreen(
                 !social.deckLoaded -> Spinner()
                 social.deck.isEmpty() && deck.leaving.isEmpty() -> Empty(
                     "You're all caught up",
-                    "New people join every day. Widen your filters or check back later.",
-                    glyph = Glyph.Cards,
-                ) { Button("Adjust filters", style = ButtonStyle.Gray, onClick = onFilters) }
+                    "You've seen everyone who fits both ways for now. A plan is another way to meet people, and people you meet at one come first here.",
+                ) {
+                    Button("Find a plan", onClick = onPlans)
+                    Gap(6.dp)
+                    Button("Adjust filters", style = ButtonStyle.Plain, onClick = onFilters)
+                }
                 else -> Deck(
                     cards = social.deck,
                     state = deck,
                     canLike = social.likesLeft > 0,
+                    returned = social.deck.firstOrNull()?.id?.let { it == deck.lastPassed } == true,
                     onSwipe = { card, like ->
                         if (like) likes++
+                        deck.lastPassed = if (like) null else card.id
                         actions.swipe(card.id, like)
                     },
                     onOpen = onOpen,
@@ -162,14 +178,24 @@ fun DiscoverScreen(
             LikeBurst(likes)
         }
         val top = social.deck.firstOrNull()
+        // With nobody left there's nothing to press, except to bring back the last one passed.
+        if (top == null) {
+            if (social.passed != null) Button("Take back the last pass", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 14.dp), style = ButtonStyle.Plain, onClick = actions::rewind)
+            return@Column
+        }
         Row(
             Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp).arrive(3),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RoundButton(Glyph.Close, size = 58.dp, background = Color.Transparent, tint = Palette.Label, iconSize = 22.dp, enabled = top != null, description = "Pass") { throwTop?.invoke(false) }
+            RoundButton(
+                Glyph.Rewind, size = 44.dp, background = Color.Transparent, tint = Palette.Label, iconSize = 18.dp, enabled = social.passed != null, description = "Take back the last pass",
+                onClick = actions::rewind,
+            )
+            HGap(18.dp)
+            RoundButton(Glyph.Close, size = 58.dp, background = Color.Transparent, tint = Palette.Label, iconSize = 22.dp, description = "Pass") { throwTop?.invoke(false) }
             HGap(30.dp)
-            val canLike = top != null && social.likesLeft > 0
+            val canLike = social.likesLeft > 0
             Box(contentAlignment = Alignment.Center) {
                 if (canLike) Box(Modifier.size(88.dp).background(Brush.radialGradient(listOf(Palette.Glow.copy(alpha = 0.28f), Color.Transparent)), CircleShape))
                 Box(
@@ -181,6 +207,8 @@ fun DiscoverScreen(
                     GlyphIcon(Glyph.HeartFilled, if (canLike) Palette.OnAccent else Palette.Label3, size = 28.dp, description = "Like")
                 }
             }
+            // As wide as the take-back button and its gap, so pass and like stay centred.
+            HGap(56.dp)
         }
         Text(
             if (social.likesLeft > 0) "${social.likesLeft} likes left today" else "No likes left today. Passing still works.",
@@ -196,6 +224,7 @@ private fun Deck(
     cards: List<PublicProfile>,
     state: DeckState,
     canLike: Boolean,
+    returned: Boolean,
     onSwipe: (PublicProfile, Boolean) -> Unit,
     onOpen: (PublicProfile) -> Unit,
     onThrower: (((Boolean) -> Unit)?) -> Unit,
@@ -211,7 +240,8 @@ private fun Deck(
         val next = cards.getOrNull(1)
 
         // Fresh per card: a new top card always starts centred, scaling up from where the card behind was.
-        val offset = remember(top?.id) { Animatable(Offset.Zero, Offset.VectorConverter) }
+        val offset = remember(top?.id) { Animatable(if (returned) Offset(-widthPx * 1.2f, 0f) else Offset.Zero, Offset.VectorConverter) }
+        LaunchedEffect(top?.id) { if (returned) offset.animateTo(Offset.Zero, spring(dampingRatio = 0.8f, stiffness = 300f)) }
         val topScale = remember(top?.id) { Animatable(state.handoff) }
         var photo by remember(top?.id) { mutableIntStateOf(0) }
         LaunchedEffect(top?.id) { topScale.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 420f)) }
@@ -296,7 +326,16 @@ private fun Deck(
                 }
             }
 
-        Box(Modifier.fillMaxSize().then(gestures)) {
+        // One thing to a screen reader, with everything a swipe or a tap does as named actions.
+        val spoken = if (top == null) Modifier else Modifier.clearAndSetSemantics {
+            contentDescription = cardSummary(top)
+            onClick("Open profile") { onOpen(top); true }
+            customActions = listOfNotNull(
+                CustomAccessibilityAction("Like") { currentFling(top, true); true }.takeIf { canLike },
+                CustomAccessibilityAction("Pass") { currentFling(top, false); true },
+            )
+        }
+        Box(Modifier.fillMaxSize().then(spoken).then(gestures)) {
             if (next != null) {
                 val s = BEHIND + (1f - BEHIND) * progress
                 Card(next, 0, Modifier.fillMaxSize().graphicsLayer { scaleX = s; scaleY = s })
@@ -372,6 +411,10 @@ private fun Card(p: PublicProfile, photo: Int, modifier: Modifier, likeAmount: F
                     style = Ty.subhead,
                     color = Palette.Label2,
                 )
+                p.why?.let {
+                    Gap(6.dp)
+                    Text(it, style = Ty.subhead.copy(fontWeight = FontWeight.Medium), color = Palette.Glow)
+                }
                 val shown = p.sharedHobbies.ifEmpty { p.hobbies }.take(3)
                 if (shown.isNotEmpty()) {
                     Gap(10.dp)
@@ -404,6 +447,17 @@ private fun Card(p: PublicProfile, photo: Int, modifier: Modifier, likeAmount: F
         }
     }
 }
+
+/** A card in words: who, what for, how far, and what the two of you share. */
+private fun cardSummary(p: PublicProfile): String = listOfNotNull(
+    "${p.name}, ${p.age}",
+    p.lookingFor?.label,
+    p.distanceKm?.let { Geo.label(it.toDouble()) },
+    p.metAt?.let { "Met at $it" },
+    p.why,
+    p.sharedHobbies.takeIf { it.isNotEmpty() }?.let { "You both like " + it.joinToString { h -> hobbyName(h) } },
+    "${p.photos.size} photos",
+).joinToString(". ")
 
 /** What letting go would do: a ring with a heart or a cross, brightening as you drag. */
 @Composable
@@ -477,7 +531,8 @@ fun PersonView(
     p: PublicProfile,
     onLike: (() -> Unit)?,
     onPass: (() -> Unit)?,
-    onSafety: () -> Unit,
+    /** Null on your own profile. */
+    onSafety: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
@@ -507,7 +562,7 @@ fun PersonView(
                 it()
                 Gap(12.dp)
             }
-            Text(
+            if (onSafety != null) Text(
                 "Report or block ${p.name}",
                 style = Ty.subhead,
                 color = Palette.Label2,
@@ -600,6 +655,7 @@ private fun Facts(p: PublicProfile) {
         p.religion?.label,
         p.metAt?.let { "Met at $it" },
         p.goingTo?.let { "Also going to $it" },
+        p.why,
     )
     Column(Modifier.fillMaxWidth().clip(Shapes.Card).background(Palette.Surface2).padding(vertical = 6.dp)) {
         facts.forEachIndexed { i, f ->

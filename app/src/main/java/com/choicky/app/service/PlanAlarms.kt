@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.choicky.app.MainActivity
 import com.choicky.app.R
+import com.choicky.core.social.Chore
 import com.choicky.core.social.PlanReminders
 import com.choicky.core.social.PlanSummary
 import java.time.Instant
@@ -36,15 +37,26 @@ object PlanAlarms {
     private const val KEY = "plans"
     private const val CHANNEL = Alerts.PLANS
     private const val TAG = "PlanAlarms"
+    /** Alarms are inexact; how late "All good?" may still be asked. */
+    private const val LATE_MS = 6 * 60 * 60 * 1000L
 
-    private data class Planned(val id: String, val title: String, val startMillis: Long, val place: String)
+    /** [minutes] when it's a chore, which is over soon after it starts and reminded about differently. */
+    private data class Planned(val id: String, val title: String, val startMillis: Long, val place: String, val minutes: Int = 0) {
+        val chore: Boolean get() = minutes > 0
 
-    /** Sets reminders for [plans] (yours: hosting or joined) and clears them for any plan that's gone. */
-    fun sync(context: Context, plans: List<PlanSummary>) {
+        /** After this there's nothing left to say about it. */
+        val doneMillis: Long get() = if (chore) startMillis + minutes * 60_000L + PlanReminders.CHORE_ASK.toMillis() else startMillis
+    }
+
+    /** Sets reminders for [plans] and [chores] (yours: hosting or going) and clears them for any that's gone. */
+    fun sync(context: Context, plans: List<PlanSummary>, chores: List<Chore>) {
         val now = System.currentTimeMillis()
         val keep = plans.filter { !it.cancelled && (it.joined || it.isHost) }.mapNotNull { p ->
             val start = runCatching { Instant.parse(p.startsAt).toEpochMilli() }.getOrNull() ?: return@mapNotNull null
             if (start <= now) null else Planned(p.id, p.title, start, p.venue ?: p.area)
+        } + chores.filter { !it.cancelled && it.going > 1 && !it.answered && it.venue != null }.mapNotNull { c ->
+            val start = runCatching { Instant.parse(c.startsAt).toEpochMilli() }.getOrNull() ?: return@mapNotNull null
+            Planned(c.id, c.kind.label, start, c.venue ?: c.area, c.minutes).takeIf { it.doneMillis > now }
         }
         val gone = load(context).map { it.id }.toSet() - keep.map { it.id }.toSet()
         gone.forEach { cancel(context, it) }
@@ -55,14 +67,15 @@ object PlanAlarms {
     /** After a reboot or a force stop, which clear every alarm: sets them again from what was saved. */
     fun restore(context: Context) {
         val now = System.currentTimeMillis()
-        val keep = load(context).filter { it.startMillis > now }
+        val keep = load(context).filter { it.doneMillis > now }
         keep.forEach { schedule(context, it, now) }
         save(context, keep)
     }
 
     private fun schedule(context: Context, p: Planned, now: Long) {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
-        val due = PlanReminders.at(Instant.ofEpochMilli(p.startMillis), Instant.ofEpochMilli(now), ZoneId.systemDefault())
+        val start = Instant.ofEpochMilli(p.startMillis)
+        val due = if (p.chore) PlanReminders.forChore(start, p.minutes, Instant.ofEpochMilli(now)) else PlanReminders.at(start, Instant.ofEpochMilli(now), ZoneId.systemDefault())
         for (kind in PlanReminders.Kind.entries) {
             val at = due.firstOrNull { it.kind == kind }?.at
             if (at == null) {
@@ -101,7 +114,8 @@ object PlanAlarms {
         val start = intent.getLongExtra("start", 0L).takeIf { it > 0 } ?: return
         val kind = runCatching { PlanReminders.Kind.valueOf(intent.getStringExtra("kind").orEmpty()) }.getOrNull() ?: return
         // Left or cancelled since it was set, or already over: nothing to say.
-        if (load(context).none { it.id == id } || start <= System.currentTimeMillis()) return
+        val p = load(context).firstOrNull { it.id == id } ?: return
+        if ((if (kind == PlanReminders.Kind.CHORE_AFTER) p.doneMillis + LATE_MS else start) <= System.currentTimeMillis()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -112,11 +126,13 @@ object PlanAlarms {
         val (heading, body) = when (kind) {
             PlanReminders.Kind.EVENING_BEFORE -> "Tomorrow: $title" to "$time at $place. Tap for directions and who's going."
             PlanReminders.Kind.SOON -> "$title in 2 hours" to "$time at $place."
+            PlanReminders.Kind.CHORE_SOON -> "$title in 15 minutes" to "$time at $place."
+            PlanReminders.Kind.CHORE_AFTER -> "All good?" to "Say how it went. If anything felt off, tell us and we'll look at it."
         }
         val open = PendingIntent.getActivity(
             context,
             0,
-            Intent(Intent.ACTION_VIEW, Uri.parse("choicky://plan/$id"), context, MainActivity::class.java)
+            Intent(Intent.ACTION_VIEW, Uri.parse(if (p.chore) "choicky://chore/$id" else "choicky://plan/$id"), context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -145,14 +161,14 @@ object PlanAlarms {
             val a = JSONArray(raw)
             (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i)
-                Planned(o.getString("id"), o.getString("title"), o.getLong("start"), o.optString("place"))
+                Planned(o.getString("id"), o.getString("title"), o.getLong("start"), o.optString("place"), o.optInt("minutes"))
             }
         }.getOrDefault(emptyList())
     }
 
     private fun save(context: Context, plans: List<Planned>) {
         val a = JSONArray()
-        plans.forEach { a.put(JSONObject().put("id", it.id).put("title", it.title).put("start", it.startMillis).put("place", it.place)) }
+        plans.forEach { a.put(JSONObject().put("id", it.id).put("title", it.title).put("start", it.startMillis).put("place", it.place).put("minutes", it.minutes)) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, a.toString()).apply()
     }
 }

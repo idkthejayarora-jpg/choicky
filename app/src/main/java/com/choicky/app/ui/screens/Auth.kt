@@ -1,25 +1,23 @@
 package com.choicky.app.ui.screens
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.background
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,15 +26,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.choicky.app.net.SocialActions
@@ -46,14 +49,14 @@ import com.choicky.app.ui.components.Button
 import com.choicky.app.ui.components.ButtonStyle
 import com.choicky.app.ui.components.Field
 import com.choicky.app.ui.components.Gap
-import com.choicky.app.ui.components.LocalInsets
-import com.choicky.app.ui.components.LocalSite
 import com.choicky.app.ui.components.GlowMark
 import com.choicky.app.ui.components.INTRO_MARK
+import com.choicky.app.ui.components.LocalInsets
 import com.choicky.app.ui.components.LocalIntro
-import com.choicky.app.ui.components.arrive
+import com.choicky.app.ui.components.LocalSite
 import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.Spinner
+import com.choicky.app.ui.components.arrive
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
@@ -154,7 +157,7 @@ fun WelcomeScreen(social: SocialState, actions: SocialActions, onCreate: () -> U
 
 /** Email and password, for a new account or an existing one. */
 @Composable
-fun AccountScreen(creating: Boolean, social: SocialState, actions: SocialActions, onBack: () -> Unit, onSwitch: () -> Unit) {
+fun AccountScreen(creating: Boolean, social: SocialState, actions: SocialActions, onBack: () -> Unit, onSwitch: () -> Unit, onForgot: (String) -> Unit = {}) {
     val insets = LocalInsets.current
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -170,7 +173,8 @@ fun AccountScreen(creating: Boolean, social: SocialState, actions: SocialActions
 
     Column(Modifier.fillMaxSize().padding(top = insets.top, bottom = insets.ime)) {
         NavBar(onBack = onBack)
-        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal = 20.dp)) {
+        // Scrolls, so the button is still reachable with the keyboard up or large text.
+        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Gap(12.dp)
             Text(if (creating) "Create your account" else "Welcome back", style = Ty.largeTitle, color = Palette.Label)
             Gap(6.dp)
@@ -210,7 +214,13 @@ fun AccountScreen(creating: Boolean, social: SocialState, actions: SocialActions
                 if (creating) "I already have an account" else "Create a new account",
                 style = Ty.subhead,
                 color = Palette.Accent,
-                modifier = Modifier.align(Alignment.CenterHorizontally).tap(onClick = onSwitch).padding(12.dp),
+                modifier = Modifier.align(Alignment.CenterHorizontally).tap(role = Role.Button, onClick = onSwitch).padding(14.dp),
+            )
+            if (!creating) Text(
+                "Forgot your password?",
+                style = Ty.subhead,
+                color = Palette.Label2,
+                modifier = Modifier.align(Alignment.CenterHorizontally).tap(role = Role.Button) { onForgot(email.trim()) }.padding(14.dp),
             )
         }
     }

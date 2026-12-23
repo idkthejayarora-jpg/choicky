@@ -22,6 +22,7 @@ enum class CreditKind(val points: Double, val perWeek: Int? = null) {
     LATE_LEAVE(Credit.LATE_LEAVE),
     LATE_CANCEL(Credit.LATE_CANCEL),
     REPORTED(Credit.REPORTED),
+    STOOD_UP(Credit.STOOD_UP),
 }
 
 private val WEEK: Duration = Duration.ofDays(7)
@@ -65,7 +66,8 @@ fun Tx.credits(users: Collection<UUID>, now: Instant): Map<UUID, Double> {
  */
 fun Tx.rewardPlanMatch(x: UUID, y: UUID, at: Instant) {
     val metThere = exists(
-        """SELECT 1 FROM plan_attendance a JOIN plan_attendance b ON b.plan_id = a.plan_id
+        // Plans only: a chore is two people and fifteen minutes, far too cheap a way to earn it.
+        """SELECT 1 FROM plan_attendance a JOIN plan_attendance b ON b.plan_id = a.plan_id JOIN plans pl ON pl.id = a.plan_id AND pl.kind = 'PLAN'
            WHERE a.user_id = ? AND b.user_id = ?""",
         x, y,
     )
@@ -73,6 +75,15 @@ fun Tx.rewardPlanMatch(x: UUID, y: UUID, at: Instant) {
     val (lo, hi) = if (x.toString() < y.toString()) x to y else y to x
     credit(x, CreditKind.PLAN_MATCH, "pair:$lo:$hi", at)
     credit(y, CreditKind.PLAN_MATCH, "pair:$lo:$hi", at)
+}
+
+/** Makes two people a match, or finds the one they have. */
+fun Tx.makeMatch(x: UUID, y: UUID, now: Instant): UUID {
+    // Postgres orders uuids bytewise, which matches their lowercase hex strings.
+    val (a, b) = if (x.toString() < y.toString()) x to y else y to x
+    val made = update("INSERT INTO matches (a, b, created_at) VALUES (?, ?, ?) ON CONFLICT (a, b) DO NOTHING", a, b, now) > 0
+    if (made) rewardPlanMatch(a, b, now)
+    return one("SELECT id FROM matches WHERE a = ? AND b = ?", a, b) { it.uuid("id") }!!
 }
 
 /** The strongest way [Tie] links two people, and the plan it came from. */
@@ -85,17 +96,17 @@ data class PlanTie(val tie: Tie, val title: String)
  * check-ins show one of them wasn't there.
  */
 fun Tx.planTies(user: UUID, now: Instant): Map<UUID, PlanTie> {
-    data class P(val title: String, val startsAt: Instant, val members: MutableSet<String> = mutableSetOf(), val vouches: MutableList<Pair<String, String>> = mutableListOf())
+    data class P(val title: String, val startsAt: Instant, val chore: Boolean, val members: MutableSet<String> = mutableSetOf(), val vouches: MutableList<Pair<String, String>> = mutableListOf())
     val plans = LinkedHashMap<UUID, P>()
     val since = now.minus(Duration.ofDays(180))
     query(
-        """SELECT pl.id, pl.title, pl.starts_at, m.user_id FROM plan_members mine
+        """SELECT pl.id, pl.title, pl.starts_at, pl.kind, m.user_id FROM plan_members mine
            JOIN plans pl ON pl.id = mine.plan_id AND NOT pl.cancelled AND pl.starts_at > ?
            JOIN plan_members m ON m.plan_id = pl.id
            WHERE mine.user_id = ?""",
         since, user,
     ) { rs ->
-        plans.getOrPut(rs.uuid("id")) { P(rs.getString("title"), rs.instant("starts_at")) }.members += rs.uuid("user_id").toString()
+        plans.getOrPut(rs.uuid("id")) { P(rs.getString("title"), rs.instant("starts_at"), chore = rs.getString("kind") == "CHORE") }.members += rs.uuid("user_id").toString()
     }
     query(
         """SELECT v.plan_id, v.voter, v.subject FROM plan_vouches v
@@ -112,7 +123,7 @@ fun Tx.planTies(user: UUID, now: Instant): Map<UUID, PlanTie> {
             p.vouches.isEmpty() -> p.members.associateWith { Tie.JOINED }
             else -> {
                 val verified = Attendance.settle(p.members, p.vouches).verified
-                if (me !in verified) emptyMap() else verified.associateWith { Tie.MET }
+                if (me !in verified) emptyMap() else verified.associateWith { if (p.chore) Tie.CHORE else Tie.MET }
             }
         }
         others.forEach { (id, tie) ->

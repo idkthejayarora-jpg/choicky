@@ -2,13 +2,9 @@ package com.choicky.server
 
 import com.choicky.core.social.PlanChangeKind
 import com.choicky.core.social.Updates
-import com.choicky.core.social.Answer
-import com.choicky.core.social.ApiError
-import com.choicky.core.social.AttendanceInput
 import com.choicky.core.social.Audience
 import com.choicky.core.social.AuthReply
 import com.choicky.core.social.Credit
-import com.choicky.core.social.Deck
 import com.choicky.core.social.Filters
 import com.choicky.core.social.Gender
 import com.choicky.core.social.LocationInput
@@ -20,10 +16,8 @@ import com.choicky.core.social.MessageInput
 import com.choicky.core.social.PhotoList
 import com.choicky.core.social.PhotoOrder
 import com.choicky.core.social.PlanDetail
-import com.choicky.core.social.PlanInput
 import com.choicky.core.social.PlanSummary
 import com.choicky.core.social.ProfileInput
-import com.choicky.core.social.Prompts
 import com.choicky.core.social.PublicProfile
 import com.choicky.core.social.Religion
 import com.choicky.core.social.ReportInput
@@ -33,175 +27,33 @@ import com.choicky.core.social.SocialLimits
 import com.choicky.core.social.SwipeInput
 import com.choicky.core.social.SwipeReply
 import com.choicky.core.social.UserRef
-import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
-import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
-import io.ktor.server.testing.ApplicationTestBuilder
-import io.ktor.server.testing.testApplication
-import java.awt.Color
-import java.awt.image.BufferedImage
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.time.Clock
 import java.time.Duration
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.imageio.ImageIO
-import kotlin.test.AfterTest
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
-import org.junit.jupiter.api.Assumptions.assumeTrue
 
-/** A clock tests can move. Every zone view shares the same instant. */
-class TestClock(start: Instant) {
-    var now: Instant = start
-    fun view(zone: ZoneId = ZoneOffset.UTC): Clock = object : Clock() {
-        override fun getZone(): ZoneId = zone
-        override fun withZone(zone: ZoneId): Clock = view(zone)
-        override fun instant(): Instant = now
-    }
-}
-
-/** A plain JPEG of [w]×[h] in one colour, optionally with an EXIF block holding a fake GPS tag. */
-fun testJpeg(w: Int = 600, h: Int = 800, color: Color = Color(90, 120, 200), exif: Boolean = false): ByteArray {
-    val img = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
-    img.createGraphics().apply { this.color = color; fillRect(0, 0, w, h); dispose() }
-    val out = ByteArrayOutputStream()
-    ImageIO.write(img, "jpeg", out)
-    val jpeg = out.toByteArray()
-    if (!exif) return jpeg
-    // Splice an APP1 "Exif" segment straight after the SOI marker.
-    val payload = "Exif\u0000\u0000GPS 18.5204N 73.8567E".toByteArray(Charsets.ISO_8859_1)
-    val len = payload.size + 2
-    return jpeg.copyOfRange(0, 2) + byteArrayOf(0xFF.toByte(), 0xE1.toByte(), (len shr 8).toByte(), len.toByte()) + payload + jpeg.copyOfRange(2, jpeg.size)
-}
-
-private const val ADMIN = "test-admin-key-0123456789abcdef"
-
-class ServerTest {
-    private val dbUrl = System.getenv("TEST_DATABASE_URL").orEmpty()
-    private val clock = TestClock(Instant.parse("2026-12-07T06:00:00Z"))
-    private lateinit var services: Services
-
-    @BeforeTest
-    fun setUp() {
-        if (dbUrl.isEmpty()) {
-            if (System.getenv("CI") == "true") fail("TEST_DATABASE_URL must be set in CI")
-            assumeTrue(false, "TEST_DATABASE_URL not set: skipping server tests")
-        }
-        Db.connect(DbUrl.parse(dbUrl), poolSize = 1).use { db ->
-            db.tx {
-                update("DROP SCHEMA public CASCADE")
-                update("CREATE SCHEMA public")
-            }
-        }
-        services = services(config(), clock.view())
-    }
-
-    @AfterTest
-    fun tearDown() {
-        if (::services.isInitialized) services.db?.close()
-    }
-
-    private fun config(databaseUrl: String? = dbUrl, adminToken: String? = ADMIN) = Config(
-        port = 0,
-        databaseUrl = databaseUrl,
-        zone = ZoneOffset.UTC,
-        siteDir = File("../web/site"),
-        fontsDir = File("../app/src/main/res/font"),
-        passwordIterations = 1_000,
-        adminToken = adminToken,
-    )
-
-    private fun run(s: Services? = null, block: suspend ApplicationTestBuilder.(HttpClient) -> Unit) = testApplication {
-        application { choicky(s ?: services) }
-        val client = createClient { install(ContentNegotiation) { json(apiJson) } }
-        block(client)
-    }
-
-    private fun HttpRequestBuilder.json(body: Any) {
-        contentType(ContentType.Application.Json)
-        setBody(body)
-    }
-
-    private suspend fun HttpResponse.error(): ApiError = body()
-
-    private val answers = Prompts.all.take(3).map { Answer(it.id, "A Sunday long run, then dosa") }
-
-    private fun profile(
-        name: String,
-        gender: Gender = Gender.WOMAN,
-        looking: LookingFor = LookingFor.RELATIONSHIP,
-        hobbies: List<String> = listOf("running", "books", "pottery", "chess", "cooking"),
-        city: String = "pune",
-        birth: String = "1997-03-14",
-        religion: Religion? = null,
-    ) = ProfileInput(name, birth, gender, looking, religion, city, hobbies, answers)
-
-    private suspend fun HttpClient.signUp(email: String, password: String = "bouldering at 7"): AuthReply {
-        val res = post("/api/auth/signup") { json(SignUp(email, password)) }
-        assertEquals(HttpStatusCode.OK, res.status, res.bodyAsText())
-        return res.body()
-    }
-
-    private suspend fun HttpClient.upload(token: String, bytes: ByteArray = testJpeg()): HttpResponse =
-        post("/api/me/photos") { bearerAuth(token); contentType(ContentType.Image.JPEG); setBody(bytes) }
-
-    /** A complete user: account, four photos, profile and filters. Returns (token, userId). */
-    private suspend fun HttpClient.user(
-        email: String,
-        p: ProfileInput,
-        showMe: List<Gender> = listOf(if (p.gender == Gender.WOMAN) Gender.MAN else Gender.WOMAN),
-        filters: Filters? = null,
-    ): Pair<String, String> {
-        val a = signUp(email)
-        repeat(SocialLimits.PHOTOS_MIN) { assertEquals(HttpStatusCode.OK, upload(a.token).status) }
-        val res = put("/api/me/profile") { bearerAuth(a.token); json(p) }
-        assertEquals(HttpStatusCode.OK, res.status, res.bodyAsText())
-        val f = filters ?: res.body<Me>().filters.copy(genders = showMe)
-        assertEquals(HttpStatusCode.OK, put("/api/me/filters") { bearerAuth(a.token); json(f) }.status)
-        return a.token to a.userId
-    }
-
-    private suspend fun HttpClient.deck(token: String): Deck = get("/api/discover") { bearerAuth(token) }.body()
-
-    private suspend fun HttpClient.swipe(token: String, to: String, like: Boolean): SwipeReply {
-        val res = post("/api/swipes") { bearerAuth(token); json(SwipeInput(to, like)) }
-        assertEquals(HttpStatusCode.OK, res.status, res.bodyAsText())
-        return res.body()
-    }
-
-    private fun plan(title: String = "Saturday long run", hobby: String = "running", capacity: Int = 4, inHours: Long = 30) =
-        PlanInput(hobby, title, clock.now.plus(Duration.ofHours(inHours)).toString(), "Koregaon Park", "Gate 3, by the lake", capacity, "Easy pace")
-
+class ServerTest : ServerHarness() {
     @Test
     fun landing_page_and_health_without_a_database() {
         val landing = services(config(databaseUrl = null), clock.view())
@@ -258,6 +110,15 @@ class ServerTest {
     }
 
     @Test
+    fun made_up_addresses_dont_buy_unlimited_guesses() = run { c ->
+        suspend fun guess(from: String) = c.post("/api/auth/signin") { header("X-Forwarded-For", from); json(SignIn("nobody@example.com", "x")) }.status
+        assertEquals(20, (1..25).count { guess("203.0.113.7") == HttpStatusCode.Unauthorized }, "twenty a minute from one address")
+        val through = (1..AUTH_PER_MINUTE).count { guess("10.0.${it / 250}.${it % 250}") == HttpStatusCode.Unauthorized }
+        assertTrue(through < AUTH_PER_MINUTE, "and a ceiling for everyone together, whatever address they claim")
+        assertEquals(HttpStatusCode.TooManyRequests, guess("10.9.9.9"))
+    }
+
+    @Test
     fun photos_are_reencoded_limited_and_required() = run { c ->
         val a = c.signUp("cara@example.com")
         val notPhoto = c.upload(a.token, "hello".toByteArray())
@@ -304,6 +165,8 @@ class ServerTest {
         assertEquals(22, me.filters.ageMin, "filters start a few years either side")
         assertEquals(36, me.filters.ageMax)
         assertEquals(4, me.profile!!.photos.size)
+        val older = c.put("/api/me/profile") { bearerAuth(a.token); json(profile("Dev", birth = "1988-12-07")) }
+        assertEquals("birthday_fixed", older.error().error, "a birthday is given once")
     }
 
     @Test
@@ -353,7 +216,7 @@ class ServerTest {
 
         val deck = c.deck(aarav)
         assertEquals(listOf(meera, sana), deck.cards.map { it.id }, "Meera shares rarer hobbies, so she comes first")
-        assertEquals(listOf("pottery", "bouldering"), deck.cards.first().sharedHobbies)
+        assertEquals(listOf("bouldering", "pottery"), deck.cards.first().sharedHobbies, "rarest first: several people here do pottery")
         assertEquals(SocialLimits.PHOTOS_MIN, deck.cards.first().photos.size)
         assertNull(deck.cards.first().distanceKm, "no distance is shown until both share a location")
 
@@ -556,15 +419,6 @@ class ServerTest {
         assertEquals(emptyList(), kept())
         // The address is free again straight away: deleting isn't a ban.
         c.signUp("a@example.com")
-    }
-
-    private suspend fun HttpClient.checkIn(token: String, plan: String, present: List<String>): HttpResponse =
-        post("/api/plans/$plan/attendance") { bearerAuth(token); json(AttendanceInput(present)) }
-
-    private fun events(): List<Triple<String, String, Double>> = services.db!!.tx {
-        query("SELECT user_id, kind, points FROM credit_events ORDER BY id") {
-            Triple(it.uuid("user_id").toString(), it.getString("kind"), it.getDouble("points"))
-        }
     }
 
     @Test
@@ -829,9 +683,14 @@ class ServerTest {
         c.post("/api/plans/$tonight/cancel") { bearerAuth(h) }
         assertEquals(listOf(Triple(gId, "LATE_LEAVE", Credit.LATE_LEAVE), Triple(hId, "LATE_CANCEL", Credit.LATE_CANCEL)), events())
 
-        // A stranger's report blocks but costs nothing; one from someone she shared a plan with costs, once per reporter.
+        // Reports cost nothing by themselves. Upheld, a stranger's still doesn't, and one from someone
+        // she shared a plan with does, once per reporter.
         c.post("/api/reports") { bearerAuth(stranger); json(ReportInput(hId, "Fake profile")) }
         repeat(2) { c.post("/api/reports") { bearerAuth(g); json(ReportInput(hId, "Rude at the meetup")) } }
+        assertEquals(emptyList(), events().filter { it.second == "REPORTED" })
+        c.get("/api/admin/reports?status=open") { bearerAuth(ADMIN) }.body<AdminPage<AdminReport>>().rows.also { assertEquals(3, it.size) }.forEach {
+            assertEquals(HttpStatusCode.NoContent, c.post("/api/admin/reports/${it.id}") { bearerAuth(ADMIN); json(DecisionInput("uphold")) }.status)
+        }
         assertEquals(listOf(Triple(hId, "REPORTED", Credit.REPORTED)), events().filter { it.second == "REPORTED" })
     }
 
@@ -906,7 +765,7 @@ class ServerTest {
         val found = c.get("/api/admin/users?q=ASHA") { bearerAuth(ADMIN) }.body<AdminPage<AdminUser>>()
         assertEquals(1, found.total)
         assertEquals("asha@example.com", found.rows.single().email)
-        assertTrue(found.rows.single().credit < 50.0, "a report from her match cost her credit")
+        assertEquals(50.0, found.rows.single().credit, "a report nobody has looked at costs nothing")
         val detail = c.get("/api/admin/users/$aId") { bearerAuth(ADMIN) }
         val text = detail.bodyAsText()
         assertFalse("secret only Ben" in text, "message contents never reach the admin")

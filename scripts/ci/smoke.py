@@ -10,9 +10,10 @@ whole first day of a new user:
   1. pointed at an address where nothing listens, signing up says it can't
      reach Choicky instead of hanging or crashing;
   2. pointed at the real server, creates an account with email and password;
-  3. signs up in five steps (name, birthday, gender, city with location,
-     best effort, and five hobbies) and lands in the app, where Discover
-     asks to be set up; setting it up takes who to meet, looking for,
+  3. signs up in six steps (name, birthday, gender, Mumbai, the area she's
+     around, and five hobbies) and lands on Plans, where a hobby
+     three people here share could happen, and says "I'm in"; Discover
+     asks to be set up, which takes who to meet, looking for,
      religion, four photos through the system photo picker (falling back
      to the API if the picker can't be driven on this image) and three
      prompts, after which the deck shows;
@@ -22,10 +23,12 @@ whole first day of a new user:
   5. "Send a message" opens the chat; a message goes out, the other
      person sees it through the API, and their reply shows up in the app;
      she then asks him to a plan from the chat, and he joins from its card;
-  6. the Plans and Profile tabs open;
+  6. the Plans and Profile tabs open; on the city's map she finds an area by name
+     and posts one of its ideas as it stands; Chores introduces itself once, she asks to come
+     to one and is let in, which shows the place; then puts one up and lets someone in; she says which train she takes, and sees two others on it;
   7. a plan shared as a link: its page leaves the venue out, the link opens
      it in the app, and joining shows the venue, Directions, and sets two
-     reminders; with the app in the background, a message from the match
+     reminders; the people on it talk in its group chat; with the app in the background, a message from the match
      becomes a notification; after a force-stop the app comes back signed in;
   8. with the nudge on and a 1-minute limit, a minute of YouTube makes the
      background check post the screen-time notification;
@@ -61,7 +64,8 @@ def log(msg: str) -> None:
 
 
 def adb(*args: str, check: bool = True) -> str:
-    r = subprocess.run(["adb", *args], capture_output=True, text=True, timeout=180)
+    # The system log holds whatever any app wrote to it, and that isn't always valid text.
+    r = subprocess.run(["adb", *args], capture_output=True, encoding="utf-8", errors="replace", timeout=180)
     if check and r.returncode != 0:
         raise RuntimeError(f"adb {' '.join(args)} failed ({r.returncode}): {r.stdout}{r.stderr}")
     return r.stdout
@@ -255,6 +259,22 @@ def ime_shown() -> bool:
     return "mInputShown=true" in sh("dumpsys input_method", check=False)
 
 
+def emulator_gone() -> bool:
+    """Whether the emulator itself has died, which is a different fault from the app crashing in it."""
+    try:
+        return subprocess.run(["adb", "get-state"], capture_output=True, text=True, timeout=20).stdout.strip() != "device"
+    except subprocess.TimeoutExpired:
+        return True
+
+
+def host_report() -> None:
+    """The machine's own account of a dead emulator: a crash or running out of memory shows here."""
+    print("---- the emulator died; the machine says ----")
+    for cmd in ("free -m", "pgrep -a qemu", "sudo dmesg | grep -i -E 'qemu|emulator|segfault|oom|killed' | tail -n 15"):
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
+        print(f"$ {cmd}\n{(r.stdout + r.stderr).strip() or '(nothing)'}", flush=True)
+
+
 def crashed() -> str:
     crash = adb("logcat", "-d", "-b", "crash", check=False)
     return crash if PKG in crash else ""
@@ -300,6 +320,28 @@ def wait_text(pattern: str, timeout: float = 25) -> ET.Element:
     shot(f"missing_{safe}")
     print_texts()
     raise RuntimeError(f"on-screen text not found: {pattern}")
+
+
+def scroll_to(pattern: str, swipes: int = 14) -> None:
+    """
+    Scrolls down until the text is clear of the bottom edge. Compose lists a node as soon as a
+    sliver of it is laid out, which can be under the gesture bar, where a tap goes to Android.
+    """
+    height = int(re.findall(r"\d+x(\d+)", sh("wm size"))[-1])
+    last = None
+    for _ in range(swipes):
+        hits = find(pattern)
+        if hits:
+            bottom = int(re.findall(r"\d+", hits[-1].get("bounds", ""))[3])
+            # Clear of the gesture bar, or at the end of the page, where it won't come any higher.
+            if bottom < height - 48 or bottom == last:
+                return
+            last = bottom
+        sh(f"input swipe 360 {height * 3 // 4} 360 {height // 3} 250")
+        time.sleep(0.8)
+    shot("missing_scroll")
+    print_texts()
+    raise RuntimeError(f"scrolled to the end without reaching: {pattern}")
 
 
 def adb_text(text: str) -> str:
@@ -404,20 +446,31 @@ def jpeg(seed: int) -> bytes:
 
 
 def make_partner() -> str:
-    """Riya: a complete profile in Pune who wants to meet men. Returns her token."""
+    """Riya: a complete profile in Mumbai who wants to meet men. Returns her token."""
     token = api("POST", "/api/auth/signup", body={"email": HER["email"], "password": HER["password"]})["token"]
     for i in range(4):
         api("POST", "/api/me/photos", token, jpeg=jpeg(10 + i))
     me = api("PUT", "/api/me/profile", token, body={
         "name": HER["name"], "birthDate": "1997-06-02", "gender": "WOMAN", "lookingFor": "RELATIONSHIP",
-        "city": "pune", "hobbies": ["chess", "books", "running", "pottery", "cooking"],
+        "city": "mumbai", "haunts": ["dadar"], "hobbies": ["chess", "books", "running", "pottery", "cooking"],
         "answers": [
-            {"prompt": "host", "text": "Sunday chess at a cafe on FC Road, then dosa."},
+            {"prompt": "host", "text": "Sunday chess at Shivaji Park, then dosa."},
             {"prompt": "swap", "text": "I will teach you to throw a bowl if you teach me openings."},
-            {"prompt": "offline", "text": "A slow 5k at Vetal hill before the city wakes up."},
+            {"prompt": "offline", "text": "A slow 5k on Carter Road before the city wakes up."},
         ],
     })
     api("PUT", "/api/me/filters", token, body={**me["filters"], "genders": ["MAN"]})
+    return token
+
+
+def make_third() -> str:
+    """Kabir: a short profile, for Plans. With him, three people in Mumbai share chess, books and running."""
+    token = api("POST", "/api/auth/signup", body={"email": f"kabir.{STAMP}@example.com", "password": "gambit2026dadar"})["token"]
+    api("PUT", "/api/me/profile", token, body={
+        "name": "Kabir", "birthDate": "1996-01-15", "gender": "MAN", "city": "mumbai",
+        "hobbies": ["chess", "books", "running"], "answers": [],
+    })
+    api("PUT", "/api/sparks/chess", token, body={"on": True})
     return token
 
 
@@ -438,7 +491,7 @@ def next_step(title: str) -> None:
 
 
 def signup_profile() -> None:
-    """Sign-up's five steps (name, birthday, gender, city, hobbies), ending on Discover's set-up card."""
+    """Sign-up's five steps (name, birthday, gender, city, hobbies), ending on Plans."""
     wait_text(r"What.s your first name\?")
     shot("03_name")
     type_into(ME["name"])
@@ -449,17 +502,13 @@ def signup_profile() -> None:
     wait_text(r"You.re \d+\.")
     next_step(r"Which best describes you\?")
     tap_text(r"Man")
-    next_step(r"Where do you live\?")
-    # Best effort: the emulator's location service varies by image.
-    adb("emu", "geo", "fix", "73.8567", "18.5204", check=False)
-    tap_text(r"Use my location for distance")
-    try:
-        wait_text(r"On\. Rounded to about 1 km\.", timeout=15)
-        log("location: on")
-    except RuntimeError:
-        log("location: none on this emulator; distance falls back to the city centre")
-    tap_text(r"Pune")
+    next_step(r"Which city\?")
+    tap_text(r"Mumbai")
     shot("04_city")
+    next_step(r"Where are you usually around\?")
+    type_into("juhu")
+    tap_text(r"Juhu")
+    shot("04b_areas")
     next_step(r"What do you love doing\?")
     # Hobbies come in six kinds, one kind on screen at a time: tap the kind, then its hobbies.
     for kind, names in (("Mind", ("Chess", "Coding")), ("Learning", ("Books",)), ("Active", ("Running", "Bouldering"))):
@@ -469,13 +518,22 @@ def signup_profile() -> None:
     wait_text(r"5 picked")
     shot("05_hobbies")
     tap_text(r"Finish")
-    # In the app straight away: Plans works, and Discover says what's left to set up.
-    wait_text(r"Set up Discover", timeout=40)
-    shot("06_setup")
+    # In the app straight away, on Plans: nothing is open yet, but Kabir is in for chess.
+    wait_text(r"Open the map", timeout=40)
+    shot("06a_plans_city")
+    scroll_to(r"1 in\. 2 more make a group\.")
+    shot("06_plans_first")
+    tap(find(r"I.m in")[0])  # the first card: the one Kabir is in for
+    wait_text(r"2 in\. One more makes a group\.")
+    shot("06b_spark_in")
+    log("spark: in for chess with Kabir")
 
 
 def discover_until_photos() -> None:
-    """From Discover's set-up card to the photos step: who to meet, what you're looking for, religion."""
+    """From wherever the app opens to the photos step: who to meet, what you're looking for, religion."""
+    tap_text(r"Discover")
+    wait_text(r"Set up Discover", timeout=20)
+    shot("06c_setup")
     tap_text(r"Set up Discover")
     wait_text(r"Who would you like to meet\?")
     tap_text(r"Women")
@@ -536,15 +594,15 @@ def build_profile() -> None:
         log("photos uploaded through the API; restarting so the app loads them")
         sh(f"am force-stop {PKG}")
         launch()
-        wait_text(r"Set up Discover", timeout=40)
+        wait_text(r"Could happen", timeout=40)
         discover_until_photos()
     wait_text(r"4 added", timeout=90)
     shot("07_photos")
     next_step(r"Three prompts")
     answers = [
-        ("A plan I.d host this weekend", "Bouldering at Baner then breakfast"),
+        ("A plan I.d host this weekend", "Bouldering in Powai then breakfast"),
         ("I.ll teach you this if you teach me that", "Chess openings for pottery lessons"),
-        ("My best phone-free hour looks like", "A long run up Vetal hill"),
+        ("My best phone-free hour looks like", "A long run on Marine Drive"),
     ]
     for prompt, answer in answers:
         tap_text(r"Choose a prompt")
@@ -608,7 +666,7 @@ def invite(partner: str) -> None:
     starts = (datetime.now(timezone.utc) + timedelta(days=4)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     venue = "Boulder Box, by the front desk"
     made = api("POST", "/api/plans", partner, body={
-        "hobby": "bouldering", "title": "Bouldering after work", "startsAt": starts, "area": "Baner",
+        "hobby": "bouldering", "title": "Bouldering after work", "startsAt": starts, "area": "Powai",
         "venue": venue, "capacity": 6, "note": "",
     })
     mid = api("GET", "/api/matches", partner)[0]["id"]
@@ -639,7 +697,7 @@ def shared_plan(partner: str) -> None:
     starts = (datetime.now(timezone.utc) + timedelta(days=3)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     venue = "Gate 2, by the chess tables"
     made = api("POST", "/api/plans", partner, body={
-        "hobby": "chess", "title": "Sunday chess in the park", "startsAt": starts, "area": "Koregaon Park",
+        "hobby": "chess", "title": "Sunday chess in the park", "startsAt": starts, "area": "Dadar",
         "venue": venue, "capacity": 6, "note": "",
     })
     pid = made["plan"]["id"]
@@ -667,7 +725,44 @@ def shared_plan(partner: str) -> None:
     if count < before + 2:
         raise RuntimeError(f"joining a plan three days out should set two more reminders; {before} before, {count} after")
     log(f"reminders: two more set for the plan ({count} in all)")
+    group_chat(partner, pid)
     sh("input keyevent 4")  # back to Plans
+
+
+def group_chat(partner: str, pid: str) -> None:
+    """The plan's group chat: he writes, she reads it and answers, and her answer shows up."""
+    tap_text(r"Group chat")
+    wait_text(r"Only people on this plan can read this\..*|Say hello, or how to find you\.")
+    type_into("I will bring a clock")
+    tap_text(r"Send")
+    wait_text(r"I will bring a clock")
+    deadline = time.time() + 15
+    got: list[str] = []
+    while time.time() < deadline and "I will bring a clock" not in got:
+        got = [m["body"] for m in api("GET", f"/api/plans/{pid}/chat", partner)]
+        time.sleep(1)
+    if "I will bring a clock" not in got:
+        raise RuntimeError(f"the group chat line didn't reach the server: {got}")
+    api("POST", f"/api/plans/{pid}/chat", partner, body={"body": "Look for the green umbrella"})
+    wait_text(r"Look for the green umbrella", timeout=30)
+    shot("18_group_chat")
+    log("group chat: sent and received")
+    sh("input keyevent 4")  # back to the plan
+
+
+def report_sheet() -> None:
+    """From the chat's profile: reporting asks what it's about before anything is sent. Backs out again."""
+    tap_text(r"Profile")
+    scroll_to(rf"Report or block {HER['name']}")
+    tap_text(rf"Report or block {HER['name']}")
+    tap_text(r"Report")
+    wait_text(r"Harassment or threats")
+    shot("12d_report")
+    tap_text(r"Harassment or threats")
+    wait_text(r"Send our conversation")
+    shot("12e_report_details")
+    tap_text(r"Close")
+    gone(r"Send our conversation")
 
 
 def alerts(partner: str) -> None:
@@ -689,15 +784,176 @@ def alerts(partner: str) -> None:
     raise RuntimeError("a message sent while the app was in the background didn't become a notification")
 
 
-def tabs() -> None:
+def a_busy_week(partner: str) -> None:
+    """Four more plans, enough for a few to be picked out. The list stays in date order below them."""
+    from datetime import datetime, timedelta, timezone
+
+    for days, hobby, title, area in (
+        (1, "running", "Slow 5k and chai", "Worli"), (2, "pottery", "First bowl at the wheel", "Sion"),
+        (5, "books", "Swap a book you finished", "Fort"), (9, "cooking", "Misal, from scratch", "Thane"),
+    ):
+        starts = (datetime.now(timezone.utc) + timedelta(days=days)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        api("POST", "/api/plans", partner, body={
+            "hobby": hobby, "title": title, "startsAt": starts, "area": area, "venue": "Ask for Riya", "capacity": 6, "note": "",
+        })
+
+
+def tabs(partner: str) -> None:
+    a_busy_week(partner)
     sh("input keyevent 4")  # back from the chat to Matches
     wait_text(r"Matches")
     tap_text(r"Plans")
-    wait_text(r"Plans")
+    wait_text(r"For you")
+    wait_text(r"One of your matches is going")
+    time.sleep(1.5)
     shot("13_plans")
+    sh("input swipe 360 1200 360 500 300")
+    time.sleep(1)
+    shot("13a_plans_week")
+    sh("input swipe 360 500 360 1300 200")
+    time.sleep(1)
+    tap_text(r"Host a plan")
+    wait_text(r"Post")
+    shot("13b_host")
+    # Turning the phone rebuilds the screen: what's been filled in has to still be there.
+    tap_text(r"Use .*")
+    title = lambda: next((n.get("text") or "" for n in fields(dump())), "")
+    before = title()
+    if len(before) < 8:
+        raise RuntimeError(f"the suggested title didn't fill the field: {before!r}")
+    sh("settings put system accelerometer_rotation 0")
+    for turn in (1, 0):
+        sh(f"settings put system user_rotation {turn}")
+        time.sleep(4)
+    wait_text(r"Post")
+    if title() != before:
+        raise RuntimeError(f"turning the phone lost the title: {before!r} became {title()!r}")
+    log("hosting: the form survives turning the phone")
+    sh("input keyevent 4")
+    wait_text(r"Your plans")
     tap_text(r"Profile")
     wait_text(r"Edit profile")
     shot("14_profile")
+
+
+def atlas(partner: str) -> None:
+    """The city's map: an area found by name, and one of its ideas posted as it stands."""
+    tap_text(r"Plans")
+    tap_text(r"Open the map")
+    wait_text(r"This month")
+    time.sleep(1.5)
+    shot("19_map")
+    # Dragged about and opened again: every one of these draws the coast afresh.
+    for _ in range(3):
+        for x1, y1, x2, y2 in ((500, 420, 200, 560), (200, 560, 520, 400), (360, 380, 360, 600), (360, 600, 360, 420)):
+            sh(f"input swipe {x1} {y1} {x2} {y2} 350")
+        wait_text(r"This month")
+        sh("input keyevent 4")
+        tap_text(r"Open the map")
+        wait_text(r"This month")
+    log("map: dragged about and reopened three times")
+    type_into("prithvi")
+    tap_text(r"Juhu")
+    wait_text(r"Host here")
+    time.sleep(1.5)
+    shot("19a_area")
+    scroll_to(r"Host this")
+    tap_text(r"Host this")
+    wait_text(r"Post")
+    shot("19b_idea")
+    tap_text(r"Post")
+    wait_text(r"Group chat", timeout=30)
+    hosted = [p for p in api("GET", "/api/plans", partner) if p.get("place") == "juhu"]
+    if len(hosted) != 1 or hosted[0].get("km") is None:
+        raise RuntimeError(f"the idea should be a plan in Juhu, with how far it is: {hosted}")
+    log(f"map: posted {hosted[0]['title']!r}, {hosted[0]['km']} km from Riya")
+    sh("input keyevent 4")
+    sh("input keyevent 4")
+    wait_text(r"Open the map")
+
+
+def chores(partner: str, third: str) -> None:
+    """Chores: the introduction, asking to come to one and being let in, then putting one up and letting someone in."""
+    from datetime import datetime, timedelta, timezone
+
+    # Tomorrow at ten, UTC: the daytime both for the emulator and for a server on Indian time, whenever this runs.
+    ten = (datetime.now(timezone.utc) + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0).isoformat().replace("+00:00", "Z")
+    place = "Vaishali, the table by the door"
+    cid = api("POST", "/api/chores", partner, body={
+        "kind": "CAFE", "startsAt": ten, "minutes": 15, "area": "Bandra West", "place": "bandra", "venue": place, "note": "Waiting for the bank to open",
+    })["chore"]["id"]
+    tap_text(r"Chores", settle=2.6)
+    shot("20_chores_intro_story")
+    wait_text(r"Only a yes shows the place", timeout=30)
+    time.sleep(1.5)
+    shot("21_chores_intro")
+    tap_text(r"See what.s up")
+    wait_text(r"What are you doing anyway\?")
+    wait_text(r"Café wait")
+    time.sleep(1.5)
+    shot("22_chores")
+    tap_text(r"Waiting for the bank to open|.*Waiting for the bank to open.*")
+    wait_text(r"Ask to come")
+    if find(rf".*{place}.*"):
+        raise RuntimeError("the place showed before she was let in")
+    type_into("I am at the bank too")
+    shot("23_chore")
+    tap_text(r"Ask to come")
+    wait_text(r"Take it back")
+    me = api("GET", f"/api/chores/{cid}", partner)["requests"][0]["who"]["id"]
+    api("POST", f"/api/chores/{cid}/answer", partner, body={"user": me, "yes": True})
+    # Her screen finds out by itself.
+    wait_text(re.escape(place), timeout=30)
+    time.sleep(1.5)
+    shot("24_chore_in")
+    sh("input keyevent 4")
+    wait_text(r"What are you doing anyway\?")
+
+    tap_text(r"Post a chore")
+    wait_text(r"Not up yet")
+    tap_text(r"Market run")
+    if find(r"Today"):  # late in the evening, tomorrow is all it offers
+        tap_text(r"Tomorrow")
+    wait_text(r"Tomorrow, 10:00 am")
+    scroll_to(r"Everyone who sees it sees the area.*")
+    type_into("shivaji park", 0)  # by another of its names
+    tap_text(r"Dadar")
+    type_into("The gate by the flower stalls", 0)
+    shot("25_post_chore")
+    scroll_to(r"Put it up")
+    tap_text(r"Put it up")
+    wait_text(r"Nobody yet\. We.ll tell you the moment someone asks\.", timeout=30)
+    mine = next(c for c in api("GET", "/api/chores", partner)["open"] if c["place"] == "dadar")
+    api("POST", f"/api/chores/{mine['id']}/ask", partner, body={"note": "I need tomatoes anyway"})
+    wait_text(r"1 asking", timeout=30)  # her screen finds out by itself
+    scroll_to(r"Yes, come")
+    shot("26_chore_asking")
+    tap_text(r"Yes, come")
+    wait_text(r"Coming", timeout=30)
+    got = api("GET", f"/api/chores/{mine['id']}", partner)["chore"]
+    if got["status"] != "IN" or got.get("venue") != "The gate by the flower stalls":
+        raise RuntimeError(f"saying yes in the app didn't let her in: {got}")
+    log("chores: asked and let in; put one up and let someone in")
+    sh("input keyevent 4")
+    wait_text(r"What are you doing anyway\?")
+    shot("27_chores_yours")
+
+    scroll_to(r"Same train")
+    tap_text(r"Same train")
+    wait_text(r"Say which train you take.*")
+    tap_text(r"Western line")
+    scroll_to(r"Add this train")
+    tap_text(r"Add this train")
+    wait_text(r"Just you so far", timeout=20)
+    for token in (partner, third):
+        api("PUT", "/api/commutes", token, body={"line": "wr", "towards": 0, "slot": 17, "on": True})
+    sh("input keyevent 4")
+    scroll_to(r"Same train")
+    tap_text(r"Same train")
+    wait_text(r"2 others take it", timeout=20)
+    shot("28_same_train")
+    log("trains: three on the 8:30")
+    sh("input keyevent 4")
 
 
 def nudge_check() -> None:
@@ -787,7 +1043,18 @@ def full_run() -> None:
     sh("input keyevent 4")  # back to the welcome
     wait_text(r"I have an account")
 
+    # The way back in for someone who forgot their password. This server can't send email, and says so.
+    tap_text(r"I have an account")
+    wait_text(r"Welcome back")
+    tap_text(r"Forgot your password\?")
+    wait_text(r"Email me a code")
+    shot("01b_forgot")
+    sh("input keyevent 4")
+    sh("input keyevent 4")
+    wait_text(r"I have an account")
+
     partner = make_partner()
+    third = make_third()
     log(f"the real server at {APP_SERVER}")
     launch(server=APP_SERVER)
     tap_text(r"Create account", timeout=40)
@@ -799,7 +1066,10 @@ def full_run() -> None:
     build_profile()
     match_and_chat(partner)
     invite(partner)
-    tabs()
+    report_sheet()
+    tabs(partner)
+    atlas(partner)
+    chores(partner, third)
     shared_plan(partner)
     alerts(partner)
 
@@ -865,12 +1135,16 @@ if __name__ == "__main__":
     except Exception as e:  # noqa: BLE001 - report every failure the same way
         ok = False
         print(f"SMOKE FAIL [{PKG}]: {e}", flush=True)
+        if emulator_gone():
+            host_report()
+            sys.exit(1)
         shot("zz_failure")
         anr_report()
     finally:
-        (OUT / "logcat.txt").write_text(adb("logcat", "-d", check=False))
-        trace = crashed()
-        if trace:
-            ok = False
-            print(trace, flush=True)
+        if not emulator_gone():
+            (OUT / "logcat.txt").write_text(adb("logcat", "-d", check=False))
+            trace = crashed()
+            if trace:
+                ok = False
+                print(trace, flush=True)
     sys.exit(0 if ok else 1)

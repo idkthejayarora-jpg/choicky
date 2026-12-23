@@ -19,6 +19,10 @@ class AndroidSocialPrefs(context: Context) : SocialPrefs {
         get() = prefs.getString("server", null)
         set(value) = put("server", value)
 
+    override var choresSeen: Boolean
+        get() = prefs.getBoolean("chores_seen", false)
+        set(value) = prefs.edit().putBoolean("chores_seen", value).apply()
+
     private fun put(key: String, value: String?) {
         prefs.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
     }

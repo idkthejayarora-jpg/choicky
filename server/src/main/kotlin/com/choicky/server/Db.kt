@@ -32,18 +32,31 @@ data class DbUrl(val jdbc: String, val user: String?, val password: String?) {
 }
 
 class Db(private val ds: DataSource) : AutoCloseable {
+    /** Called after a transaction commits, with everyone it [Tx.tell]s: they have news. Must return at once. */
+    @Volatile var onNews: ((Set<UUID>) -> Unit)? = null
+
     override fun close() {
         (ds as? AutoCloseable)?.close()
     }
 
-    fun <T> tx(block: Tx.() -> T): T = ds.connection.use { c ->
-        c.autoCommit = false
-        try {
-            Tx(c).block().also { c.commit() }
-        } catch (e: Throwable) {
-            c.rollback()
-            throw e
+    fun <T> tx(block: Tx.() -> T): T {
+        val told: Set<UUID>
+        val result = ds.connection.use { c ->
+            c.autoCommit = false
+            try {
+                val tx = Tx(c)
+                tx.block().also {
+                    c.commit()
+                    told = tx.told
+                }
+            } catch (e: Throwable) {
+                c.rollback()
+                throw e
+            }
         }
+        // Only now: news of something that was rolled back would be news of nothing.
+        if (told.isNotEmpty()) onNews?.invoke(told)
+        return result
     }
 
     fun migrate() = tx {
@@ -110,6 +123,13 @@ class Db(private val ds: DataSource) : AutoCloseable {
 }
 
 class Tx(val c: Connection) {
+    internal val told = LinkedHashSet<UUID>()
+
+    /** [user] has news from this transaction, once it commits. */
+    fun tell(user: UUID) {
+        told += user
+    }
+
     fun update(sql: String, vararg args: Any?): Int = prepare(sql, args).use { it.executeUpdate() }
 
     fun <T> query(sql: String, vararg args: Any?, map: (ResultSet) -> T): List<T> = prepare(sql, args).use { st ->
@@ -360,5 +380,144 @@ private val MIGRATIONS = listOf(
     // the plan is later deleted along with its host's account.
     """
     ALTER TABLE messages ADD COLUMN plan_id uuid REFERENCES plans(id) ON DELETE SET NULL
+    """.trimIndent(),
+    // 8: moderation. An account can be suspended (out, everywhere) or held (out of Discover until
+    // someone looks), and reports carry what they're about and what was decided. An email that was
+    // suspended and then deleted stays out, kept only as a hash.
+    """
+    ALTER TABLE users ADD COLUMN suspended_at timestamptz;
+    ALTER TABLE users ADD COLUMN suspended_for text;
+    ALTER TABLE users ADD COLUMN held_at timestamptz;
+    ALTER TABLE reports ADD COLUMN kind text NOT NULL DEFAULT 'OTHER';
+    ALTER TABLE reports ADD COLUMN met boolean NOT NULL DEFAULT false;
+    ALTER TABLE reports ADD COLUMN chat jsonb;
+    ALTER TABLE reports ADD COLUMN status text NOT NULL DEFAULT 'OPEN';
+    ALTER TABLE reports ADD COLUMN resolved_at timestamptz;
+    ALTER TABLE reports ADD COLUMN note text;
+    CREATE INDEX reports_open ON reports(reported) WHERE status = 'OPEN';
+    CREATE TABLE banned_emails (
+        email_hash text PRIMARY KEY,
+        at timestamptz NOT NULL
+    )
+    """.trimIndent(),
+    // 9: codes sent by email, to confirm an address or set a new password.
+    """
+    ALTER TABLE users ADD COLUMN email_verified_at timestamptz;
+    CREATE TABLE email_codes (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        purpose text NOT NULL,
+        code_hash text NOT NULL,
+        expires_at timestamptz NOT NULL,
+        attempts int NOT NULL DEFAULT 0,
+        sent_at timestamptz NOT NULL,
+        window_start timestamptz NOT NULL,
+        sends int NOT NULL,
+        PRIMARY KEY (user_id, purpose)
+    )
+    """.trimIndent(),
+    // 10: a pass comes round again after a while; an unmatch never does ([closed]). Passes on someone
+    // who had liked back are indistinguishable from old unmatches, so those stay closed too.
+    // Plus sparks ("I'm in" for a hobby nobody is hosting) and each plan's group chat.
+    """
+    ALTER TABLE swipes ADD COLUMN closed boolean NOT NULL DEFAULT false;
+    UPDATE swipes s SET closed = true WHERE NOT s.liked
+        AND EXISTS (SELECT 1 FROM swipes o WHERE o.from_id = s.to_id AND o.to_id = s.from_id AND o.liked);
+    CREATE INDEX swipes_from_time ON swipes(from_id, created_at);
+    CREATE TABLE sparks (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        hobby text NOT NULL,
+        created_at timestamptz NOT NULL,
+        answered_at timestamptz,
+        answered_by uuid REFERENCES plans(id) ON DELETE SET NULL,
+        PRIMARY KEY (user_id, hobby)
+    );
+    CREATE INDEX sparks_hobby ON sparks(hobby, created_at);
+    CREATE TABLE plan_messages (
+        id bigserial PRIMARY KEY,
+        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        sender uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        body text NOT NULL,
+        created_at timestamptz NOT NULL
+    );
+    CREATE INDEX plan_messages_plan ON plan_messages(plan_id, id)
+    """.trimIndent(),
+    // 11: what the launch gates count (AdminStore.gates): whether someone joined a plan that was
+    // picked out for them (null when nothing was), and each time a spark reached a group.
+    """
+    ALTER TABLE plan_members ADD COLUMN picked boolean;
+    CREATE TABLE spark_groups (
+        id bigserial PRIMARY KEY,
+        city text NOT NULL,
+        hobby text NOT NULL,
+        ready_at timestamptz NOT NULL,
+        answered_at timestamptz,
+        plan_id uuid REFERENCES plans(id) ON DELETE SET NULL
+    );
+    CREATE INDEX spark_groups_open ON spark_groups(city, hobby) WHERE answered_at IS NULL
+    """.trimIndent(),
+    // 12: chores, as small short plans people are let into (ChoreStore), and where phones can be
+    // told there's news (PushStore), hung off the session so signing out forgets it.
+    """
+    ALTER TABLE plans ADD COLUMN kind text NOT NULL DEFAULT 'PLAN';
+    ALTER TABLE plans ADD COLUMN minutes int;
+    ALTER TABLE plans ADD COLUMN chore text;
+    ALTER TABLE plans ADD COLUMN lat double precision;
+    ALTER TABLE plans ADD COLUMN lng double precision;
+    CREATE INDEX plans_chores ON plans(city, starts_at) WHERE kind = 'CHORE';
+    CREATE TABLE plan_requests (
+        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        note text NOT NULL DEFAULT '',
+        status text NOT NULL DEFAULT 'ASKED',
+        created_at timestamptz NOT NULL,
+        answered_at timestamptz,
+        PRIMARY KEY (plan_id, user_id)
+    );
+    CREATE INDEX plan_requests_user ON plan_requests(user_id, status);
+    CREATE TABLE chore_after (
+        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        other_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        came boolean NOT NULL,
+        again boolean NOT NULL,
+        at timestamptz NOT NULL,
+        PRIMARY KEY (plan_id, user_id, other_id)
+    );
+    CREATE TABLE stood_up (
+        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        by_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        at timestamptz NOT NULL,
+        PRIMARY KEY (plan_id, user_id, by_id)
+    );
+    CREATE INDEX stood_up_user ON stood_up(user_id, at);
+    CREATE TABLE push_tokens (
+        token text PRIMARY KEY,
+        session_hash text NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        at timestamptz NOT NULL
+    );
+    CREATE INDEX push_tokens_user ON push_tokens(user_id)
+    """.trimIndent(),
+    // 13: Delhi and Mumbai. Where people are usually around and where plans are, as areas of a
+    // city (World in core); who's waiting for a city that isn't open; and who takes the same train.
+    """
+    ALTER TABLE profiles ADD COLUMN haunts text[] NOT NULL DEFAULT '{}';
+    ALTER TABLE plans ADD COLUMN place text;
+    CREATE TABLE waitlist (
+        user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        city text NOT NULL,
+        created_at timestamptz NOT NULL,
+        told_at timestamptz
+    );
+    CREATE TABLE commutes (
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        line text NOT NULL,
+        towards int NOT NULL,
+        slot int NOT NULL,
+        created_at timestamptz NOT NULL,
+        PRIMARY KEY (user_id, line, towards, slot)
+    );
+    CREATE INDEX commutes_train ON commutes(line, towards, slot)
     """.trimIndent(),
 )
