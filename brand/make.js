@@ -4,12 +4,12 @@
 //
 // It comes in two versions:
 //   the logo     flat, no glow: app icon, favicon, site header, in the app, notifications
-//   the glow     the lit ring blooms: the film's ending and the animation on the site
+//   the glow     the lit ring blooms: the film's ending, and the app's opening
 //
 //   node brand/make.js
 //
 // writes brand/ (SVGs and PNGs for stores and press), web/site/favicon.svg, mark.svg and
-// icon-192/512.png, web/pages/glowmark.html (the site's animated mark), and the app's
+// icon-192/512.png, and the app's
 // ic_launcher_foreground/background/monochrome.xml and ic_stat_choicky.xml.
 // PNGs need Playwright (Chromium). docs/brand.md says how the mark is meant to be used.
 const fs = require("fs");
@@ -99,11 +99,6 @@ out("brand/choicky-icon.svg", iconSvg(true));
 out("brand/choicky-icon-square.svg", iconSvg(false));
 out("web/site/favicon.svg", iconSvg(true));
 out("web/site/mark.svg", logoSvg());
-{
-  const g = glow("gm");
-  out("web/pages/glowmark.html", `<svg class="glowmark" viewBox="${GLOW_BOX}" aria-hidden="true" focusable="false"><defs>${g.defs}</defs>
-  ${g.body}</svg>\n`);
-}
 
 // ---------------------------------------------------------------- Android: the logo
 const vec = (w, body, note) => `<?xml version="1.0" encoding="utf-8"?>

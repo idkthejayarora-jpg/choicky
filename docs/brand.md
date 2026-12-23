@@ -29,13 +29,13 @@ header and footer, notifications, and anywhere in the app's screens.
 bright side; the shadow ring is drawn plainly where it stands alone, and goes
 soft, out of focus, where it passes inside the lit ring and merges into its
 light; the overlap fills with light. It belongs where there's room and time
-for it: the end of the film, the animated mark at the end of the home page,
+for it: the end of the film,
 and the app's opening and welcome screen (drawn in Compose by
 `Mark.kt`, to the same recipe). Don't
 use it small (under about 120px wide the glow turns to mud) or on light
 backgrounds (a glow needs the dark).
 
-## The app
+## The app and the site
 
 Plain on purpose. The logo is the one thing that glows; the app around it is a dark room with
 the light on what you can do.
@@ -56,6 +56,11 @@ second), a match, a yes stamped on a chore, and the introduction to Chores.
 **For anyone drawing here:** whatever moves is read while drawing (`graphicsLayer { }`,
 `drawBehind { }`), never while composing. The kit is `ui/components/Kit.kt`; the clock and the
 calendar are `TimeDial.kt`; the clock's sums are `ClockFace` in `core`, with tests.
+
+**The site** (`web/`) follows the same table. It shows what the app does by doing it: the home
+page opens on the app's map, read from the app's own source by `web/pages/city.py`, and Chores is
+its clock, which you can turn. It says only what the app has, and nothing it shows is invented
+without saying so.
 
 ### The clock
 
@@ -104,7 +109,6 @@ The drawing is in `ui/components/Paper.kt`; the introduction in `ui/screens/Chor
 | `brand/png/choicky-icon-512.png` | Google Play's icon |
 | `brand/png/*-1024.png` | The above as PNGs, for press and decks |
 | `web/site/favicon.svg`, `mark.svg`, `icon-192.png`, `icon-512.png` | The site |
-| `web/pages/glowmark.html` | The site's animated glow (inlined by `web/pages/make.py`) |
 | `app/src/main/res/drawable/ic_launcher_*.xml`, `ic_stat_choicky.xml` | The app icon, its themed (one-colour) layer, and the notification icon |
 
 ## Colour
@@ -112,13 +116,13 @@ The drawing is in `ui/components/Paper.kt`; the introduction in `ui/screens/Chor
 The mark's light is soft peach and cream, from the brand's browns: hot `#FFF4E8`,
 gold `#F7DCC0`, peach `#EBC7A3`, tan `#D2AC87`, sand `#B8987A`, dusk `#8C7360`.
 The rest of the brand is the room it lights: `#171615` `#38312B` `#655447`
-`#9A8068` `#CDB69A` `#F1E6D5`. The app's accent is the mark's peach; the website's is sand.
+`#9A8068` `#CDB69A` `#F1E6D5`. The accent, in the app and on the site, is the mark's peach.
 
 ## Using it
 
 - Keep clear space around it of at least half a ring's radius.
 - Next to the name, the rings are about as tall as the cap height plus a third,
-  and the name is set in Inter Display Bold.
+  and the name is set in Instrument Serif, as in the header of the site.
 - Don't recolour it, outline it, separate the rings, swap which one is lit, or
   put the glow on a light background.
 - On light backgrounds, use the one-colour ink version.

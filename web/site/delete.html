@@ -5,119 +5,47 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Delete your Choicky account</title>
   <meta name="description" content="Delete your Choicky account and everything in it, without the app.">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#0f0f0e">
   <meta name="robots" content="noindex">
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
-  <style>
-    @font-face { font-family: "Instrument Serif"; src: url("/type/instrument_serif.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-    @font-face { font-family: "Inter"; src: url("/fonts/inter_regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
-    @font-face { font-family: "Inter"; src: url("/fonts/inter_medium.otf") format("opentype"); font-weight: 500; font-display: swap; }
-    @font-face { font-family: "Inter"; src: url("/fonts/inter_semibold.otf") format("opentype"); font-weight: 600; font-display: swap; }
-    @font-face { font-family: "Inter Display"; src: url("/fonts/inter_display_bold.otf") format("opentype"); font-weight: 700; font-display: swap; }
-
-    /* The same black, white and glass as the landing page; red only on the one destructive button. */
-    :root {
-      --ink: #f1e6d5; --ink2: rgba(241,230,213,.72); --ink3: rgba(241,230,213,.52); --hair: rgba(205,182,154,.14);
-      --blue: #cdb69a; --red: #c4463e; --green: #7fcf8e; --amber: #e8a867;
-      --text: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-      --display: "Inter Display", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-    }
-    * { box-sizing: border-box; margin: 0; }
-    html { background: #0c0b0a; color-scheme: dark; }
-    body { font-family: var(--text); color: var(--ink); line-height: 1.5; letter-spacing: -0.011em; min-height: 100vh;
-      -webkit-font-smoothing: antialiased; background: #0c0b0a; }
-    body::before { content: ""; position: fixed; inset: -10% -10% auto; height: 80vh; z-index: -1; pointer-events: none;
-      background: radial-gradient(70% 55% at 8% -8%, rgba(154,128,104,.26), rgba(101,84,71,.08) 45%, transparent 70%); }
-    a { color: inherit; text-decoration: none; }
-    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 8px; }
-    ::selection { background: #cdb69a; color: #171615; }
-
-    main { max-width: 600px; margin: 0 auto; padding: 28px 22px 80px; }
-    .back { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--ink2); padding: 8px 14px 8px 10px;
-      border-radius: 999px; transition: color .2s, background .2s; }
-    .back:hover { color: var(--ink); background: rgba(241,230,213,.06); }
-    .back svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-    .eyebrow { display: flex; width: fit-content; align-items: center; gap: 10px; margin-top: 44px; font-size: 12px; font-weight: 600;
-      letter-spacing: .18em; text-transform: uppercase; color: var(--ink3); }
-    .eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #cdb69a; box-shadow: 0 0 12px rgba(205,182,154,.7); }
-    h1 { font: 400 clamp(48px, 9vw, 72px)/1.0 "Instrument Serif", Georgia, serif; letter-spacing: -0.012em; margin: 16px 0 14px; color: var(--ink); }
-    .lede { color: var(--ink2); font-size: 17px; }
-    .lede b { color: var(--ink); font-weight: 600; }
-
-    .glass { position: relative; isolation: isolate; border-radius: 28px; margin-top: 22px; padding: 24px;
-      background: linear-gradient(160deg, rgba(241,230,213,.075), rgba(241,230,213,.02) 60%);
-      -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
-      box-shadow: inset 0 1px 0 rgba(241,230,213,.10), 0 30px 60px -30px rgba(0,0,0,.9); }
-    .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
-      background: linear-gradient(160deg, rgba(241,230,213,.34), rgba(241,230,213,.06) 40%, rgba(241,230,213,.14));
-      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
-    h2 { font: 600 19px/1.3 var(--display); letter-spacing: -0.02em; margin-bottom: 12px; }
-    ul { list-style: none; padding: 0; display: grid; gap: 10px; }
-    li { position: relative; padding-left: 22px; color: var(--ink2); font-size: 15px; }
-    li::before { content: ""; position: absolute; left: 4px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: rgba(241,230,213,.5); }
-    .small { font-size: 14px; color: var(--ink3); }
-    .glass .small { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--hair); }
-
-    label { display: block; font-size: 12px; font-weight: 600; color: var(--ink3); text-transform: uppercase; letter-spacing: .14em; margin: 18px 0 8px; }
-    label:first-of-type { margin-top: 6px; }
-    input { width: 100%; font: 400 17px var(--text); color: var(--ink); background: rgba(241,230,213,.05); border: 0;
-      border-radius: 16px; padding: 15px 16px; outline: none; box-shadow: inset 0 0 0 1px rgba(241,230,213,.12); transition: box-shadow .2s, background .2s; }
-    input::placeholder { color: rgba(241,230,213,.28); }
-    input:focus { background: rgba(241,230,213,.08); box-shadow: inset 0 0 0 1px rgba(241,230,213,.6); }
-    button { width: 100%; margin-top: 20px; font: 600 16px/1 var(--text); padding: 17px; border-radius: 999px; border: 0; cursor: pointer;
-      color: #fff; background: var(--red); box-shadow: 0 10px 30px -12px rgba(255,69,58,.7); transition: transform .15s, opacity .2s; }
-    button:active { transform: scale(.985); }
-    button:disabled { opacity: .45; cursor: default; }
-    .msg { margin-top: 14px; font-size: 15px; min-height: 1.5em; }
-    .msg.err { color: var(--amber); }
-    .done-mark { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 14px;
-      background: rgba(48,209,88,.14); box-shadow: inset 0 0 0 1px rgba(48,209,88,.5); }
-    .done-mark svg { width: 22px; height: 22px; fill: none; stroke: var(--green); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-    .done p { color: var(--ink2); }
-    .hidden { display: none; }
-    .foot { margin-top: 30px; }
-    .foot b { color: var(--ink2); font-weight: 500; }
-    .small a { color: var(--ink2); text-decoration: underline; text-decoration-color: rgba(241,230,213,.3); text-underline-offset: 3px; }
-    .small a:hover { color: var(--ink); }
-  </style>
+  <link rel="stylesheet" href="/legal.css?v=5">
 </head>
 <body>
 <main>
-  <a class="back" href="/"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>Choicky</a>
-  <div class="eyebrow">Account</div>
-  <h1>Delete your account.</h1>
+  <a class="brand" href="/"><img src="/mark.svg" alt="" width="40" height="28">Choicky</a>
+  <h1>Delete your account</h1>
   <p class="lede">You can do this in the app (<b>Profile</b> → <b>Delete account</b>) or here, without the app.</p>
 
-  <section class="glass">
+  <section class="box">
     <h2>What gets deleted</h2>
     <ul>
       <li>Your profile: name, date of birth, gender, city, religion if you gave one, hobbies, prompts and filters</li>
       <li>Your photos, your password and every signed-in session</li>
       <li>Likes and passes you made and received, your matches and every message in them</li>
-      <li>Plans you host (they disappear for everyone who joined), your place in plans you joined, and who you said came to them</li>
+      <li>Plans you host and chores you posted (they disappear for everyone on them), your place in others, and who you said came</li>
+      <li>The areas you said you're usually around, and your trains</li>
       <li>The record behind your hidden matching score</li>
     </ul>
     <p class="small">It happens immediately and can't be undone. Indian law asks us to keep your email address and the dates you joined and left for 180 days; then they're deleted too. Reports you made stay, without your name, so we can still act on them.
       Screen-time data was never on our server; it stays on your phone until you uninstall the app.</p>
   </section>
 
-  <section class="glass" id="step-account">
+  <section class="box" id="step-account">
     <h2>Sign in to confirm</h2>
     <label for="email">Email</label>
     <input id="email" type="email" autocomplete="username" placeholder="you@example.com">
     <label for="password">Password</label>
     <input id="password" type="password" autocomplete="current-password">
-    <button id="delete">Delete my account</button>
+    <button class="danger" id="delete">Delete my account</button>
     <div class="msg" id="msg" role="status" aria-live="polite"></div>
   </section>
 
-  <section class="glass done hidden" id="done">
-    <div class="done-mark"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+  <section class="box done hidden" id="done">
     <h2>Deleted</h2>
     <p>Your Choicky account and everything in it has been deleted.</p>
   </section>
 
-  <p class="small foot">Forgot your password? There's no reset yet. If you're still signed in on your phone, delete from <b>Profile</b> → <b>Delete account</b> in the app. Otherwise, email <a href="mailto:idkthejayarora@gmail.com">idkthejayarora@gmail.com</a> from the address on your account and we'll delete it within 15 days.</p>
+  <p class="small foot">Forgot your password? If you're still signed in on your phone, delete from <b>Profile</b> → <b>Delete account</b> in the app. Otherwise, email <a href="mailto:idkthejayarora@gmail.com">idkthejayarora@gmail.com</a> from the address on your account and we'll delete it within 15 days.</p>
   <p class="small">The registration record we keep for 180 days, and why, is in the <a href="/privacy.html#keep">Privacy Policy</a>.</p>
 </main>
 <script>

@@ -64,7 +64,7 @@ class ServerTest : ServerHarness() {
             assertEquals(HttpStatusCode.OK, font.status)
             assertEquals("font/otf", font.headers["Content-Type"])
             // Safari only plays a video it can fetch in byte ranges.
-            val part = c.get("/img/people.webp") { header(HttpHeaders.Range, "bytes=0-1") }
+            val part = c.get("/img/app-plans.webp") { header(HttpHeaders.Range, "bytes=0-1") }
             assertEquals(HttpStatusCode.PartialContent, part.status)
             assertEquals(2, part.bodyAsBytes().size)
             assertTrue(part.headers[HttpHeaders.ContentRange].orEmpty().startsWith("bytes 0-1/"), part.headers.toString())

@@ -3,173 +3,123 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>How Choicky works · From strangers to regulars</title>
-  <meta name="description" content="Pick what you love, join a small plan in your city, say who came. The people you met come first next time.">
+  <title>How Choicky works</title>
+  <meta name="description" content="Pick what you love, join a small plan near you, say who came. And Chores: company for a café wait, a market run or the train.">
   <link rel="canonical" href="https://choicky-production.up.railway.app/how.html">
-  <meta name="theme-color" content="#0c0b0a">
+  <meta name="theme-color" content="#0f0f0e">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Choicky">
   <meta property="og:url" content="https://choicky-production.up.railway.app/how.html">
-  <meta property="og:title" content="How Choicky works · From strangers to regulars">
-  <meta property="og:description" content="Pick what you love, join a small plan in your city, say who came. The people you met come first next time.">
-  <meta property="og:image" content="https://choicky-production.up.railway.app/video/choicky-film.jpg">
+  <meta property="og:title" content="How Choicky works">
+  <meta property="og:description" content="Pick what you love, join a small plan near you, say who came. And Chores: company for a café wait, a market run or the train.">
+  <meta property="og:image" content="https://choicky-production.up.railway.app/img/og.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
-  <link rel="preload" href="/type/instrument_serif.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/type/inter_regular.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/site.css?v=4">
-  <script src="/liquid-glass.js?v=1" defer></script>
-  <script src="/site.js?v=4" defer></script>
+  <link rel="preload" href="/type/instrument_sans_bold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/site.css?v=5">
+  <script src="/site.js?v=5" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-
   <header class="top">
     <div class="wrap bar">
-      <a class="brand" href="/" aria-label="Choicky, home"><img src="/mark.svg" alt="" width="46" height="32">Choicky</a>
-      <nav class="pages" aria-label="Pages">
-        <a href="/">Home</a>
+      <a class="brand" href="/" aria-label="Choicky, home"><img src="/mark.svg" alt="" width="40" height="28">Choicky</a>
+      <nav aria-label="Pages">
         <a href="/how.html" aria-current="page">How it works</a>
-        <a href="/safety.html">Safety</a>
-        <a href="/get.html">Get the app</a>
+        <a href="/safety.html" class="wide">Safety</a>
       </nav>
-      <a class="btn primary get" href="/get.html">Get the app</a>
-      <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h16M4 15h16"/></svg>Menu</button>
+      <a class="btn" href="/get.html">Get the app</a>
     </div>
   </header>
 
-  <div class="sheet" id="menu" role="dialog" aria-modal="true" aria-label="Menu" hidden>
-    <div class="wrap">
-      <div class="head">
-        <a class="brand" href="/"><img src="/mark.svg" alt="" width="46" height="32">Choicky</a>
-        <button class="menu-btn menu-close" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>Close</button>
-      </div>
-      <nav aria-label="Menu">
-        <ul class="big">
-          <li><a href="/"><span>01</span>Home</a></li>
-          <li><a href="/how.html" aria-current="page"><span>02</span>How it works</a></li>
-          <li><a href="/safety.html"><span>03</span>Safety</a></li>
-          <li><a href="/get.html"><span>04</span>Get the app</a></li>
-        </ul>
-        <div class="rest">
-          <a class="chip" href="/get.html#faq">FAQ</a>
-          <a class="chip" href="/privacy.html">Privacy</a>
-          <a class="chip" href="/terms.html">Terms</a>
-          <a class="chip" href="/guidelines.html">Community guidelines</a>
-          <a class="chip" href="/child-safety.html">Child safety</a>
-          <a class="chip" href="/grievances.html">Contact and grievances</a>
-          <a class="chip" href="/delete.html">Delete your account</a>
-          <a class="chip" href="/licenses.html">Licences</a>
-          <a class="chip" href="https://github.com/idkthejayarora-jpg/choicky">Source code</a>
-        </div>
-      </nav>
-    </div>
-  </div>
-
   <main id="main">
-    <section class="hero" style="padding-bottom:20px">
+    <section class="page-head">
       <div class="wrap">
-        <div class="eyebrow">How it works</div>
-        <h1 style="margin-top:24px">From strangers to <em>regulars.</em></h1>
-        <p class="lede" style="margin-top:26px">Three steps. The last one happens outside. These are the app's real screens.</p>
-      </div>
-    </section>
-
-    <section class="band" style="padding-top:20px">
-      <div class="wrap">
-        <div class="row reveal">
-          <div class="copy">
-            <div class="n">i.</div>
-            <h2>Pick what you <em>love.</em></h2>
-            <p class="lede">Choose five to ten of 48 hobbies, from badminton to birdwatching. They're how people find you, and how you find them. The rarer a hobby you share, the more it counts.</p>
-          </div>
-          <div class="phone"><img src="/img/hobbies.webp?v=2" alt="Choicky's hobby picker, What do you love doing?, with chess, coding, books, running and bouldering picked" width="560" height="1214" loading="lazy" decoding="async"></div>
-        </div>
-        <div class="row flip reveal">
-          <div class="copy">
-            <div class="n">ii.</div>
-            <h2>Join a <em>small</em> plan.</h2>
-            <p class="lede">Plans in your city this week: two to twenty people, built around a hobby, in a public place. Only people going can see the venue. Nothing on? Two people is a plan: host one.</p>
-          </div>
-          <div class="phone"><img src="/img/plans.webp?v=2" alt="Choicky's Plans tab: Thursday bouldering, board games and chai, an easy 5k, wheel-throwing and Sunday chess" width="560" height="1214" loading="lazy" decoding="async"></div>
-        </div>
-        <div class="row reveal">
-          <div class="copy">
-            <div class="n">iii.</div>
-            <h2>Say who <em>came.</em></h2>
-            <p class="lede">Afterwards, tick the people you saw. Nobody sees who ticked whom, and nobody can check themselves in. The people you met come first in Discover next time.</p>
-          </div>
-          <div class="phone"><img src="/img/checkin.webp?v=2" alt="After Thursday bouldering: Who came?, with Meera, Kabir and Neel ticked" width="560" height="1214" loading="lazy" decoding="async"></div>
-        </div>
+        <h1>How it works</h1>
+        <p class="lede">You pick what you love, go to something small near you, and see the same people again. These are the app's real screens, filled in with made-up plans.</p>
       </div>
     </section>
 
     <section class="band" style="padding-top:0">
       <div class="wrap">
-        <div class="head reveal">
-          <div class="eyebrow">What makes it different</div>
-          <h2 style="margin-top:22px">Friendships grow by <em>turning up.</em></h2>
-        </div>
-        <ol class="growth reveal">
-          <li class="glass"><svg viewBox="0 0 120 80" aria-hidden="true"><circle cx="34" cy="40" r="26" fill="none" stroke="#f1e6d5" stroke-width="1.5"/><circle cx="86" cy="40" r="26" fill="none" stroke="#cdb69a" stroke-width="1.5"/></svg><div><div class="k">A shared hobby</div><p>gives you common ground.</p></div></li>
-          <li class="glass"><svg viewBox="0 0 120 80" aria-hidden="true"><clipPath id="g2"><circle cx="40" cy="40" r="26"/></clipPath><circle cx="80" cy="40" r="26" fill="#cdb69a" fill-opacity=".35" clip-path="url(#g2)"/><circle cx="40" cy="40" r="26" fill="none" stroke="#f1e6d5" stroke-width="1.5"/><circle cx="80" cy="40" r="26" fill="none" stroke="#cdb69a" stroke-width="1.5"/></svg><div><div class="k">Showing up</div><p>makes you familiar.</p></div></li>
-          <li class="glass"><svg viewBox="0 0 120 80" aria-hidden="true"><clipPath id="g3"><circle cx="47" cy="40" r="26"/></clipPath><circle cx="73" cy="40" r="26" fill="#cdb69a" fill-opacity=".5" clip-path="url(#g3)"/><circle cx="47" cy="40" r="26" fill="none" stroke="#f1e6d5" stroke-width="1.5"/><circle cx="73" cy="40" r="26" fill="none" stroke="#cdb69a" stroke-width="1.5"/></svg><div><div class="k">Doing it again</div><p>turns familiar into connected.</p></div></li>
-          <li class="glass"><svg viewBox="0 0 120 80" aria-hidden="true"><clipPath id="g4"><circle cx="53" cy="40" r="26"/></clipPath><circle cx="67" cy="40" r="26" fill="#cdb69a" fill-opacity=".7" clip-path="url(#g4)"/><circle cx="53" cy="40" r="26" fill="none" stroke="#f1e6d5" stroke-width="1.5"/><circle cx="67" cy="40" r="26" fill="none" stroke="#cdb69a" stroke-width="1.5"/></svg><div><div class="k">And one day</div><p>they're just your friend.</p></div></li>
-        </ol>
-        <p class="statement reveal" style="margin:clamp(80px,11vw,150px) 0">Success means <em>plans attended,</em> not minutes in the app.</p>
-        <div class="pair reveal">
-          <div class="glass"><h3>Every list ends. <em class="serif">On purpose.</em></h3><p>Discover shows up to 20 people at a time and 30 likes a day, then it stops. There's no endless feed to fall into.</p></div>
-          <div class="glass"><h3>It can't invent <em class="serif">common ground.</em></h3><p>People you've met at plans come first, and people who turn up count for more. But showing up only builds on what you already share. <a class="link" href="https://github.com/idkthejayarora-jpg/choicky/blob/main/docs/matchmaking.md">Every rule is published.</a></p></div>
-        </div>
+        <div class="row"><div class="copy">
+          <h2>Pick what you love.</h2>
+          <p class="lede">Your name, birthday, city, the parts of town you're usually in, and three to ten of 52 hobbies. That's enough for Plans, so you're in within a minute or two.</p>
+          <ul class="facts"><li><b>Rare ones count for more.</b> Two people into calligraphy matter more to each other than two people into films.</li></ul>
+        </div><img class="phone" src="/img/app-hobbies.webp" alt="Sign-up: What do you love doing?, with chess, books, running and cricket picked" width="680" height="1472" loading="lazy" decoding="async"></div>
+        <div class="row flip"><img class="phone" src="/img/app-area.webp" alt="Hauz Khas on the map of Delhi NCR, with what it's known for, and an open mic to host there" width="680" height="1472" loading="lazy" decoding="async"><div class="copy">
+          <h2>Find your part of town.</h2>
+          <p class="lede">Both cities are mapped, right out to their edges, by the names people use. Each area says what it's known for, where people meet, and what you could put on there this month.</p>
+          <ul class="facts"><li><b>Say where you're usually around</b> and everything shows how far it is. Nobody else sees which areas are yours.</li></ul>
+        </div></div>
+        <div class="row"><div class="copy">
+          <h2>Join a plan, or put one on.</h2>
+          <p class="lede">Joining is one tap. Hosting is a day, a time on the clock and a place, and the app has ideas with all of it filled in.</p>
+          <ul class="facts"><li><b>It knows the season.</b> No morning runs in Delhi's winter air, and plans for the rain in Mumbai's.</li><li><b>Everyone going gets a group chat,</b> for running late and which gate.</li></ul>
+        </div><img class="phone" src="/img/app-host.webp" alt="Hosting Blankets at Sunder Nursery: a strip of days, a clock set to 2 pm, and a note to check the AQI" width="680" height="1472" loading="lazy" decoding="async"></div>
+        <div class="row flip"><img class="phone" src="/img/app-came.webp" alt="After Sunday chess at Shivaji Park: Who came?, with Neel and Riya ticked" width="680" height="1472" loading="lazy" decoding="async"><div class="copy">
+          <h2>Say who came.</h2>
+          <p class="lede">Afterwards, tick the people you saw. You count as there when others say so, so nobody can check themselves in, and nobody sees who ticked whom.</p>
+          <ul class="facts"><li><b>People you've met come first,</b> in Discover and in which plans you're shown. That's how strangers turn into the usual lot.</li></ul>
+        </div></div>
+        <div class="row"><div class="copy">
+          <h2>Get to know one of them.</h2>
+          <p class="lede">Discover is for meeting one person rather than a group. It opens once you've added four photos and three short answers, because everyone in it has.</p>
+          <ul class="facts"><li><b>Say what you're here for.</b> If it's new friends, people only looking to date never see you.</li><li><b>Ask a match along.</b> Any plan you're going to can be sent in the chat.</li></ul>
+        </div><img class="phone" src="/img/app-matches.webp" alt="Matches: a new match with Riya, and chats with Kabir, Meera and Neel" width="680" height="1472" loading="lazy" decoding="async"></div>
       </div>
     </section>
 
-    <section class="band" style="padding-top:0">
+    <section class="band day" id="chores">
       <div class="wrap">
-        <div class="row reveal">
-          <div class="copy">
-            <div class="eyebrow">Optional</div>
-            <h2 style="margin-top:20px">A nudge when the feed <em>runs long.</em></h2>
-            <p class="lede">Set a daily limit for social apps if you like. Go past it, and Choicky sends one notification with a plan near you.</p>
-            <ul class="facts">
-              <li><span><b>Off until you turn it on.</b> Choose 30 minutes to 3 hours, and which apps count.</span></li>
-              <li><span><b>Nothing is blocked.</b> At most three notifications a day, half an hour apart.</span></li>
-              <li><span><b>It stays on your phone.</b> Usage is read on the device and never uploaded.</span></li>
-            </ul>
-          </div>
-          <div class="phone"><img src="/img/screentime.webp?v=2" alt="Choicky's screen-time nudge: a one-hour daily limit, and 1 hour 12 minutes on social apps today" width="560" height="1214" loading="lazy" decoding="async"></div>
-        </div>
+        <div class="row"><div class="copy">
+          <h2>Chores: company for the small stuff.</h2>
+          <p class="lede">Something you're doing anyway, for 15 minutes to an hour, today or tomorrow. People ask to come. You look at who they are and say yes or no.</p>
+          <ul class="facts"><li><b>Only a yes shows the place.</b> A no isn't announced; they see that you're sorted.</li><li><b>Always public, always in the daytime.</b> Homes and hotel rooms are refused.</li><li><b>Nobody pays anybody.</b> Asking for money is a reason to report someone, and it's near the top of our list.</li></ul>
+        </div><img class="phone" src="/img/app-asking.webp" alt="A chore you've put up: thirty minutes of laundry, and Meera, 26, asking to come, with No and Yes, come" width="680" height="1472" loading="lazy" decoding="async"></div>
+        <div class="row flip"><img class="phone" src="/img/app-trains.webp" alt="Same train: three trains, each with how many people take it" width="680" height="1472" loading="lazy" decoding="async"><div class="copy">
+          <h2>Same train.</h2>
+          <p class="lede">Your line, your direction, about when. You see how many people here take it, and at three everyone on it is told. It lapses by itself after 45 days.</p>
+        </div></div>
       </div>
     </section>
 
-    <section class="close">
+    <section class="band">
       <div class="wrap">
-        <h2 class="reveal">Your first plan is the hardest. <em>The second feels like home.</em></h2>
-        <div class="ctas reveal"><a class="btn primary" href="/get.html">Find your people</a></div>
+        <div class="row"><div class="copy">
+          <h2>A nudge, if you want one.</h2>
+          <p class="lede">Set a daily limit for social apps, from 30 minutes to 3 hours. Go past it, and Choicky sends one notification with a plan near you.</p>
+          <ul class="facts"><li><b>It's off until you turn it on,</b> and nothing is ever blocked.</li><li><b>It stays on your phone.</b> What you use is never uploaded.</li></ul>
+        </div><img class="phone" src="/img/app-nudge.webp" alt="The screen-time nudge: on, after 1 hour a day, with 1 hour 12 minutes used today" width="680" height="1472" loading="lazy" decoding="async"></div>
+        <div class="head" style="margin-top:clamp(80px,11vw,150px)"><h2>How it decides what you see</h2><p class="lede">By what you share, how near it is, whether people you've met are going, and who turns up. It's all written down, with the numbers. <a href="https://github.com/idkthejayarora-jpg/choicky/blob/main/docs/matchmaking.md">Read the rules.</a></p></div>
+      </div>
+    </section>
+
+    <section class="end">
+      <div class="wrap">
+        <h2>The first one's the hardest. Then you know someone.</h2>
+        <div class="go"><a class="btn" href="/get.html">Get the app</a><span class="small">Free, on Android. Open in Delhi and Mumbai.</span></div>
       </div>
     </section>
   </main>
 
   <footer>
     <div class="wrap">
-      <nav class="rest" aria-label="Everything else">
-        <a class="chip" href="/how.html">How it works</a>
-        <a class="chip" href="/safety.html">Safety</a>
-        <a class="chip" href="/get.html">Get the app</a>
-        <a class="chip" href="/get.html#faq">FAQ</a>
-        <a class="chip" href="/privacy.html">Privacy</a>
-        <a class="chip" href="/terms.html">Terms</a>
-        <a class="chip" href="/guidelines.html">Community guidelines</a>
-        <a class="chip" href="/child-safety.html">Child safety</a>
-        <a class="chip" href="/grievances.html">Contact and grievances</a>
-        <a class="chip" href="/delete.html">Delete your account</a>
-        <a class="chip" href="/licenses.html">Licences</a>
-        <a class="chip" href="https://github.com/idkthejayarora-jpg/choicky">Source code</a>
+      <nav aria-label="Everything else">
+        <a href="/how.html">How it works</a>
+        <a href="/safety.html">Safety</a>
+        <a href="/get.html">Get the app</a>
+        <a href="/get.html#faq">Questions</a>
+        <a href="/guidelines.html">Community guidelines</a>
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+        <a href="/child-safety.html">Child safety</a>
+        <a href="/grievances.html">Contact and grievances</a>
+        <a href="/delete.html">Delete your account</a>
+        <a href="/licenses.html">Licences</a>
+        <a href="https://github.com/idkthejayarora-jpg/choicky">Source code</a>
       </nav>
-      <div class="fine">
-        <span>© <span class="js-year">2026</span> Choicky · Find your people.</span>
-        <span>Inter by Rasmus Andersson, Instrument Serif by the Instrument Serif Project (OFL)</span>
-      </div>
+      <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. The app screens show made-up plans and people.</p>
     </div>
   </footer>
 </body>

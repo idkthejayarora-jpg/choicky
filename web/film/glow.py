@@ -2,7 +2,7 @@
 black, as if from a window at the top left, with a little of the logo's amber low on the right.
 liquid-glass.js paints it into each glass area and bends it through the glass.
 
-    python3 web/pages/glow.py OUT WIDTH HEIGHT [stage|page]
+    python3 web/film/glow.py OUT WIDTH HEIGHT [stage|page]
 
 "stage" (the default) lights from the top left, for the film. "page" sits behind the whole site:
 its light is on the right, so the left column, where the words are, stays dark enough to read.

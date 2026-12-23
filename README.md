@@ -102,19 +102,15 @@ from `server/Dockerfile`: the download page plus the social API
 ```
 railway.json        build server/Dockerfile, health check /healthz
 server/             Ktor + Postgres API; also serves the download page
-web/site/           the site: four pages (Home, How it works, Safety, Get the app) and
-                    the film; everything else (privacy, terms, guidelines, grievances,
-                    delete account, licences) sits in the menu and the footer. The app
-                    links to the legal pages from Profile and sign-up. The download
-                    buttons resolve to the latest release APK
-web/pages/make.py   writes the four pages, which share one header, menu and footer
-web/pages/glow.py   draws the warm glow (img/glow.webp) that the site's glass bends
-web/site/liquid-glass.js
-                    real refracting glass, by DivveFlow (@divwitholly): a WebGL2 canvas
-                    paints a [data-glass-area]'s background and bends it through each
-                    [data-glass] piece inside (falls back to frosted CSS glass)
-web/film/           the 34-second film on the home page; node web/film/render.js
-                    re-renders it (render.js audio re-makes only the sound)
+web/site/           the site: four pages (Home, How it works, Safety, Get the app);
+                    the policies, contact, account deletion and licences are in the
+                    footer. The app links to the policies from Profile and sign-up.
+                    The download button resolves to the latest release APK
+web/pages/make.py   writes the four pages and runs city.py
+web/pages/city.py   reads both cities' maps out of the app's source into city.js
+web/pages/og.js     draws the picture a shared link shows (img/og.jpg)
+web/film/           a 34-second film of an older version of the app, not on the site any
+                    more; node web/film/render.js re-renders it
 brand/              the mark: node brand/make.js draws every version of it, for the
                     app, the site, the film and the stores (see docs/brand.md)
 ```
@@ -148,13 +144,12 @@ To deploy it:
 | `FCM_SERVICE_ACCOUNT` | for push | The Firebase service account's JSON key, whole. Without it, phones hear news from their own check, about every 15 minutes |
 | `ANDROID_CERT_SHA256` | with a permanent key | The SHA-256 fingerprint of the app's signing certificate (and Google Play's, comma-separated), so shared plan links open in the app without asking |
 
-**The site.** Black glass with the brand's warm browns (#171615 to #F1E6D5);
-sand is the accent and everything is checked for contrast on black. It sells
-one feeling, belonging, and never shows invented people, numbers or stories.
-Edit `web/pages/make.py` and run `python3 web/pages/make.py web/site` to change
-the four pages; `site.css` and `site.js` are shared. Headings are set in
-Instrument Serif (SIL Open Font License, in `web/site/type/`); body text is
-Inter as WOFF2, with the app's OTFs as the fallback.
+**The site.** Drawn like the app ([docs/brand.md](docs/brand.md)): flat, one typeface,
+one accent. The home page opens on the app's own map, and Chores is the app's clock, both
+in `site.js`. It never shows invented people, numbers or stories as if they were real: the
+app screens in `img/app-*.webp` are real, filled with made-up plans, and the footer says so.
+Edit `web/pages/make.py` and run `python3 web/pages/make.py web/site` to change the four
+pages. Run it too when the app's areas, train lines or hobbies change.
 
 **Admin console.** Open `https://<your-domain>/admin` on a computer and paste
 `ADMIN_TOKEN`. It shows the server's and database's health, sign-ups,

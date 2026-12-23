@@ -187,7 +187,7 @@
   <div class="fill" id="fade"></div>
 </div>
 
-<script src="../site/liquid-glass.js"></script>
+<script src="liquid-glass.js"></script>
 <script>
 const Q = new URLSearchParams(location.search);
 const V = Q.get("fmt") === "v";
@@ -658,7 +658,7 @@ function frame(t) {
 // What the soundtrack hits (sound.py keeps the same times).
 window.CUES = { sweeps: Object.values(GROUPS).flatMap((g) => g.rows.map((r) => [r[2], r[3]])).concat([[28.7, 1.0]]), flashes: FLASHES.map((f) => f[0]), taps: TAPS.map((x) => x[0]), ticks: TICKS, notif: 3.0, wipe: 18.5, ringDraws: 26.35, shadowCast: 27.45, lens: 28.0 };
 window.DUR = DUR; window.W = W; window.H = H;
-// The glass: liquid-glass.js bends a warm glow (web/pages/glow.py) through every [data-glass].
+// The glass: liquid-glass.js bends a warm glow (web/film/glow.py) through every [data-glass].
 const GLOW = V ? "glow-v.webp" : "glow-h.webp";
 const glass = LiquidGlass.create(stage, { background: GLOW, rim: V ? 36 : 32, shadow: .5, maxDpr: 1 });
 const frames = (n) => new Promise((r) => { const step = () => (n-- > 0 ? requestAnimationFrame(step) : r()); step(); });
