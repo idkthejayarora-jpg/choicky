@@ -51,6 +51,8 @@ p { text-wrap: pretty; }
 .bar nav { display: flex; gap: 26px; }
 .bar nav a { font-size: 16px; font-weight: 600; color: var(--ink2); text-decoration: none; padding: 10px 0; }
 .bar nav a:hover, .bar nav a[aria-current] { color: var(--ink); }
+/* Over the map, where the coast can run behind them. */
+.bar nav a { text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg), 0 0 10px var(--bg); }
 .bar .btn { min-height: 44px; padding: 10px 18px; font-size: 16px; border-radius: 12px; }
 
 footer { border-top: 1px solid var(--line); padding: 44px 0 60px; font-size: 15px; color: var(--ink3); }

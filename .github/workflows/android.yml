@@ -290,7 +290,8 @@ jobs:
           # update for it. "Run workflow" always publishes, and so does anything we can't be sure about.
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             LAST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .target_commitish 2>/dev/null || true)
-            CHANGED=$(gh api "repos/$GITHUB_REPOSITORY/compare/$LAST...$GITHUB_SHA" --jq 'if (.files | length) >= 300 then "app/src/main/" else .files[].filename end' 2>/dev/null || echo app/src/main/)
+            # On an error gh prints the answer it got, so the answer only counts if the call worked.
+            if ! CHANGED=$(gh api "repos/$GITHUB_REPOSITORY/compare/$LAST...$GITHUB_SHA" --jq 'if (.files | length) >= 300 then "app/src/main/" else .files[].filename end' 2>/dev/null); then CHANGED=app/src/main/; fi
             if ! grep -qE '^(app/(src/(main|site|play)/|build\.gradle|proguard)|core/(src/main/|build\.gradle)|gradle/|gradlew|gradle\.properties|build\.gradle|settings\.gradle)' <<<"$CHANGED"; then
               echo "::notice title=No new app::Nothing in the app has changed since the last release ($LAST), so there's nothing to publish."
               exit 0
