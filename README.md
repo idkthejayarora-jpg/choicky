@@ -4,17 +4,24 @@
 
 Choicky is an Android app for meeting people through hobbies: a mix of a
 hobby-first dating and friends app and a local plans app. It has a quiet,
-dark, iOS-style interface: system grays, one blue accent, no gradients.
+dark interface: warm black glass, cream text and one sand accent.
 
-- **Your profile.** Email and password, then a short builder: name,
-  birthday, gender, who you want to meet, what you're looking for,
-  religion (optional), city, **4 to 6 photos**, **5 to 10 hobbies** and
-  **3 prompts**. Nobody appears in Discover until all of it is done.
+**Launching it:** [LAUNCH.md](LAUNCH.md) is the plan: what's ready, what only
+the owner can do, and in what order.
+
+- **Your profile.** Email and password, then five questions (name, birthday,
+  gender, city and **3 to 10 hobbies**) and you're in, on Plans. Discover asks
+  the rest when you open it: who you want to meet, what you're looking for,
+  religion (optional), **4 to 6 photos** and **3 prompts**. Nobody appears in
+  Discover until all of it is done.
 - **Discover.** A swipe deck. Drag a card right to like, left to pass, or
   use the buttons; tap a photo's edges to flip through photos, or its
   lower part for the whole profile. People who share your hobbies come
   first, and a rare shared hobby (pottery) counts for more than a common
-  one (cafés). Thirty likes a day; passing is never limited.
+  one (cafés), and the deck doesn't deal the same hobby in a row. A card may say
+  one true thing about the two of you ("You're two of 4 people here into
+  pottery"). Thirty likes a day; passing is never limited, the last pass can be
+  taken back, and people you passed come round again after 45 days.
 - **Filters.** Who you want to meet, age, distance, what they're looking
   for and religion. Filters apply both ways: you only see people whose own
   filters include you.
@@ -23,7 +30,13 @@ dark, iOS-style interface: system grays, one blue accent, no gradients.
 - **Plans.** Small plans in your city this week (a Thursday climb, a Sunday
   chess table). Join one, or host your own for 2 to 20 people. The venue
   is only shown to people who join. Women can host **women-only plans**,
-  which only women can see or join.
+  which only women can see or join. When there are many, a few are picked for
+  you with the reason ("Someone you've met is going"). People on a plan have a
+  **group chat**.
+- **Sparks.** For a hobby people here share and nobody is hosting, say "I'm in".
+  At three there's a group, everyone in is told, and someone picks a time.
+- **Passport.** A stamp for each hobby you turned up for, from plans other
+  people saw you at. No points, no streak, and only you see it.
 - **Who came?** After a plan starts, everyone on it ticks who they saw.
   People who turn up rank higher in Discover, people met at a plan rank
   near the top ("Met at Thursday bouldering"), and a match made with
@@ -60,11 +73,13 @@ always links to the newest one.
 1. Open the repo's **Actions** tab and pick the latest green **Build APK**
    run.
 2. Download the **`choicky-apk`** artifact (a zip).
-3. Install `apk/debug/app-debug.apk` on your phone. Allow "install unknown
+3. Install `apk/site/debug/app-site-debug.apk` on your phone. Allow "install unknown
    apps" for your browser or file manager when Android asks.
 
-`apk/release/` holds a release build. It is only **signed**, and so
-installable, once you add a signing key. See *Signing* below. The
+`apk/site/release/` holds the release build the website offers, and
+`bundle/playRelease/` the bundle for Google Play. Without your signing key (see
+*Signing* below) the APK is signed with a key made for that one build, so the
+next one can't install over it; `signing.txt` says which it was. The
 **`smoke-screens`** artifact has screenshots from an emulator run of the
 real app.
 
@@ -126,7 +141,9 @@ To deploy it:
 |---|---|---|
 | `DATABASE_URL` | for the API | The Railway reference to Postgres |
 | `APP_TIMEZONE` | optional | When "today" starts for the daily like limit. Default `Asia/Kolkata` |
-| `ADMIN_TOKEN` | optional | Opens the admin console at `/admin` (at least 24 characters). Without it the console stays off |
+| `ADMIN_TOKEN` | before launch | Opens the admin console at `/admin` (at least 24 characters). Without it the console stays off, and nobody can decide reports |
+| `RESEND_API_KEY`, `MAIL_FROM` | before launch | Email through [Resend](https://resend.com): forgotten passwords, and confirming an address before hosting. `MAIL_FROM` is an address on a domain you've verified there, like `Choicky <hello@choicky.app>`. Without them nobody can reset a password, and hosting asks for nothing |
+| `ANDROID_CERT_SHA256` | with a permanent key | The SHA-256 fingerprint of the app's signing certificate (and Google Play's, comma-separated), so shared plan links open in the app without asking |
 
 **The site.** Black glass with the brand's warm browns (#171615 to #F1E6D5);
 sand is the accent and everything is checked for contrast on black. It sells
@@ -139,8 +156,12 @@ Inter as WOFF2, with the app's OTFs as the fallback.
 **Admin console.** Open `https://<your-domain>/admin` on a computer and paste
 `ADMIN_TOKEN`. It shows the server's and database's health, sign-ups,
 activity, matches, plans and reports over time, and tables of people, plans
-and reports with CSV export. It can remove a photo or delete an account (both
-logged). It shows how many messages exist, never their contents. In Chrome or
+and reports with CSV export. **Reports** is a queue, most serious first: dismiss,
+uphold or suspend. Suspending signs someone out, hides them everywhere, cancels
+their plans and keeps their address from signing up again, and can be undone;
+deleting can't. It can also remove a photo. Everything is logged. It shows how
+many messages exist, never their contents, except a conversation its own
+reporter chose to send. In Chrome or
 Edge, *Install page as app* gives it its own desktop window.
 
 Photos are stored in Postgres, re-encoded by the server (which also drops
@@ -163,8 +184,20 @@ by pushes to `main`, never by branch builds.
 You need JDK 17 and the Android SDK (API 36). Android Studio provides both.
 
 ```bash
-./gradlew :core:test           # shared-code unit tests (pure JVM, fast)
-./gradlew :app:assembleDebug   # → app/build/outputs/apk/debug/app-debug.apk
+./gradlew :core:test               # shared-code unit tests (pure JVM, fast)
+./gradlew :app:assembleSiteDebug   # → app/build/outputs/apk/site/debug/app-site-debug.apk
+```
+
+There are two flavours of one app. **`site`** is the APK from the website, which
+updates itself from this repository's releases. **`play`** is for Google Play,
+which updates it; its policy forbids an app that updates itself, so that build
+has neither the updater's code nor the permission to install packages, and CI
+fails if either appears.
+
+The server's tests need a Postgres to wipe:
+
+```bash
+TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/choicky_test ./gradlew -p server test
 ```
 
 ## Signing (for sharing or Google Play)
@@ -187,8 +220,12 @@ The key alias defaults to `choicky`, and the key password to the keystore
 password (a PKCS12 keystore has one password). `CHOICKY_KEY_ALIAS` and
 `CHOICKY_KEY_PASSWORD` override them for a keystore made differently.
 
-The next run then produces a signed `app-release.apk` and the
-`app-release.aab` that Google Play needs. Back up the keystore: you can't
+`choicky.p12.b64` is one long line of about 5,700 characters. If the build warns
+that the key is unreadable, something else was pasted (a password, or the file's
+name).
+
+The next run then produces a signed `app-site-release.apk` and the
+`app-play-release.aab` that Google Play needs. Back up the keystore: you can't
 publish updates without it. Never commit it (`*.jks`, `*.p12` and `*.keystore` are in `.gitignore`).
 
 ## Architecture
@@ -200,8 +237,9 @@ core/   Pure Kotlin, no Android, shared by the app and the server: the social
 app/    Android + Jetpack Compose.
   ui/         Android-free Compose UI (also renders on desktop for previews):
               theme, a small iOS-style kit, icons, sign-up, the profile
-              builder, the tabs (Discover, Plans, Matches, Profile), the
-              filters sheet, the match moment and the nudge settings.
+              builder, the tabs (Discover, Plans, Matches, Profile), chats with
+              a match and on a plan, sparks and the passport, the filters
+              sheet, the match moment and the nudge settings.
   net/        Social client: state, actions, and a java.net HTTP client. No
               Android imports, so the server's tests drive it end to end.
   platform/   Permissions, photo picking and re-encoding, approximate
@@ -209,11 +247,12 @@ app/    Android + Jetpack Compose.
               usage-events reader, nudge settings and session storage.
   service/    The nudge: an inexact 15-minute alarm and its receiver.
 server/       Social API (Ktor + Postgres): email accounts, photos, profiles,
-              filters, the ranked deck, swipes, matches, chat, plans,
-              blocking, reports. It compiles core's sources, so the app and
+              filters, the ranked deck, swipes, matches, chat, plans and their
+              group chats, sparks, blocking, reports and moderation, email codes. It compiles core's sources, so the app and
               the server share one set of types and limits.
 scripts/ci/   Emulator smoke test: against the real server, signs up, builds
-              a profile, matches by swiping and chats; then the nudge.
+              a profile, matches by swiping, chats, joins plans and talks on
+              one; then the nudge.
 web/site/     Download page, served by the server on Railway.
 web/film/     The film: one HTML timeline over real app screens, lit like a
               scene (a beam with dust, sweeps of light that reveal each line,

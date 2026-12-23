@@ -162,13 +162,17 @@ plan, and meeting the person you matched.
 | Measure | Status |
 |---|---|
 | 18+ enforced server-side from date of birth | ✅ |
-| Phone-verified sign-in (one account per number) | ✅ (dev codes; real SMS needs a provider, §4) |
+| Email confirmed before hosting | ✅ once the server can send email (§4) |
 | Exact venue visible only to people who joined | ✅ |
 | Block: hides both people everywhere, ends any match | ✅ |
-| Report (always also blocks) | ✅ stored; review tooling is roadmap |
+| Report (always also blocks): what it's about, and the conversation if the reporter sends it | ✅ decided by a person in the admin console; costs credit only once upheld |
+| Hold: three people who dealt with someone reporting them takes them out of Discover until it's decided; a possible minor, one | ✅ |
+| Suspend, and keep the address out | ✅ |
+| Someone a host removed can't join again; a block takes each off the other's plans | ✅ |
+| Published child safety standards (Google Play asks for them) | ✅ `/child-safety.html` |
 | Account deletion in the app, deleting everything | ✅ |
 | Photo verification (selfie match) | Roadmap, required before photos |
-| Moderation queue and auto-hide after repeated reports | Roadmap, required before public launch |
+| Moderation queue and auto-hide after repeated reports | ✅ |
 | Plan safety copy: public places, tell a friend | ✅ shown when hosting |
 
 ### Sector 15: Self-limits 節
@@ -234,12 +238,10 @@ Android app ── HTTPS/JSON ──► Ktor server (Railway) ──► Postgres
   - Sign-up and sign-in are rate-limited to 20 a minute per IP address.
   - Sessions use random 256-bit tokens, stored only as hashes.
 
-**What email accounts don't do yet.** There is no email verification and
-no password reset, because both need an email provider (Postmark, SES,
-Resend). Until then, anyone can sign up with an address they don't own, and
-a forgotten password means asking support. Both should be built before a
-public launch. Email also verifies less than a phone number did: one person
-can make many accounts. Photo verification (a live selfie matched to the
+**Email.** With `RESEND_API_KEY` and `MAIL_FROM` set, a forgotten password is
+replaced with an emailed code, and hosting a plan asks for a confirmed address.
+Without them the server says it can't send email and asks nobody. Email verifies
+less than a phone number did: one person can make many accounts. Photo verification (a live selfie matched to the
 profile photos) is the usual answer and is on the roadmap.
 
 ---
@@ -249,12 +251,12 @@ profile photos) is the usual answer and is on the roadmap.
 | Area | In this build | Before public launch | Later |
 |---|---|---|---|
 | Profiles | Short sign-up (name, birthday, gender, city, 3+ hobbies) straight into the app; Discover set up after (photos, prompts, what you're looking for), and needed on both sides to browse or be seen | Selfie verification | Age-range preference |
-| Plans | Host, browse, join/leave, cancel, remove; women-only plans; peer check-in; hidden credit; directions, add to calendar, "tell a friend where I'll be"; share links (`/p/{id}`, public side only) that open in the app; reminders the evening before and 2 hours before | Verification for women-only plans; moderation of reports before they cost credit | Recurring plans; venue/club pages |
-| Discover | Photo deck ranked by shared hobbies, filters both ways, 30 likes/day, match animation | — | "Met at" plan recaps |
-| Chats | Threads, unmatch; openers for a new match; ask a match to a plan from the chat (a card they join from); notifications for new matches, messages and plan changes while the app is closed (checked every ~15 minutes), likes in one note a day at most | Push (FCM) instead of the periodic check | Plan group chats |
-| Safety | Block, report, deletion, venue privacy | Moderation queue, auto-hide on reports | — |
+| Plans | Host, browse, join/leave, cancel, remove; up to three picked for you with a reason; sparks for plans that don't exist yet; a group chat on each plan; a passport of plans you were seen at; women-only plans; peer check-in; hidden credit; directions, add to calendar, "tell a friend where I'll be"; share links (`/p/{id}`, public side only) that open in the app; reminders the evening before and 2 hours before | Verification for women-only plans | A waitlist when a plan is full; editing a posted plan; recurring plans; venue/club pages |
+| Discover | Photo deck ranked by shared hobbies and dealt for variety, one true line on a card, filters both ways, 30 likes/day, taking back a pass, passes that lapse after 45 days, match animation | — | "Met at" plan recaps |
+| Chats | Threads, unmatch; openers for a new match; ask a match to a plan from the chat (a card they join from); notifications for new matches, messages and plan changes while the app is closed (checked every ~15 minutes), likes in one note a day at most | Push (FCM) instead of the periodic check | — |
+| Safety | Block, report, deletion, venue privacy, moderation queue, holds, suspensions | A named Grievance Officer | — |
 | Self-limits | Daily like cap; social-media nudge | Count Choicky's own browsing in the nudge | Weekly-picks mode |
-| Auth | Email and password, lockout after repeated wrong passwords | — | Sign in with Google |
+| Auth | Email and password, lockout after repeated wrong passwords, reset and confirmation by email | An email provider's keys on the server | Sign in with Google |
 
 ---
 
@@ -266,7 +268,8 @@ profile photos) is the usual answer and is on the roadmap.
   - in-app reporting and blocking
   - moderation that actually acts on reports
 
-  The first two exist. The third must exist before launch.
+  All three exist. The third only works if someone opens the admin console
+  every day: the promise is an acknowledgement in 24 hours.
 - **Dating features** must be 18+ and rated for mature audiences. Expect
   more review scrutiny.
 - **Account deletion.** Play requires both in-app deletion and a web link to
@@ -279,8 +282,8 @@ profile photos) is the usual answer and is on the roadmap.
   - photos
   - religion (optional; sensitive personal data, see below)
   - approximate location (optional, rounded to about 1 km)
-  - hobbies, prompt answers and filters
-  - swipes, matches and messages
+  - hobbies, prompt answers and filters, and hobbies you said you're "in" for
+  - swipes, matches and messages, plan group chats included
   - plans
 
   All of it is used for app functionality only and never sold. Usage data
