@@ -1,16 +1,10 @@
 package com.choicky.app.ui.screens
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,8 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -38,10 +29,10 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.choicky.app.net.SocialActions
 import com.choicky.app.net.SocialPhase
 import com.choicky.app.net.SocialState
@@ -56,13 +47,13 @@ import com.choicky.app.ui.components.LocalIntro
 import com.choicky.app.ui.components.LocalSite
 import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.Spinner
-import com.choicky.app.ui.components.arrive
+import com.choicky.app.ui.components.Wordmark
+import com.choicky.app.ui.components.afterIntro
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
 import com.choicky.core.social.Accounts
 import com.choicky.core.social.SocialLimits
-import kotlinx.coroutines.delay
 
 /**
  * The first screen, and what shows when there's nothing else to show:
@@ -72,15 +63,8 @@ import kotlinx.coroutines.delay
 fun WelcomeScreen(social: SocialState, actions: SocialActions, onCreate: () -> Unit, onSignIn: () -> Unit) {
     val insets = LocalInsets.current
     val intro = LocalIntro.current
-    // Straight after the opening, its mark and name glide into place here: start where they land.
+    // Straight after the opening, its mark and name glide into place here: hidden until they land.
     val handedOver = remember { !intro.done }
-    val rise = remember { Animatable(if (handedOver) 0f else 24f) }
-    val cast = remember { Animatable(if (handedOver) 1f else 0f) }
-    LaunchedEffect(Unit) { rise.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 120f)) }
-    LaunchedEffect(Unit) {
-        delay(280)
-        cast.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
-    }
     DisposableEffect(Unit) {
         onDispose {
             intro.markAt = null
@@ -93,40 +77,15 @@ fun WelcomeScreen(social: SocialState, actions: SocialActions, onCreate: () -> U
             Modifier.align(Alignment.Center).padding(horizontal = 32.dp).padding(bottom = 120.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.onGloballyPositioned { intro.markAt = it.boundsInRoot() }, contentAlignment = Alignment.Center) {
-                // The mark's own light, warming the dark behind it as the shadow ring slides out
-                Box(
-                    Modifier.size(260.dp).graphicsLayer { alpha = 0.35f + 0.65f * cast.value }
-                        .background(Brush.radialGradient(listOf(Palette.Glow.copy(alpha = 0.22f), Palette.Clay.copy(alpha = 0.06f), Color.Transparent))),
-                )
-                GlowMark(
-                    INTRO_MARK,
-                    Modifier.graphicsLayer {
-                        alpha = shown
-                        translationY = rise.value.dp.toPx()
-                    },
-                    cast = cast.value,
-                )
-            }
+            GlowMark(INTRO_MARK, Modifier.onGloballyPositioned { intro.markAt = it.boundsInRoot() }.graphicsLayer { alpha = shown })
             Gap(18.dp)
-            Text(
-                "Choicky",
-                style = Ty.largeTitle.copy(fontSize = 58.sp, lineHeight = 60.sp),
-                color = Palette.Label,
-                modifier = Modifier.onGloballyPositioned { intro.nameAt = it.boundsInRoot() }.graphicsLayer { alpha = shown },
-            )
+            Wordmark(Modifier.onGloballyPositioned { intro.nameAt = it.boundsInRoot() }.graphicsLayer { alpha = shown })
             Gap(8.dp)
-            Text(
-                "Meet people through the things you love doing.",
-                style = Ty.body,
-                color = Palette.Label2,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.arrive(0, distance = 10.dp),
-            )
+            Text("Meet people through the things you love doing.", style = Ty.body.copy(lineBreak = LineBreak.Heading), color = Palette.Label2, textAlign = TextAlign.Center, modifier = Modifier.afterIntro())
         }
         // Nothing to tap until the opening has handed over
         if (intro.open) Column(
-            Modifier.align(Alignment.BottomCenter).widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp).arrive(2),
+            Modifier.align(Alignment.BottomCenter).widthIn(max = 480.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp).afterIntro(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when (val phase = social.phase) {
@@ -176,7 +135,7 @@ fun AccountScreen(creating: Boolean, social: SocialState, actions: SocialActions
         // Scrolls, so the button is still reachable with the keyboard up or large text.
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().align(Alignment.CenterHorizontally).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Gap(12.dp)
-            Text(if (creating) "Create your account" else "Welcome back", style = Ty.largeTitle, color = Palette.Label)
+            Text(if (creating) "Create your account" else "Welcome back", style = Ty.title1, color = Palette.Label)
             Gap(6.dp)
             Text(
                 if (creating) "You'll use these to sign in. Your email is never shown to anyone." else "Sign in with your email and password.",

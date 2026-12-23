@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,13 +53,12 @@ import com.choicky.app.ui.components.LargeTitle
 import com.choicky.app.ui.components.LocalInsets
 import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.RoundButton
+import com.choicky.app.ui.components.Shapes
 import com.choicky.app.ui.components.Sheet
 import com.choicky.app.ui.components.Spinner
 import com.choicky.app.ui.components.Switch
-import com.choicky.app.ui.components.arrive
 import com.choicky.app.ui.components.groupFill
 import com.choicky.app.ui.components.pressable
-import com.choicky.app.ui.components.rim
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
@@ -85,7 +82,7 @@ fun MatchesScreen(social: SocialState, actions: SocialActions, clock: Clock, onP
         LargeTitle("Matches")
         if (fresh.isEmpty() && talks.isEmpty()) {
             if (!social.matchesLoaded) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
-            else Empty("No matches yet", "When someone you liked likes you back, they show up here. Going to a plan together puts you near the top of each other's Discover.") {
+            else Empty("No matches yet", "When someone you liked likes you back, they show up here. People you meet at a plan come first in Discover.") {
                 Button("Find a plan", style = ButtonStyle.Gray, onClick = onPlans)
             }
             return@Column
@@ -93,8 +90,7 @@ fun MatchesScreen(social: SocialState, actions: SocialActions, clock: Clock, onP
         LazyColumn(Modifier.fillMaxSize()) {
             if (fresh.isNotEmpty()) {
                 item {
-                    Text("New", style = Ty.headline, color = Palette.Label, modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 12.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         fresh.forEach { m ->
                             Column(Modifier.width(76.dp).pressable { onOpen(m.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
                                 Avatar(m.other.photos.firstOrNull(), m.other.name, 68.dp)
@@ -107,9 +103,8 @@ fun MatchesScreen(social: SocialState, actions: SocialActions, clock: Clock, onP
                 }
             }
             if (talks.isNotEmpty()) {
-                item { Text("Messages", style = Ty.headline, color = Palette.Label, modifier = Modifier.padding(start = 20.dp, bottom = 4.dp)) }
-                itemsIndexed(talks, key = { _, m -> m.id }) { i, m ->
-                    Box(Modifier.arrive(i + 1, distance = 12.dp)) { ConversationRow(m, social.me?.userId, clock) { onOpen(m.id) } }
+                items(talks, key = { it.id }) { m ->
+                    ConversationRow(m, social.me?.userId, clock) { onOpen(m.id) }
                 }
             }
             item { Gap(24.dp) }
@@ -215,13 +210,12 @@ fun ThreadScreen(
                 if (openers.isNotEmpty()) item(key = "openers") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         Text("A few ways to start", style = Ty.footnote, color = Palette.Label3, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-                        openers.forEachIndexed { i, line ->
+                        openers.forEach { line ->
                             Text(
                                 line,
                                 style = Ty.callout,
                                 color = Palette.Label,
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).arrive(i).clip(RoundedCornerShape(18.dp)).background(groupFill)
-                                    .rim(RoundedCornerShape(18.dp)).pressable(haptic = true) { draft = line }.padding(horizontal = 16.dp, vertical = 12.dp),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(Shapes.Group).background(groupFill).pressable(haptic = true) { draft = line }.padding(horizontal = 16.dp, vertical = 12.dp),
                             )
                         }
                     }
@@ -301,12 +295,10 @@ private fun InvitePicker(social: SocialState, match: MatchSummary, onPick: (Stri
 private fun InviteCard(invite: PlanInvite, line: String, mine: Boolean, social: SocialState, actions: SocialActions, onPlan: (String) -> Unit) {
     val going = social.myPlans.any { it.id == invite.id && !it.cancelled }
     Column(
-        Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(22.dp)).background(if (mine) Palette.Accent.copy(alpha = 0.14f) else groupFill)
-            .rim(RoundedCornerShape(22.dp)).padding(16.dp),
+        Modifier.widthIn(max = 300.dp).clip(Shapes.Card).background(groupFill).padding(16.dp),
     ) {
         Text(line, style = Ty.callout, color = Palette.Label2)
         Gap(10.dp)
-        Text(Hobbies[invite.hobby]?.name ?: invite.hobby, style = Ty.footnote, color = Palette.Accent)
         Text(invite.title, style = Ty.title3, color = Palette.Label)
         Text("${planTime(invite.startsAt)} · ${invite.area}", style = Ty.footnote, color = Palette.Label2)
         Gap(12.dp)

@@ -24,7 +24,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -37,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextLayoutResult
@@ -44,7 +44,6 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -63,7 +62,7 @@ import kotlin.math.cos
 import kotlin.math.min
 
 /*
- * The city, drawn the way the rest of Choicky is lit: a dark room, water a shade cooler, the
+ * The city, drawn flat: a dark room, water a shade cooler, the
  * train lines as faint wire, and a point of light for each neighbourhood. Lamplight where
  * there are plans, daylight where there are chores. No map service: nobody else learns what
  * you looked at.
@@ -118,7 +117,7 @@ internal class Ground(private val sheet: Sheet) {
                 scale(scale, scale, Offset.Zero)
             }) {
                 drawPath(sheet.water, Water)
-                drawPath(sheet.water, Day.SkyDeep.copy(alpha = 0.34f), style = Stroke(1.dp.toPx() / scale, join = StrokeJoin.Round))
+                drawPath(sheet.water, Day.Sky.copy(alpha = 0.34f), style = Stroke(1.dp.toPx() / scale, join = StrokeJoin.Round))
                 drawPath(sheet.lines, Palette.Accent.copy(alpha = 0.24f), style = Stroke(1.3.dp.toPx() / scale, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
@@ -142,26 +141,28 @@ fun CityMap(
     pulse: Map<String, AreaPulse> = emptyMap(),
     labels: Boolean = true,
     credit: Boolean = true,
-    /** Room at the top for a bar laid over the map: nothing important is drawn behind it. */
-    top: Dp = 0.dp,
-    /** How much of the left is left for words laid over it, 0 to 1. The sea still reaches the edge. */
-    lean: Float = 0f,
+    /** Starts close in on this area instead of on the whole city: a corner of the map, for a small space. */
+    near: String? = null,
     onSelect: ((Area) -> Unit)? = null,
 ) {
     val sheet = remember(city) { Sheet(city) }
     val ground = remember(sheet) { Ground(sheet) }
     val measure = rememberTextMeasurer()
     val style = Ty.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium)
-    val names = remember(city, style) { sheet.areas.associate { it.id to measure.measure(it.name, style) } }
+    // Measured the first time each is shown: laying out sixty names at once held up the screen.
+    val names = remember(city, style, LocalDensity.current) { HashMap<String, TextLayoutResult>() }
+    fun name(a: Area) = names.getOrPut(a.id) { measure.measure(a.name, style) }
 
     // Zoom 1 fits the whole city. The middle is in the sheet's own units, so it survives a resize.
-    var zoom by remember(city) { mutableFloatStateOf(1f) }
-    var middle by remember(city) { mutableStateOf(sheet.frame.center) }
+    val start = sheet.spots[near]
+    var zoom by remember(city, near) { mutableFloatStateOf(if (start == null) 1f else 3.4f) }
+    var middle by remember(city, near) { mutableStateOf(start ?: sheet.frame.center) }
     var fit by remember { mutableFloatStateOf(1f) }
     val pick by rememberUpdatedState(onSelect)
 
     // Glides to what's chosen, and back out to the whole city when nothing is.
     LaunchedEffect(city, selected) {
+        if (start != null) return@LaunchedEffect
         val to = sheet.spots[selected] ?: sheet.frame.center
         val zoomTo = if (selected == null) 1f else maxOf(zoom, 2.6f)
         val from = middle
@@ -176,7 +177,7 @@ fun CityMap(
     val gestures = if (onSelect == null) Modifier else Modifier
         .pointerInput(sheet) {
             detectTransformGestures { at, pan, pinch, _ ->
-                val centre = Offset(size.width / 2f, (size.height + top.toPx()) / 2f)
+                val centre = Offset(size.width / 2f, size.height / 2f)
                 val under = middle + (at - centre) / (fit * zoom)
                 zoom = (zoom * pinch).coerceIn(1f, 9f)
                 // What's under the fingers stays under them.
@@ -188,7 +189,7 @@ fun CityMap(
         .pointerInput(sheet) {
             detectTapGestures { at ->
                 val scale = fit * zoom
-                val here = middle + (at - Offset(size.width / 2f, (size.height + top.toPx()) / 2f)) / scale
+                val here = middle + (at - Offset(size.width / 2f, size.height / 2f)) / scale
                 val near = sheet.areas.minByOrNull { (sheet.spots.getValue(it.id) - here).getDistanceSquared() } ?: return@detectTapGestures
                 if ((sheet.spots.getValue(near.id) - here).getDistance() * scale < 34.dp.toPx()) pick?.invoke(near)
             }
@@ -197,53 +198,41 @@ fun CityMap(
     Box(modifier.clipToBounds().clearAndSetSemantics { contentDescription = "Map of ${Cities[city]?.name}" }) {
         Canvas(Modifier.fillMaxSize().then(gestures)) {
             val pad = if (onSelect == null) 14.dp.toPx() else 30.dp.toPx()
-            val bar = top.toPx()
-            fit = min((size.width * (1f - lean) - pad * 2) / sheet.frame.width, (size.height - bar - pad * 2) / sheet.frame.height)
+            fit = min((size.width - pad * 2) / sheet.frame.width, (size.height - pad * 2) / sheet.frame.height)
             val scale = fit * zoom
-            val centre = Offset(size.width * (1f + lean) / 2f, (size.height + bar) / 2f)
+            val centre = Offset(size.width / 2f, size.height / 2f)
             // Too small to hold a map: nothing to draw, and no picture can be made of no size.
             if (scale <= 0f) return@Canvas
             drawImage(ground.picture(IntSize(ceil(size.width).toInt(), ceil(size.height).toInt()), this, centre, middle, scale))
             fun screen(id: String) = centre + (sheet.spots.getValue(id) - middle) * scale
             sheet.areas.forEach { a -> light(screen(a.id), pulse[a.id], a.id in mine, a.id == selected, zoom) }
-            if (labels) nameAreas(sheet.areas, ::screen, names, pulse, mine, selected, zoom, bar, if (credit) Size(200.dp.toPx() * fontScale, 24.dp.toPx() * fontScale) else Size.Zero)
-            // The bar reads over it, and the map runs out from under the bar.
-            if (bar > 0f) drawRect(Brush.verticalGradient(0f to Palette.Bg.copy(alpha = 0.94f), 0.7f to Palette.Bg.copy(alpha = 0.7f), 1f to Color.Transparent, endY = bar * 1.25f), size = Size(size.width, bar * 1.25f))
+            if (labels) nameAreas(sheet.areas, ::screen, ::name, pulse, mine, selected, zoom, if (credit) Size(200.dp.toPx() * fontScale, 24.dp.toPx() * fontScale) else Size.Zero)
         }
         if (credit) Text("© OpenStreetMap contributors", style = Ty.caption.copy(fontSize = 9.sp), color = Palette.Label3, modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 10.dp, vertical = 5.dp))
     }
 }
 
-/** One neighbourhood's point of light. */
+/** One neighbourhood's point of light. Flat circles: a gradient for each of sixty places, every frame, is what a cheap phone chokes on. */
 private fun DrawScope.light(at: Offset, p: AreaPulse?, mine: Boolean, chosen: Boolean, zoom: Float) {
     if (at.x < -60f || at.y < -60f || at.x > size.width + 60f || at.y > size.height + 60f) return
     val grow = 1f + (zoom - 1f) * 0.12f
     val plans = p?.plans ?: 0
     val chores = p?.chores ?: 0
     // People around: warmth, not a number.
-    if (p != null && p.people > 0) {
-        val r = (9f + min(p.people, 60) * 0.22f).dp.toPx() * grow
-        drawCircle(Brush.radialGradient(listOf(Palette.Peach.copy(alpha = 0.26f), Color.Transparent), at, r), r, at)
-    }
-    if (plans > 0) {
-        val r = (11f + min(plans, 6) * 2f).dp.toPx() * grow
-        drawCircle(Brush.radialGradient(listOf(Palette.Glow.copy(alpha = 0.7f), Palette.Glow.copy(alpha = 0.14f), Color.Transparent), at, r), r, at)
-    }
-    val dot = (if (plans > 0) 3.6f else 2f).dp.toPx() * grow
-    drawCircle(if (plans > 0) Hot else if (chores > 0) Day.Sky else Palette.Label.copy(alpha = 0.5f), if (chores > 0 && plans == 0) dot * 1.6f else dot, at)
+    if (p != null && p.people > 0) drawCircle(Palette.Accent.copy(alpha = 0.10f), (8f + min(p.people, 60) * 0.16f).dp.toPx() * grow, at)
+    if (plans > 0) drawCircle(Palette.Accent.copy(alpha = 0.28f), (6f + min(plans, 6) * 0.9f).dp.toPx() * grow, at)
+    val dot = (if (plans > 0) 3.8f else 2f).dp.toPx() * grow
+    drawCircle(if (plans > 0) Palette.Glow else if (chores > 0) Day.Sky else Palette.Label.copy(alpha = 0.5f), if (chores > 0 && plans == 0) dot * 1.6f else dot, at)
     if (chores > 0) {
         val r = 7.dp.toPx() * grow
         drawArc(Day.Sky, -85f, 80f, false, at - Offset(r, r), Size(r * 2, r * 2), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
     }
-    if (mine) drawCircle(Palette.Accent, 6.5.dp.toPx() * grow, at, style = Stroke(1.4.dp.toPx()))
-    if (chosen) {
-        drawCircle(Palette.Glow.copy(alpha = 0.16f), 17.dp.toPx(), at)
-        drawCircle(Palette.Glow, 17.dp.toPx(), at, style = Stroke(1.6.dp.toPx()))
-    }
+    if (mine) drawCircle(Palette.Accent, 6.5.dp.toPx() * grow, at, style = Stroke(1.5.dp.toPx()))
+    if (chosen) drawCircle(Palette.Label, 15.dp.toPx(), at, style = Stroke(2.dp.toPx()))
 }
 
 /** As many names as fit without touching: what's chosen, yours, what's on, then the rest. */
-private fun DrawScope.nameAreas(areas: List<Area>, screen: (String) -> Offset, names: Map<String, TextLayoutResult>, pulse: Map<String, AreaPulse>, mine: Collection<String>, selected: String?, zoom: Float, bar: Float, credit: Size) {
+private fun DrawScope.nameAreas(areas: List<Area>, screen: (String) -> Offset, name: (Area) -> TextLayoutResult, pulse: Map<String, AreaPulse>, mine: Collection<String>, selected: String?, zoom: Float, credit: Size) {
     val taken = ArrayList<Rect>()
     if (credit != Size.Zero) taken += Rect(Offset(size.width - credit.width, size.height - credit.height), credit)
     val gap = 3.dp.toPx()
@@ -255,16 +244,16 @@ private fun DrawScope.nameAreas(areas: List<Area>, screen: (String) -> Offset, n
     val most = (10 * zoom * zoom).toInt()
     for (a in first) {
         if (taken.size > most && a.id != selected) break
-        val t = names[a.id] ?: continue
         val at = screen(a.id)
-        if (at.x < 0 || at.y < bar || at.x > size.width || at.y > size.height) continue
+        if (at.x < 0 || at.y < 0 || at.x > size.width || at.y > size.height) continue
+        val t = name(a)
         val away = (if (a.id == selected) 21 else if (a.id in mine || lit(a.id)) 11 else 7).dp.toPx()
         val w = t.size.width.toFloat()
         val h = t.size.height.toFloat()
         val spot = listOf(Offset(at.x + away, at.y - h / 2), Offset(at.x - away - w, at.y - h / 2), Offset(at.x - w / 2, at.y + away), Offset(at.x - w / 2, at.y - away - h))
             .firstOrNull { o ->
                 val r = Rect(o, Size(w, h)).inflate(gap)
-                r.left >= 0 && r.top >= bar && r.right <= size.width && r.bottom <= size.height && taken.none { it.overlaps(r) } && dots.none { (id, d) -> id != a.id && d.overlaps(r) }
+                r.left >= 0 && r.top >= 0 && r.right <= size.width && r.bottom <= size.height && taken.none { it.overlaps(r) } && dots.none { (id, d) -> id != a.id && d.overlaps(r) }
             } ?: continue
         taken += Rect(spot, Size(w, h)).inflate(gap)
         drawText(t, if (a.id == selected || a.id in mine) Palette.Label else Palette.Label2, spot)

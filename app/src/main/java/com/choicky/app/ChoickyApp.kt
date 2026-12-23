@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.choicky.app.net.SocialController
 import com.choicky.app.net.SocialPhase
@@ -54,7 +53,7 @@ class ChoickyApp : Application() {
     private data class Wrapped(val value: Pair<String, String>?)
 
     companion object {
-        /** Instrument Sans for reading and tapping; Instrument Serif for names, titles and big moments. */
+        /** Instrument Sans for everything; Instrument Serif only for the name. */
         val fonts = ChoickyFonts(
             text = FontFamily(
                 Font(R.font.instrument_sans_regular, FontWeight.Normal),
@@ -62,10 +61,7 @@ class ChoickyApp : Application() {
                 Font(R.font.instrument_sans_semibold, FontWeight.SemiBold),
                 Font(R.font.instrument_sans_bold, FontWeight.Bold),
             ),
-            display = FontFamily(
-                Font(R.font.instrument_serif_regular, FontWeight.Normal),
-                Font(R.font.instrument_serif_italic, FontWeight.Normal, FontStyle.Italic),
-            ),
+            display = FontFamily(Font(R.font.instrument_serif_regular, FontWeight.Normal)),
         )
     }
 }

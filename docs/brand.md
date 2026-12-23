@@ -30,38 +30,64 @@ bright side; the shadow ring is drawn plainly where it stands alone, and goes
 soft, out of focus, where it passes inside the lit ring and merges into its
 light; the overlap fills with light. It belongs where there's room and time
 for it: the end of the film, the animated mark at the end of the home page,
-and the app's opening animation and welcome screen (drawn in Compose by
+and the app's opening and welcome screen (drawn in Compose by
 `Mark.kt`, to the same recipe). Don't
 use it small (under about 120px wide the glow turns to mud) or on light
 backgrounds (a glow needs the dark).
 
+## The app
+
+Plain on purpose. The logo is the one thing that glows; the app around it is a dark room with
+the light on what you can do.
+
+| Part | Rule |
+|---|---|
+| **Surfaces** | Flat, in three even shades. No glass, blur, glow, outline or fade from one colour to another. Lists sit on the page; only what you type in, pick up or open gets a surface |
+| **Type** | Instrument Sans for everything. Size and weight do the work. The serif is kept for the name, Choicky, on the welcome screen |
+| **Colour** | Peach `#EBC7A3` for what you can do and what's yours. Everything else is cream on near-black |
+| **Headings** | Only where a screen has two lists that would be confused. A list that explains itself has no name, and a form's rows carry their own. Never small spaced-out capitals |
+| **Choosing** | A time is set on a clock, a day on a calendar, a number with minus and plus. One of a few is a row that opens. Chips are only for many small things: hobbies, parts of town |
+| **Words** | One line of explanation at most, and only if someone would go wrong without it |
+| **Motion** | Nothing moves by itself. Things you touch answer in under a fifth of a second, a new screen comes over in about a quarter. Lists don't arrive one by one |
+
+Four moments are allowed to be seen, and none of them makes anyone wait: the opening (under a
+second), a match, a yes stamped on a chore, and the introduction to Chores.
+
+**For anyone drawing here:** whatever moves is read while drawing (`graphicsLayer { }`,
+`drawBehind { }`), never while composing. The kit is `ui/components/Kit.kt`; the clock and the
+calendar are `TimeDial.kt`; the clock's sums are `ClockFace` in `core`, with tests.
+
+### The clock
+
+One face, two rings. The outer one is the hours: take the knob and turn it, on past twelve for
+the other half of the day, or tap an hour. Hours that have gone, or can't be had, are dim. For a
+chore there's an inner ring, the minutes, with the time you mean drawn where it falls; pull its
+end to make it longer. Dragging the face anywhere else scrolls the page, so nobody changes a
+time by accident.
+
 ## Chores: the day side
 
-Everything in Choicky is dark glass lit by a lamp, because plans are evenings. Chores happen
-in the daytime, so they're the same brand with the light changed: **paper, in daylight.**
+Plans are evenings. Chores happen in the daytime, so the room turns cool and the light turns
+blue, and each chore is **a paper token**, the kind a bank or a repair counter hands you.
 
 | Part | What it is | Why |
 |---|---|---|
-| **The slip** | A paper token in the brand's cream, with a perforated stub | What a bank or a repair counter hands you while you wait |
-| **The dial** | An hour, with the chore's minutes drawn where they really fall | 15 minutes is a quarter turn, and a 5:30 start begins at the bottom. The shape is information: it can be read across a list, and it runs down while the chore is on |
-| **The gap** | A ring with a quarter lifted out, and a blue quarter coming to fill it | Your spare fifteen minutes, and someone else's. It's the logo's idea, told with time |
-| **The stamp** | "You're in", in stamp ink, a little crooked | A yes should land. It's the one thing in the app that hits |
+| **The slip** | Flat paper in the brand's cream, with a stub that tears off | It's the one thing in the app that isn't dark, so a chore is never mistaken for a plan |
+| **The dial** | An hour, with the chore's minutes drawn where they really fall | 15 minutes is a quarter turn, and a 5:30 start begins at the bottom. It can be read across a list, it runs down while the chore is on, and it's the inner ring of the clock that set it |
+| **The gap** | A ring with a quarter lifted out, and a blue quarter coming to fill it | Your spare fifteen minutes, and someone else's |
+| **The stamp** | "You're in", in stamp ink, a little crooked | A yes should land |
 | **The colour** | Stamp ink `#245A8D` on paper; the same blue as light, `#A9CBE3`, on the dark | The app's only cool colour, so it's never mistaken for an error or a warning |
 
-**Motion.** Slips feed out from above like tokens, a touch crooked, then straight. The dial
-sweeps to its time. The room turns to daylight as you enter the tab. The introduction plays
-once: your hour, a quarter going spare, someone else's quarter crossing over and clicking in.
-It's under six seconds, a tap skips it, the *i* in Chores plays it again, and with
-animations off in the phone's settings it opens on its last frame.
+The introduction plays once above the words, which are there from the start; the *i* in Chores
+plays it again.
 
 **The city map** belongs to both. It's the dark room seen from above: water a shade cooler, train
-lines as faint wire, each neighbourhood a point of light. Lamplight means plans, daylight blue
-means chores, a sand ring means it's yours, and a warm haze means people. It never shows a
-person. It's drawn by `ui/components/CityMap.kt`, and always carries its credit to
-OpenStreetMap where it can be read.
+lines as faint wire, each neighbourhood a point of light. Peach means plans, blue means chores, a
+ring means it's yours, and a faint disc means people. It never shows a person. It's drawn by
+`ui/components/CityMap.kt`, and always carries its credit to OpenStreetMap where it can be read.
 
-**Rules.** Paper is only for chores: a plan is never on paper, and a slip is never glass. Blue
-is only for chores. Don't draw a dial that doesn't tell the right time.
+**Rules.** Paper is only for chores: a plan is never on paper. Blue is only for chores. Don't draw
+a dial that doesn't tell the right time.
 
 The drawing is in `ui/components/Paper.kt`; the introduction in `ui/screens/ChoresIntro.kt`.
 
@@ -86,7 +112,7 @@ The drawing is in `ui/components/Paper.kt`; the introduction in `ui/screens/Chor
 The mark's light is soft peach and cream, from the brand's browns: hot `#FFF4E8`,
 gold `#F7DCC0`, peach `#EBC7A3`, tan `#D2AC87`, sand `#B8987A`, dusk `#8C7360`.
 The rest of the brand is the room it lights: `#171615` `#38312B` `#655447`
-`#9A8068` `#CDB69A` `#F1E6D5`, with sand as the interface's accent.
+`#9A8068` `#CDB69A` `#F1E6D5`. The app's accent is the mark's peach; the website's is sand.
 
 ## Using it
 

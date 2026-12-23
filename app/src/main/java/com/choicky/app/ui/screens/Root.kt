@@ -3,14 +3,9 @@ package com.choicky.app.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -37,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
@@ -48,9 +44,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
 import com.choicky.app.net.SocialActions
 import com.choicky.app.net.SocialPhase
 import com.choicky.app.net.SocialState
@@ -58,22 +52,20 @@ import com.choicky.app.ui.BackSlot
 import com.choicky.app.ui.Device
 import com.choicky.app.ui.ScreenTime
 import com.choicky.app.ui.ScreenTimeActions
-import com.choicky.app.ui.components.Arrival
+import com.choicky.app.ui.components.Divider
 import com.choicky.app.ui.components.Emphasized
+import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.Glide
 import com.choicky.app.ui.components.Glyph
 import com.choicky.app.ui.components.GlyphIcon
 import com.choicky.app.ui.components.LocalInsets
 import com.choicky.app.ui.components.LocalIntro
-import com.choicky.app.ui.components.Shapes
 import com.choicky.app.ui.components.Sheet
 import com.choicky.app.ui.components.Toast
 import com.choicky.app.ui.components.afterIntro
 import com.choicky.app.ui.components.backdrop
-import com.choicky.app.ui.components.barGlass
 import com.choicky.app.ui.components.chosen
 import com.choicky.app.ui.components.daylight
-import com.choicky.app.ui.components.rim
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Day
 import com.choicky.app.ui.theme.Palette
@@ -233,10 +225,7 @@ fun ChoickyRoot(
         AnimatedContent(
             stage,
             transitionSpec = {
-                // Further in comes up from slightly smaller; back out settles from slightly larger
-                val on = targetState.ordinal > initialState.ordinal
-                (fadeIn(tween(420, 90, Emphasized)) + scaleIn(tween(560, 60, Emphasized), initialScale = if (on) 0.95f else 1.04f)) togetherWith
-                    (fadeOut(tween(220)) + scaleOut(tween(320, easing = Glide), targetScale = if (on) 1.04f else 0.96f))
+                fadeIn(tween(200)) togetherWith fadeOut(tween(160))
             },
             label = "stage",
         ) { s ->
@@ -309,6 +298,9 @@ private fun Shell(
         }
     }
 
+    // Where you were in each screen and each tab, kept while you're in another.
+    val screens = rememberSaveableStateHolder()
+
     fun push(r: Route) {
         pushing = true
         stack += r
@@ -316,7 +308,7 @@ private fun Shell(
 
     fun pop() {
         pushing = false
-        if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex)
+        if (stack.isNotEmpty()) screens.removeState(stack.removeAt(stack.lastIndex).toString())
     }
 
     LaunchedEffect(openPlans) {
@@ -389,37 +381,29 @@ private fun Shell(
         }
     }
 
-    val day by animateFloatAsState(if (tab == Tab.Chores) 1f else 0f, tween(620), label = "day")
+    val day = animateFloatAsState(if (tab == Tab.Chores) 1f else 0f, tween(240), label = "day")
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             stack.lastOrNull(),
             transitionSpec = {
-                // Going in: the new screen glides over from the right while the one behind sinks
-                // back and dims. Coming out: the reverse, with the leaving screen kept on top.
+                // Going in, the new screen comes over from the right; coming out, it leaves the way
+                // it came. The one behind stays still, so only one thing is ever moving.
                 if (pushing) {
-                    (slideInHorizontally(tween(460, easing = Glide)) { it * 2 / 5 } + fadeIn(tween(260, 40))) togetherWith
-                        (scaleOut(tween(460, easing = Glide), targetScale = 0.93f) + fadeOut(tween(420), 0.15f))
+                    slideInHorizontally(tween(280, easing = Emphasized)) { it / 3 } + fadeIn(tween(140)) togetherWith fadeOut(tween(1, 280))
                 } else {
-                    ((scaleIn(tween(460, easing = Glide), initialScale = 0.93f) + fadeIn(tween(360), 0.15f)) togetherWith
-                        (slideOutHorizontally(tween(420, easing = Glide)) { it * 2 / 5 } + fadeOut(tween(300, 60)))).apply { targetContentZIndex = -1f }
+                    (fadeIn(tween(1)) togetherWith slideOutHorizontally(tween(220, easing = Glide)) { it / 3 } + fadeOut(tween(160, 40))).apply { targetContentZIndex = -1f }
                 }
             },
             label = "nav",
         ) { route ->
-            Box(Modifier.fillMaxSize().backdrop()) {
+            screens.SaveableStateProvider(route?.toString() ?: "tabs") { Box(Modifier.fillMaxSize().backdrop()) {
                 when (route) {
                     // Daylight comes up as you go into Chores, behind the status bar too.
-                    null -> Column(Modifier.fillMaxSize().daylight(day)) {
+                    null -> Column(Modifier.fillMaxSize().daylight { day.value }) {
                         Box(Modifier.weight(1f).fillMaxWidth().padding(top = insets.top)) {
-                            // Changing tabs: the old one goes quickly, the new one rises into place
-                            AnimatedContent(
-                                tab,
-                                transitionSpec = {
-                                    (fadeIn(tween(320, 80, Emphasized)) + scaleIn(tween(420, 80, Emphasized), initialScale = 0.965f)) togetherWith fadeOut(tween(110))
-                                },
-                                label = "tab",
-                            ) { shown ->
-                                Arrival {
+                            val tabs = rememberSaveableStateHolder()
+                            tab.let { shown ->
+                                tabs.SaveableStateProvider(shown.name) {
                                     when (shown) {
                                         Tab.Discover -> DiscoverScreen(
                                             social, actions,
@@ -478,7 +462,7 @@ private fun Shell(
                     Route.ScreenTime -> ScreenTimeScreen(screenTime, screenTimeActions, onBack = ::pop)
                     Route.DiscoverSetup -> DiscoverSetupScreen(social, actions, device, clock, back, onClose = ::pop)
                 }
-            }
+            } }
         }
 
         Sheet(filters, onDismiss = { filters = false }) {
@@ -517,7 +501,7 @@ private fun Shell(
             VerifyEmailView(social.me?.email.orEmpty(), social, actions, onClose = ::closeVerify)
         }
 
-        AnimatedVisibility(explaining, enter = fadeIn(tween(260)), exit = fadeOut(tween(260)) + scaleOut(tween(320, easing = Glide), targetScale = 1.04f)) {
+        AnimatedVisibility(explaining, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
             ChoresIntro(onSee = ::explained, onPost = {
                 explained()
                 push(Route.PostChore())
@@ -525,7 +509,7 @@ private fun Shell(
         }
 
         val match = social.newMatch
-        AnimatedVisibility(match != null, enter = fadeIn(tween(1)), exit = fadeOut(tween(220))) {
+        AnimatedVisibility(match != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {
             var last by remember { mutableStateOf(match) }
             if (match != null) last = match
             val m = last ?: return@AnimatedVisibility
@@ -545,49 +529,31 @@ private fun Shell(
 }
 
 /**
- * The tabs: a floating capsule dock. The current tab is a sand pill with its name (sky in Chores); the others
- * are just their icons (each still carries its name for screen readers). A dot marks a tab with
- * something [waiting], and says what.
+ * The tabs, each with its name. The current one takes the light (sky, in Chores). A dot marks a
+ * tab with something [waiting], and says what.
  */
 @Composable
 private fun TabBar(current: Tab, waiting: Map<Tab, String>, onSelect: (Tab) -> Unit) {
     val insets = LocalInsets.current
-    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = insets.bottom + 10.dp).afterIntro(), contentAlignment = Alignment.Center) {
-        Row(
-            Modifier.widthIn(max = 440.dp).fillMaxWidth().height(62.dp).clip(Shapes.Capsule).barGlass()
-                .rim(Shapes.Capsule, strong = true).padding(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    // The names grow with the phone's text size as far as five of them fit across.
+    val style = Ty.caption.copy(fontSize = Ty.caption.fontSize * (1.25f / LocalDensity.current.fontScale).coerceAtMost(1f))
+    Column(Modifier.fillMaxWidth().afterIntro(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Divider()
+        Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = insets.bottom).height(58.dp)) {
             Tab.entries.forEach { t ->
                 val on = t == current
-                // Room for the name at the text size they've chosen.
-                val w by animateFloatAsState(if (on) (1.9f * LocalDensity.current.fontScale).coerceIn(1.9f, 3.1f) else 1f, spring(dampingRatio = 0.7f, stiffness = 420f), label = "tab")
                 val light = if (t == Tab.Chores) Day.Sky else Palette.Accent
-                val fill by animateFloatAsState(if (on) 1f else 0f, tween(260, easing = Glide), label = "pill")
-                Row(
-                    Modifier.weight(w).fillMaxHeight().clip(Shapes.Capsule)
-                        .background(light.copy(alpha = fill))
-                        .chosen(on)
-                        .semantics { waiting[t]?.let { stateDescription = it } }
-                        .tap(role = Role.Tab) { onSelect(t) },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().chosen(on).semantics { waiting[t]?.let { stateDescription = it } }.tap(role = Role.Tab) { onSelect(t) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Box {
-                        GlyphIcon(t.glyph, if (on) Palette.OnAccent else Palette.Label2, size = 21.dp, description = if (on) null else t.label)
-                        if (t in waiting) {
-                            Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(9.dp).clip(CircleShape).background(if (on) Palette.OnAccent else if (t == Tab.Chores) Day.Sky else Palette.Glow))
-                        }
+                        GlyphIcon(t.glyph, if (on) light else Palette.Label3, size = 22.dp)
+                        if (t in waiting) Box(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-2).dp).size(8.dp).clip(CircleShape).background(light))
                     }
-                    AnimatedVisibility(on, enter = fadeIn(tween(220)) + expandHorizontally(), exit = fadeOut(tween(120)) + shrinkHorizontally()) {
-                        Text(
-                            t.label,
-                            style = Ty.subhead.copy(fontWeight = FontWeight.SemiBold),
-                            color = Palette.OnAccent,
-                            maxLines = 1,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
+                    Gap(4.dp)
+                    Text(t.label, style = style, color = if (on) Palette.Label else Palette.Label3, maxLines = 1)
                 }
             }
         }

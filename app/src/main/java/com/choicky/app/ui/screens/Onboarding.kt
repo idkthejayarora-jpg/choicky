@@ -1,14 +1,10 @@
 package com.choicky.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,17 +13,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -42,44 +35,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
-import androidx.compose.ui.unit.sp
 import com.choicky.app.net.SocialActions
 import com.choicky.app.net.SocialJson
 import com.choicky.app.net.SocialState
 import com.choicky.app.ui.BackSlot
 import com.choicky.app.ui.Device
-import com.choicky.app.ui.components.Arrival
 import com.choicky.app.ui.components.BarButton
 import com.choicky.app.ui.components.Button
 import com.choicky.app.ui.components.ButtonStyle
 import com.choicky.app.ui.components.Check
-import com.choicky.app.ui.components.Chip
-import com.choicky.app.ui.components.ChipFlow
 import com.choicky.app.ui.components.CityMap
+import com.choicky.app.ui.components.Emphasized
 import com.choicky.app.ui.components.Field
 import com.choicky.app.ui.components.Footer
 import com.choicky.app.ui.components.Gap
-import com.choicky.app.ui.components.Glyph
-import com.choicky.app.ui.components.GlyphIcon
 import com.choicky.app.ui.components.Group
-import com.choicky.app.ui.components.Header
+import com.choicky.app.ui.components.HGap
 import com.choicky.app.ui.components.LocalInsets
 import com.choicky.app.ui.components.NavBar
+import com.choicky.app.ui.components.Pick
 import com.choicky.app.ui.components.Progress
 import com.choicky.app.ui.components.Shapes
-import com.choicky.app.ui.components.arrive
 import com.choicky.app.ui.components.chosen
 import com.choicky.app.ui.components.groupFill
-import com.choicky.app.ui.components.lit
 import com.choicky.app.ui.components.pressable
-import com.choicky.app.ui.components.rim
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
 import com.choicky.core.Clock
@@ -87,7 +73,6 @@ import com.choicky.core.social.Answer
 import com.choicky.core.social.Cities
 import com.choicky.core.social.City
 import com.choicky.core.social.Gender
-import com.choicky.core.social.LocationInput
 import com.choicky.core.social.LookingFor
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.Religion
@@ -97,7 +82,6 @@ import com.choicky.core.social.ageOn
 import com.choicky.core.social.discoverMissing
 import com.choicky.core.social.problems
 import java.time.LocalDate
-import kotlin.math.min
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.serialization.Serializable
 
@@ -242,8 +226,7 @@ fun OnboardingScreen(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             transitionSpec = {
                 val dir = if (forward) 1 else -1
-                (slideInHorizontally(tween(280)) { it / 5 * dir } + fadeIn(tween(200))) togetherWith
-                    (slideOutHorizontally(tween(240)) { -it / 5 * dir } + fadeOut(tween(160)))
+                (slideInHorizontally(tween(220, easing = Emphasized)) { it / 8 * dir } + fadeIn(tween(160))) togetherWith fadeOut(tween(80))
             },
             label = "step",
         ) { s ->
@@ -252,7 +235,7 @@ fun OnboardingScreen(
                     Modifier.widthIn(max = 560.dp).fillMaxWidth().then(if (s == Step.PROMPTS && editingPrompt) Modifier else Modifier.verticalScroll(rememberScrollState()))
                         .padding(horizontal = 20.dp),
                 ) {
-                    Arrival { StepContent(s, draft, { draft = it }, social, actions, device, today, onEditingPrompt = { editingPrompt = it }) }
+                    StepContent(s, draft, { draft = it }, social, actions, device, today, onEditingPrompt = { editingPrompt = it })
                     Gap(24.dp)
                 }
             }
@@ -290,20 +273,18 @@ fun DiscoverSetupScreen(social: SocialState, actions: SocialActions, device: Dev
 
 @Composable
 private fun Question(title: String, subtitle: String? = null) {
-    Gap(18.dp)
-    Text(title, style = Ty.largeTitle.copy(fontSize = 38.sp, lineHeight = 41.sp), color = Palette.Label)
+    Gap(14.dp)
+    Text(title, style = Ty.title1, color = Palette.Label, modifier = Modifier.semantics { heading() })
     if (subtitle != null) {
-        Gap(10.dp)
-        Text(subtitle, style = Ty.subhead, color = Palette.Label2)
+        Gap(8.dp)
+        Text(subtitle, style = Ty.callout, color = Palette.Label2)
     }
-    Gap(26.dp)
+    Gap(24.dp)
 }
 
 @Composable
-private fun <T> Choices(options: List<T>, isOn: (T) -> Boolean, label: (T) -> String, subtitle: (T) -> String? = { null }, onTap: (T) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        options.forEachIndexed { i, o -> Option(label(o), subtitle(o), isOn(o), Modifier.arrive(i)) { onTap(o) } }
-    }
+private fun <T> Choices(options: List<T>, isOn: (T) -> Boolean, label: (T) -> String, onTap: (T) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { options.forEach { o -> Option(label(o), null, isOn(o)) { onTap(o) } } }
 }
 
 @Composable
@@ -368,16 +349,11 @@ private fun ColumnScope.StepContent(
         }
         Step.RELIGION -> {
             Question("Religion", "Optional. If you pick one it's shown on your profile, and people can filter by it.")
-            ChipFlow {
-                Religion.entries.forEach { r ->
-                    Chip(r.label, d.religionAnswered && d.religion == r) { set(d.copy(religion = r, religionAnswered = true)) }
-                }
-                Chip("Prefer not to say", d.religionAnswered && d.religion == null) { set(d.copy(religion = null, religionAnswered = true)) }
-            }
+            Choices<Religion?>(Religion.entries + null, { d.religionAnswered && d.religion == it }, { it?.label ?: "Prefer not to say" }) { set(d.copy(religion = it, religionAnswered = true)) }
         }
         Step.CITY -> CityStep(d, set, social, actions)
         Step.AREAS -> Worlds[d.city]?.let { world ->
-            Question("Where are you usually around?", "Home, work, wherever. Up to three. It's only used to say how far things are, and nobody sees it.")
+            Question("Where are you usually around?", "Up to three. It's only used to say how far things are, and nobody sees it.")
             HauntsPicker(world, d.haunts) { set(d.copy(haunts = it)) }
         }
         Step.PHOTOS -> {
@@ -395,10 +371,9 @@ private fun ColumnScope.StepContent(
                 if (photos.size < SocialLimits.PHOTOS_MIN) "${photos.size} of ${SocialLimits.PHOTOS_MIN} added" else "${photos.size} added",
                 photos.size >= SocialLimits.PHOTOS_MIN,
             )
-            Footer("Photos are re-saved on our server, which removes location and camera details.")
         }
         Step.HOBBIES -> {
-            Question("What do you love doing?", "Pick ${SocialLimits.HOBBIES_MIN} to ${SocialLimits.HOBBIES_MAX}. Matching starts here: rarer shared hobbies count for more.")
+            Question("What do you love doing?", "Pick ${SocialLimits.HOBBIES_MIN} to ${SocialLimits.HOBBIES_MAX}. The rarer ones you share count for more.")
             CountLine("${d.hobbies.size} picked", d.hobbies.size >= SocialLimits.HOBBIES_MIN)
             Gap(12.dp)
             HobbyPicker(d.hobbies, { set(d.copy(hobbies = it)) })
@@ -424,64 +399,49 @@ private fun ColumnScope.StepContent(
 private fun CityStep(d: Draft, set: (Draft) -> Unit, social: SocialState, actions: SocialActions) {
     val open = social.me?.openCities.orEmpty().mapNotNull { Cities[it] }
     val waiting = social.me?.waitingFor?.let { Cities[it] }
-    var elsewhere by rememberSaveable { mutableStateOf(waiting != null) }
     var asked by rememberSaveable { mutableStateOf(waiting?.id) }
-    Question("Which city?", "You'll see people and plans there. We open one or two at a time, so there's always someone around.")
-    open.forEachIndexed { i, c ->
-        CityTile(c, d.city == c.id, Modifier.arrive(i)) {
-            elsewhere = false
-            set(d.copy(city = c.id, haunts = if (c.id == d.city) d.haunts else emptyList()))
-        }
+    Question("Which city?", "We open one or two at a time, so there's always someone around.")
+    open.forEach { c ->
+        CityTile(c, d.city == c.id) { set(d.copy(city = c.id, haunts = if (c.id == d.city) d.haunts else emptyList())) }
         Gap(12.dp)
     }
-    Gap(4.dp)
-    ChipFlow { Chip("Somewhere else", elsewhere) { elsewhere = !elsewhere; if (elsewhere) set(d.copy(city = null, haunts = emptyList())) } }
-    AnimatedVisibility(elsewhere) {
-        Column {
-            Header("Which one?")
-            ChipFlow { Cities.all.filter { it !in open }.forEach { c -> Chip(c.name, asked == c.id) { asked = c.id } } }
-            val c = asked?.let { Cities[it] }
-            if (c != null) {
-                Gap(16.dp)
-                Column(Modifier.fillMaxWidth().clip(Shapes.Group).background(groupFill).rim(Shapes.Group).padding(18.dp)) {
-                    if (waiting == c) {
-                        Text("You're on the list for ${c.name}", style = Ty.headline, color = Palette.Label)
-                        Text("We'll email you once, when it opens.", style = Ty.subhead, color = Palette.Label2)
-                    } else {
-                        Text("We're not in ${c.name} yet", style = Ty.headline, color = Palette.Label)
-                        Text("An empty city is a sad app. Say you're here, and the cities with the most people waiting go first.", style = Ty.subhead, color = Palette.Label2)
-                        Gap(14.dp)
-                        Button("Tell me when it opens", style = ButtonStyle.Gray, loading = social.busy) { actions.waitForCity(c.id) }
-                    }
-                }
-            }
+    val c = asked?.let { Cities[it] }
+    Group {
+        Pick("Somewhere else", c?.name.orEmpty(), Cities.all.filter { it !in open }, { it.id == asked }, { it.name }, divider = false) {
+            asked = it.id
+            set(d.copy(city = null, haunts = emptyList()))
+        }
+    }
+    if (c != null) {
+        Gap(12.dp)
+        if (waiting == c) Footer("You're on the list for ${c.name}. We'll email you once, when it opens.", Modifier.padding(top = 0.dp))
+        else {
+            Text("We're not in ${c.name} yet. The cities with the most people waiting go first.", style = Ty.subhead, color = Palette.Label2, modifier = Modifier.padding(horizontal = 4.dp))
+            Gap(14.dp)
+            Button("Tell me when it opens", Modifier.fillMaxWidth(), style = ButtonStyle.Gray, loading = social.busy) { actions.waitForCity(c.id) }
         }
     }
 }
 
-/** A city you tap, drawn as itself: its map, and its name in serif. Lit when it's yours. */
+/** A city you tap, drawn as itself. */
 @Composable
-private fun CityTile(c: City, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val glow by animateFloatAsState(if (on) 1f else 0f, tween(320), label = "city")
-    Box(
-        modifier.fillMaxWidth().heightIn(min = 156.dp).clip(Shapes.Card).background(groupFill).background(Palette.Accent.copy(alpha = 0.10f * glow))
-            .then(if (on) Modifier.border(1.5.dp, Palette.Accent, Shapes.Card) else Modifier.rim(Shapes.Card)).chosen(on).pressable(haptic = true, onClick = onClick),
+private fun CityTile(c: City, on: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(Shapes.Card).background(groupFill).border(1.5.dp, if (on) Palette.Accent else Color.Transparent, Shapes.Card).chosen(on).pressable(haptic = true, onClick = onClick),
     ) {
-        if (Worlds[c.id] != null) {
-            CityMap(c.id, Modifier.matchParentSize(), labels = false, credit = false, lean = 0.36f)
-            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0xE0171513), 0.42f to Color(0xB0171513), 0.75f to Color.Transparent)))
-        }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 18.dp, top = 46.dp, bottom = 16.dp)) {
-            Text(c.name, style = Ty.title1, color = Palette.Label)
-            Text(
-                when (c.id) {
-                    "delhi_ncr" -> "With Gurugram, Noida,\nGhaziabad and Faridabad"
-                    "mumbai" -> "With Thane, Kalyan\nand Navi Mumbai"
+        if (Worlds[c.id] != null) CityMap(c.id, Modifier.fillMaxWidth().height(104.dp), labels = false, credit = false)
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(c.name, style = Ty.headline, color = Palette.Label)
+                val with = when (c.id) {
+                    "delhi_ncr" -> "Gurugram, Noida, Ghaziabad and Faridabad too"
+                    "mumbai" -> "Thane, Kalyan and Navi Mumbai too"
                     else -> ""
-                },
-                style = Ty.footnote, color = Palette.Label2,
-            )
+                }
+                if (with.isNotEmpty()) Text(with, style = Ty.footnote, color = Palette.Label2)
+            }
+            HGap(12.dp)
+            Check(on)
         }
-        if (on) Box(Modifier.align(Alignment.TopStart).padding(16.dp).size(26.dp).clip(CircleShape).background(Palette.Accent), contentAlignment = Alignment.Center) { GlyphIcon(Glyph.Check, Palette.OnAccent, size = 13.dp) }
     }
 }

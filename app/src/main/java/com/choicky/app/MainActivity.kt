@@ -32,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.max
@@ -40,7 +39,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.choicky.app.net.SocialPhase
 import com.choicky.app.platform.AndroidPhotos
-import com.choicky.app.platform.HazeGlass
 import com.choicky.app.platform.InstalledApp
 import com.choicky.app.platform.InstalledSocialApps
 import com.choicky.app.platform.Locator
@@ -63,7 +61,6 @@ import com.choicky.app.ui.TrackedApp
 import com.choicky.app.ui.UpdateState
 import com.choicky.app.ui.components.Insets
 import com.choicky.app.ui.components.Intro
-import com.choicky.app.ui.components.LocalGlassBackdrop
 import com.choicky.app.ui.components.LocalInsets
 import com.choicky.app.ui.components.LocalIntro
 import com.choicky.app.ui.components.LocalPhotos
@@ -75,7 +72,6 @@ import com.choicky.app.ui.theme.ChoickyTheme
 import com.choicky.core.Clock
 import com.choicky.core.social.LocationInput
 import com.choicky.core.social.SocialLimits
-import dev.chrisbanes.haze.HazeState
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -283,9 +279,8 @@ class MainActivity : ComponentActivity() {
         }
         // A copy built by CI with a run number checks for a newer release once per launch.
         // Local builds (version 1) and the emulator test's debug builds don't.
-        if (savedInstanceState == null && BuildConfig.SELF_UPDATES && !BuildConfig.DEBUG && BuildConfig.VERSION_CODE > 1) updater.check(manual = false)
+        if (savedInstanceState == null && BuildConfig.SELF_UPDATES && !BuildConfig.TEST_HOOKS && BuildConfig.VERSION_CODE > 1) updater.check(manual = false)
         setContent {
-            val haze = remember { HazeGlass(HazeState()) }
             // Screens lay themselves out edge to edge and pad by these; bars draw under the system bars.
             val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
             val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
@@ -298,7 +293,6 @@ class MainActivity : ComponentActivity() {
             ChoickyTheme(fonts = ChoickyApp.fonts) {
                 CompositionLocalProvider(
                     LocalIntro provides intro,
-                    LocalGlassBackdrop provides haze,
                     LocalInsets provides insets,
                     LocalSite provides BuildConfig.SOCIAL_API_URL.trimEnd('/'),
                     LocalPhotos provides photos,
@@ -368,7 +362,7 @@ class MainActivity : ComponentActivity() {
      * Debug builds also take --ei check_updates <seconds> to run the background check soon.
      */
     private fun planLink(intent: Intent?) {
-        if (BuildConfig.DEBUG && intent?.hasExtra(EXTRA_CHECK_UPDATES) == true) {
+        if (BuildConfig.TEST_HOOKS && intent?.hasExtra(EXTRA_CHECK_UPDATES) == true) {
             UpdatesWorker.runSoon(applicationContext, intent.getIntExtra(EXTRA_CHECK_UPDATES, 5).toLong())
         }
         val data = intent?.data ?: return
@@ -405,7 +399,7 @@ class MainActivity : ComponentActivity() {
      * emulator test uses it; release builds ignore the extra.
      */
     private fun debugServer(intent: Intent?) {
-        if (!BuildConfig.DEBUG || intent?.hasExtra(EXTRA_SERVER) != true) return
+        if (!BuildConfig.TEST_HOOKS || intent?.hasExtra(EXTRA_SERVER) != true) return
         choicky.social.overrideServer(intent.getStringExtra(EXTRA_SERVER))
     }
 

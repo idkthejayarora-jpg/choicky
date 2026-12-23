@@ -1,17 +1,13 @@
 package com.choicky.app.ui.screens
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,15 +26,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.choicky.app.ui.components.chosen
 import com.choicky.app.ui.components.BarButton
 import com.choicky.app.ui.components.Button
 import com.choicky.app.ui.components.ButtonStyle
@@ -54,10 +50,10 @@ import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.Photo
 import com.choicky.app.ui.components.Shapes
 import com.choicky.app.ui.components.Spinner
+import com.choicky.app.ui.components.TextTabs
+import com.choicky.app.ui.components.chosen
 import com.choicky.app.ui.components.groupFill
-import com.choicky.app.ui.components.lit
 import com.choicky.app.ui.components.pressable
-import com.choicky.app.ui.components.rim
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
@@ -74,11 +70,14 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlinx.coroutines.flow.first
 
 // ------------------------------------------------------------- formatting
 
 fun cityName(id: String): String = Cities[id]?.name ?: id
+
 fun hobbyName(id: String): String = Hobbies[id]?.name ?: id
+
 fun promptText(id: String): String = Prompts[id]?.text ?: id
 
 private fun zoned(iso: String) = runCatching { Instant.parse(iso).atZone(ZoneId.systemDefault()) }.getOrNull()
@@ -102,9 +101,9 @@ fun planWhen(iso: String, today: LocalDate): String {
     }
 }
 
-/** ("SAT", "14") for the date tile. */
+/** ("Sat", "14") for the date tile. */
 fun planDay(iso: String): Pair<String, String> =
-    zoned(iso)?.let { it.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)).uppercase() to it.dayOfMonth.toString() } ?: ("" to "")
+    zoned(iso)?.let { it.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)) to it.dayOfMonth.toString() } ?: ("" to "")
 
 /** "now", "5m", "3h", "Tue", "12 Nov": the iOS Messages list style. */
 fun shortAgo(iso: String, nowMillis: Long): String {
@@ -214,146 +213,69 @@ fun List<String>.movedToFront(id: String): List<String> = listOf(id) + filterNot
 // ----------------------------------------------------------------- hobbies
 
 /**
- * Picking three to ten of 52 hobbies without a wall of capsules: your picks sit on top (tap one
- * to let it go), the six kinds are tabs with how many you've picked in each, and one kind at a
- * time shows its own as tiles. Swipe sideways, or tap a tab, to move between kinds.
+ * Picking three to ten of 52 hobbies: the six kinds are tabs, and one kind at a time shows its
+ * own. What you've picked sits on top; tap one to let it go.
  */
 @Composable
 fun HobbyPicker(selected: List<String>, onChange: (List<String>) -> Unit, modifier: Modifier = Modifier) {
     val full = selected.size >= SocialLimits.HOBBIES_MAX
-    var kind by remember { mutableStateOf(Stat.entries.first()) }
-    var forward by remember { mutableStateOf(true) }
-    fun go(to: Stat) {
-        forward = to.ordinal > kind.ordinal
-        kind = to
-    }
+    var kind by rememberSaveable { mutableStateOf(Stat.entries.first()) }
     Column(modifier.fillMaxWidth()) {
-        // Your picks
-        AnimatedVisibility(selected.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+        AnimatedVisibility(selected.isNotEmpty(), enter = expandVertically(tween(180)) + fadeIn(tween(180)), exit = shrinkVertically(tween(160)) + fadeOut(tween(120))) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 selected.forEach { id ->
                     Row(
-                        Modifier.clip(Shapes.Capsule).background(Palette.Accent).pressable(haptic = true) { onChange(selected - id) }
-                            .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                        Modifier.clip(Shapes.Thumb).background(Palette.Accent).pressable(haptic = true) { onChange(selected - id) }.padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(hobbyName(id), style = Ty.subhead.copy(fontWeight = FontWeight.SemiBold), color = Palette.OnAccent, maxLines = 1)
-                        HGap(6.dp)
-                        GlyphIcon(Glyph.Close, Palette.OnAccent.copy(alpha = 0.6f), size = 11.dp, description = "Remove ${hobbyName(id)}")
-                    }
-                }
-            }
-        }
-        // The kinds, with how many you've picked in each
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat.entries.forEach { stat ->
-                val on = stat == kind
-                val count = Hobbies.of(stat).count { it.id in selected }
-                Row(
-                    Modifier.chosen(on).clip(Shapes.Capsule)
-                        .background(if (on) Palette.Label else Color.Transparent)
-                        .border(1.dp, if (on) Color.Transparent else Palette.EdgeStrong, Shapes.Capsule)
-                        .pressable(haptic = true) { go(stat) }
-                        .padding(horizontal = 15.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stat.label, style = Ty.subhead.copy(fontWeight = FontWeight.SemiBold), color = if (on) Palette.Bg else Palette.Label)
-                    if (count > 0) {
+                        Text(hobbyName(id), style = Ty.subhead.copy(fontWeight = FontWeight.Medium), color = Palette.OnAccent, maxLines = 1)
                         HGap(7.dp)
-                        Box(Modifier.size(20.dp).clip(CircleShape).background(Palette.Accent), contentAlignment = Alignment.Center) {
-                            Text("$count", style = Ty.caption.copy(fontWeight = FontWeight.Bold), color = Palette.OnAccent)
-                        }
+                        GlyphIcon(Glyph.Close, Palette.OnAccent.copy(alpha = 0.6f), size = 10.dp, description = "Remove ${hobbyName(id)}")
                     }
                 }
             }
         }
-        Gap(18.dp)
-        // One kind at a time; swipe to the next
-        var dragged by remember { mutableStateOf(0f) }
-        AnimatedContent(
-            kind,
-            modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        val i = kind.ordinal
-                        if (dragged < -80f && i < Stat.entries.lastIndex) go(Stat.entries[i + 1])
-                        if (dragged > 80f && i > 0) go(Stat.entries[i - 1])
-                        dragged = 0f
-                    },
-                    onDragCancel = { dragged = 0f },
-                ) { _, dx -> dragged += dx }
-            },
-            transitionSpec = {
-                val dir = if (forward) 1 else -1
-                (slideInHorizontally(tween(260)) { it / 4 * dir } + fadeIn(tween(200))) togetherWith
-                    (slideOutHorizontally(tween(220)) { -it / 4 * dir } + fadeOut(tween(140)))
-            },
-            label = "kind",
-        ) { stat ->
-            Column(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(stat.label, style = Ty.title2, color = Palette.Label)
-                    HGap(10.dp)
-                    Text(stat.blurb, style = Ty.footnote, color = Palette.Label3, modifier = Modifier.padding(bottom = 4.dp))
-                }
-                Gap(14.dp)
-                Hobbies.of(stat).chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pair.forEach { h ->
-                            val on = h.id in selected
-                            HobbyTile(h.name, on, enabled = on || !full, Modifier.weight(1f)) {
-                                onChange(if (on) selected - h.id else if (full) selected else selected + h.id)
-                            }
-                        }
-                        if (pair.size == 1) Box(Modifier.weight(1f))
+        TextTabs(Stat.entries.toList(), kind, { it.label }, Modifier.layout { m, c ->
+            // The tabs run to the edges of the screen, past the page's margins.
+            val extra = 40.dp.roundToPx()
+            val p = m.measure(c.copy(maxWidth = c.maxWidth + extra, minWidth = c.maxWidth + extra))
+            layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
+        }) { kind = it }
+        Gap(12.dp)
+        Hobbies.of(kind).chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { h ->
+                    val on = h.id in selected
+                    HobbyTile(h.name, on, enabled = on || !full, Modifier.weight(1f)) {
+                        onChange(if (on) selected - h.id else if (full) selected else selected + h.id)
                     }
                 }
+                if (pair.size == 1) Box(Modifier.weight(1f))
             }
         }
     }
 }
 
-/** One hobby, a tile you tap: outlined until it's yours, then sand with a check. */
+/** One hobby you tap. */
 @Composable
 private fun HobbyTile(name: String, on: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val ink by animateColorAsState(
-        when {
-            on -> Palette.OnAccent
-            enabled -> Palette.Label
-            else -> Palette.Label3
-        },
-        tween(200),
-        label = "ink",
-    )
     Row(
-        modifier.chosen(on).heightIn(min = 58.dp).lit(on, Shapes.Thumb, base = groupFill)
-            .then(if (on) Modifier else Modifier.rim(Shapes.Thumb))
-            .pressable(enabled = enabled, haptic = true, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier.chosen(on).heightIn(min = 52.dp).clip(Shapes.Thumb).background(if (on) Palette.Accent else groupFill)
+            .pressable(enabled = enabled, haptic = true, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            name,
-            style = Ty.callout.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium),
-            color = ink,
-            modifier = Modifier.weight(1f),
-            maxLines = 2,
-        )
-        if (on) GlyphIcon(Glyph.Check, Palette.OnAccent, size = 14.dp)
+        Text(name, style = Ty.callout.copy(fontWeight = FontWeight.Medium), color = if (on) Palette.OnAccent else if (enabled) Palette.Label else Palette.Label3, modifier = Modifier.weight(1f), maxLines = 2)
     }
 }
 
-/** One answer among a few: a card you tap, with a check. */
+/** One answer among a few: a row you tap. */
 @Composable
 fun Option(title: String, subtitle: String?, on: Boolean, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        modifier.chosen(on).fillMaxWidth().heightIn(min = 64.dp).lit(on, Shapes.Group, base = groupFill, color = Palette.Accent.copy(alpha = 0.12f))
-            .then(if (on) Modifier.border(1.5.dp, Palette.Accent, Shapes.Group) else Modifier.rim(Shapes.Group))
+        modifier.chosen(on).fillMaxWidth().heightIn(min = 60.dp).clip(Shapes.Group).background(groupFill)
+            .border(1.5.dp, if (on) Palette.Accent else Color.Transparent, Shapes.Group)
             .pressable(haptic = true, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
@@ -361,7 +283,7 @@ fun Option(title: String, subtitle: String?, on: Boolean, modifier: Modifier = M
             HGap(14.dp)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = Ty.body.copy(fontWeight = FontWeight.Medium), color = Palette.Label)
+            Text(title, style = Ty.body, color = Palette.Label)
             if (subtitle != null) Text(subtitle, style = Ty.footnote, color = Palette.Label2)
         }
         HGap(12.dp)
@@ -410,7 +332,7 @@ fun PromptsEditor(
             (0 until SocialLimits.PROMPTS).forEach { i ->
                 val a = answers.getOrNull(i)
                 Column(
-                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(Shapes.Group).background(groupFill).rim(Shapes.Group).pressable { open(minOf(i, answers.size)) }.padding(16.dp),
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(Shapes.Group).background(groupFill).pressable { open(minOf(i, answers.size)) }.padding(16.dp),
                 ) {
                     if (a == null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -473,12 +395,8 @@ fun PromptsEditor(
     }
 }
 
-/** A thin row of "x of n" progress, like "3 of 5–10 picked". */
+/** How far a count has got, like "3 picked". */
 @Composable
 fun CountLine(text: String, ok: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (ok) Palette.Accent else Palette.Surface3))
-        HGap(8.dp)
-        Text(text, style = Ty.footnote.copy(fontWeight = FontWeight.Medium), color = if (ok) Palette.Accent else Palette.Label2)
-    }
+    Text(text, style = Ty.subhead.copy(fontWeight = FontWeight.Medium), color = if (ok) Palette.Accent else Palette.Label2, modifier = Modifier.padding(top = 4.dp))
 }

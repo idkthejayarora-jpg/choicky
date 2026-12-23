@@ -1,9 +1,6 @@
 package com.choicky.app.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -21,11 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,10 +28,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
@@ -53,7 +46,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.choicky.app.ui.theme.Day
 import com.choicky.app.ui.theme.Palette
@@ -61,7 +53,7 @@ import com.choicky.app.ui.theme.Ty
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 
 /*
  * What Chores is made of. The rest of Choicky is glass by lamplight; a chore is a paper token,
@@ -69,11 +61,8 @@ import kotlinx.coroutines.flow.first
  * your minutes drawn on it where they really fall. And a yes is a stamp.
  */
 
-/** Daylight in the room: a cool light from the upper left, over the usual warm one. */
-fun Modifier.daylight(strength: Float = 1f): Modifier = drawBehind {
-    val m = size.maxDimension
-    drawRect(Brush.radialGradient(listOf(Day.Sky.copy(alpha = 0.26f * strength), Day.SkyDeep.copy(alpha = 0.09f * strength), Color.Transparent), center = Offset(size.width * 0.08f, -m * 0.03f), radius = m * 0.6f))
-}
+/** The room by day, [strength] of the way there. Read while drawing, so fading it in rebuilds nothing. */
+fun Modifier.daylight(strength: () -> Float = { 1f }): Modifier = drawBehind { drawRect(Day.Room, alpha = strength()) }
 
 /** Everything in it is lit by the sky, not the lamp: chips, switches, the edge of a field. */
 @Composable
@@ -99,55 +88,23 @@ class SlipShape(private val stub: Dp, private val bite: Dp = 7.dp, private val c
 /** The height of a slip's stub. Fixed, so the bites meet the perforation. */
 val STUB = 54.dp
 
-/** Paper, with [body] above the perforation and [stub] on the tear-off below it. [stacked] lays it on another slip. */
+/** Paper, with [body] above the perforation and [stub] on the tear-off below it. */
 @Composable
-fun Slip(modifier: Modifier = Modifier, stacked: Boolean = false, stub: (@Composable () -> Unit)? = null, body: @Composable ColumnScope.() -> Unit) {
+fun Slip(modifier: Modifier = Modifier, stub: (@Composable () -> Unit)? = null, body: @Composable ColumnScope.() -> Unit) {
     val shape = remember(stub == null) { SlipShape(if (stub == null) 0.dp else STUB) }
-    Box(modifier.fillMaxWidth()) {
-        if (stacked) {
-            Box(Modifier.matchParentSize().graphicsLayer { rotationZ = 1.6f; translationY = 5.dp.toPx() }.clip(shape).background(Day.PaperShade.copy(alpha = 0.55f)))
-        }
-        Column(Modifier.fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(Day.Paper, Day.PaperShade)))) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), content = body)
-            if (stub != null) {
-                Box(
-                    Modifier.fillMaxWidth().height(STUB).drawBehind {
-                        val gap = 6.dp.toPx()
-                        var x = 13.dp.toPx()
-                        while (x < size.width - 11.dp.toPx()) {
-                            drawCircle(Day.Print, 1.1.dp.toPx(), Offset(x, 0f))
-                            x += gap
-                        }
-                    }.padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) { stub() }
-            }
+    Column(modifier.fillMaxWidth().clip(shape).background(Day.Paper)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), content = body)
+        if (stub != null) {
+            Box(
+                Modifier.fillMaxWidth().height(STUB).drawBehind {
+                    drawLine(Day.Print, Offset(13.dp.toPx(), 0f), Offset(size.width - 13.dp.toPx(), 0f), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+                }.padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) { stub() }
         }
     }
 }
 
-/**
- * Feeds out like a token from a machine: down from above, a touch crooked, then straight.
- * [index] slips after the first. Only while the screen is new, like [arrive].
- */
-@Composable
-fun Modifier.feed(index: Int = 0): Modifier {
-    val intro = LocalIntro.current
-    val since = LocalArrival.current
-    val p = remember { Animatable(if ((since == 0L || System.nanoTime() - since < 1_500_000_000L) && index < 6) 0f else 1f) }
-    LaunchedEffect(Unit) {
-        if (p.value >= 1f) return@LaunchedEffect
-        snapshotFlow { intro.open }.first { it }
-        kotlinx.coroutines.delay(70L * index)
-        p.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 240f))
-    }
-    return graphicsLayer {
-        val k = p.value
-        alpha = (k * 1.8f).coerceIn(0f, 1f)
-        translationY = (k - 1f) * 56.dp.toPx()
-        rotationZ = (1f - k) * (if (index % 2 == 0) -2.4f else 2f)
-    }
-}
 
 // ------------------------------------------------------------------ the dial
 
@@ -161,20 +118,15 @@ fun Dial(
     startMinute: Int,
     minutes: Int,
     modifier: Modifier = Modifier,
-    size: Dp = 68.dp,
+    size: Dp = 60.dp,
     ink: Color = Day.Stamp,
     print: Color = Day.Print,
     text: Color = Day.Ink,
     gone: Float = 0f,
 ) {
-    var on by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { on = true }
-    val sweep by animateFloatAsState(if (on) minutes * 6f else 0f, spring(dampingRatio = 0.85f, stiffness = 90f), label = "sweep")
-    val from by animateFloatAsState(startMinute * 6f, spring(dampingRatio = 0.85f, stiffness = 120f), label = "from")
-    val past by animateFloatAsState(gone.coerceIn(0f, 1f), tween(600), label = "past")
-    Box(modifier.size(size).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) { drawDial(from, sweep, past, ink, print) }
-        Text("$minutes", style = Ty.title2.copy(fontSize = (size.value * 0.36f).sp, lineHeight = (size.value * 0.4f).sp), color = text)
+    val past = gone.coerceIn(0f, 1f)
+    Box(modifier.size(size).clearAndSetSemantics { }.drawBehind { drawDial(startMinute * 6f, minutes * 6f, past, ink, print) }, contentAlignment = Alignment.Center) {
+        Text("$minutes", style = Ty.headline.copy(fontSize = (size.value * 0.3f).sp, lineHeight = (size.value * 0.34f).sp, fontFeatureSettings = "tnum"), color = text)
     }
 }
 
@@ -211,46 +163,44 @@ internal fun DrawScope.drawGap(c: Offset, r: Float, apart: Float) {
     val w = r * 0.13f
     val d = r * 0.3f * apart
     val area = Size(r * 2, r * 2)
-    drawArc(Brush.linearGradient(listOf(Amber, Gold, Hot), start = Offset(c.x - r, c.y + r), end = Offset(c.x + r, c.y - r)), 0f + 5f, 260f, false, Offset(c.x - r, c.y - r), area, style = Stroke(w, cap = StrokeCap.Round))
+    drawArc(Palette.Accent, 5f, 260f, false, Offset(c.x - r, c.y - r), area, style = Stroke(w, cap = StrokeCap.Round))
     drawArc(Day.Sky, -85f, 80f, false, Offset(c.x - r + d, c.y - r - d), area, style = Stroke(w * 1.5f, cap = StrokeCap.Round))
 }
 
 // ------------------------------------------------------------------ the stamp
 
 /**
- * Comes down on the paper, hard, with a knock you can feel; [slam] false and it was already
- * there. Blue ink, a little crooked, like every real one.
+ * A yes, stamped: it comes down on the paper with a knock you can feel. [slam] false and it was
+ * already there.
  */
 @Composable
-fun Stamped(text: String, modifier: Modifier = Modifier, slam: Boolean = true, color: Color = Day.Stamp, turn: Float = -9f) {
+fun Stamped(text: String, modifier: Modifier = Modifier, slam: Boolean = true, color: Color = Day.Stamp, turn: Float = -6f) {
     val haptics = LocalHapticFeedback.current
     val p = remember { Animatable(if (slam) 0f else 1f) }
     LaunchedEffect(Unit) {
         if (p.value >= 1f) return@LaunchedEffect
-        kotlinx.coroutines.delay(260)
-        p.animateTo(1f, tween(170, easing = Glide))
+        delay(220)
+        p.animateTo(1f, tween(150, easing = Glide))
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        p.animateTo(1.06f, tween(60))
-        p.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
     }
     Text(
-        text.uppercase(),
-        style = Ty.caption.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.1.em, fontSize = 12.5.sp),
+        text,
+        style = Ty.footnote.copy(fontWeight = FontWeight.Bold),
         color = color,
         maxLines = 1,
         modifier = modifier.graphicsLayer {
             val k = p.value
-            alpha = (k * 1.4f).coerceIn(0f, 1f) * 0.92f
-            val s = 1f + (1f - k) * 1.3f
+            alpha = (k * 1.4f).coerceIn(0f, 1f)
+            val s = 1f + (1f - k) * 0.9f
             scaleX = s
             scaleY = s
             rotationZ = turn
-        }.border(2.dp, color, RoundedCornerShape(5.dp)).padding(3.dp).border(0.75.dp, color.copy(alpha = 0.7f), RoundedCornerShape(3.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+        }.border(2.dp, color, RoundedCornerShape(5.dp)).padding(horizontal = 9.dp, vertical = 4.dp),
     )
 }
 
 /** A count in blue, for what's waiting on an answer. */
 @Composable
 fun Tally(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = Ty.footnote.copy(fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1, modifier = modifier.clip(Shapes.Capsule).background(Day.Stamp).padding(horizontal = 11.dp, vertical = 5.dp))
+    Text(text, style = Ty.footnote.copy(fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1, modifier = modifier.clip(RoundedCornerShape(7.dp)).background(Day.Stamp).padding(horizontal = 9.dp, vertical = 5.dp))
 }

@@ -2,14 +2,10 @@ package com.choicky.app.ui.screens
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector2D
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.drag
@@ -29,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +47,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,33 +58,29 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.choicky.app.net.SocialActions
 import com.choicky.app.net.SocialState
+import com.choicky.app.ui.components.BottomAction
 import com.choicky.app.ui.components.Button
 import com.choicky.app.ui.components.ButtonStyle
+import com.choicky.app.ui.components.Cell
 import com.choicky.app.ui.components.Check
-import com.choicky.app.ui.components.Chip
-import com.choicky.app.ui.components.ChipFlow
 import com.choicky.app.ui.components.Empty
 import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.Glyph
 import com.choicky.app.ui.components.GlyphIcon
+import com.choicky.app.ui.components.Group
 import com.choicky.app.ui.components.HGap
-import com.choicky.app.ui.components.Mark
+import com.choicky.app.ui.components.LargeTitle
+import com.choicky.app.ui.components.Page
 import com.choicky.app.ui.components.Photo
 import com.choicky.app.ui.components.Prefetch
 import com.choicky.app.ui.components.RoundButton
 import com.choicky.app.ui.components.Shapes
 import com.choicky.app.ui.components.Spinner
-import com.choicky.app.ui.components.arrive
-import com.choicky.app.ui.components.groupFill
-import com.choicky.app.ui.components.pressable
-import com.choicky.app.ui.components.rim
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
@@ -96,18 +88,20 @@ import com.choicky.core.social.Geo
 import com.choicky.core.social.PublicProfile
 import com.choicky.core.social.SocialLimits
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.sign
-import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** How far, as a share of the card's width, a card must travel to count as a swipe. */
 private const val THRESHOLD = 0.3f
+
 /** Or how fast, in dp per second, whatever the distance. */
 private const val FLING_DP = 900f
+
 /** The most a card tilts, in degrees, at a full card's width. */
 private const val TILT = 11f
+
 private const val BEHIND = 0.94f
 
 private class Leaving(val card: PublicProfile, val photo: Int, val offset: Animatable<Offset, AnimationVector2D>, val like: Boolean)
@@ -116,7 +110,7 @@ private class Leaving(val card: PublicProfile, val photo: Int, val offset: Anima
 @Stable
 private class DeckState(val scope: CoroutineScope) {
     val leaving = mutableStateListOf<Leaving>()
-    var handoff by mutableFloatStateOf(BEHIND)
+    var handoff by mutableFloatStateOf(1f)
 
     /** The card last passed: if it's on top again it was taken back, and comes in from where it left. */
     var lastPassed: String? = null
@@ -142,20 +136,15 @@ fun DiscoverScreen(
     val deck = remember { DeckState(scope) }
     // Set by the deck; lets the buttons throw the top card the same way a drag does.
     var throwTop by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
-    // Every like, by swipe or by button, sets off the burst over the deck.
-    var likes by remember { mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp).arrive(0), verticalAlignment = Alignment.CenterVertically) {
-            Text("Discover", style = Ty.title1, color = Palette.Label, modifier = Modifier.weight(1f))
-            RoundButton(Glyph.Sliders, size = 40.dp, background = Color.Transparent, tint = Palette.Label, iconSize = 22.dp, description = "Filters", onClick = onFilters)
-        }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 10.dp).arrive(1, distance = 36.dp), contentAlignment = Alignment.Center) {
+        LargeTitle("Discover") { RoundButton(Glyph.Sliders, background = Color.Transparent, iconSize = 22.dp, description = "Filters", onClick = onFilters) }
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             when {
                 !social.deckLoaded -> Spinner()
                 social.deck.isEmpty() && deck.leaving.isEmpty() -> Empty(
                     "You're all caught up",
-                    "You've seen everyone who fits both ways for now. A plan is another way to meet people, and people you meet at one come first here.",
+                    "People you meet at a plan come first here, so go to one.",
                 ) {
                     Button("Find a plan", onClick = onPlans)
                     Gap(6.dp)
@@ -167,7 +156,6 @@ fun DiscoverScreen(
                     canLike = social.likesLeft > 0,
                     returned = social.deck.firstOrNull()?.id?.let { it == deck.lastPassed } == true,
                     onSwipe = { card, like ->
-                        if (like) likes++
                         deck.lastPassed = if (like) null else card.id
                         actions.swipe(card.id, like)
                     },
@@ -175,7 +163,6 @@ fun DiscoverScreen(
                     onThrower = { throwTop = it },
                 )
             }
-            LikeBurst(likes)
         }
         val top = social.deck.firstOrNull()
         // With nobody left there's nothing to press, except to bring back the last one passed.
@@ -184,7 +171,7 @@ fun DiscoverScreen(
             return@Column
         }
         Row(
-            Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp).arrive(3),
+            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -193,20 +180,10 @@ fun DiscoverScreen(
                 onClick = actions::rewind,
             )
             HGap(18.dp)
-            RoundButton(Glyph.Close, size = 58.dp, background = Color.Transparent, tint = Palette.Label, iconSize = 22.dp, description = "Pass") { throwTop?.invoke(false) }
+            RoundButton(Glyph.Close, size = 60.dp, tint = Palette.Label, iconSize = 22.dp, description = "Pass") { throwTop?.invoke(false) }
             HGap(30.dp)
             val canLike = social.likesLeft > 0
-            Box(contentAlignment = Alignment.Center) {
-                if (canLike) Box(Modifier.size(88.dp).background(Brush.radialGradient(listOf(Palette.Glow.copy(alpha = 0.28f), Color.Transparent)), CircleShape))
-                Box(
-                    Modifier.size(68.dp).clip(CircleShape)
-                        .background(if (canLike) Brush.verticalGradient(listOf(Palette.Glow, Palette.Accent, Color(0xFFB89A78))) else Brush.verticalGradient(listOf(Palette.Surface2, Palette.Surface2)))
-                        .pressable(enabled = canLike, haptic = true) { throwTop?.invoke(true) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    GlyphIcon(Glyph.HeartFilled, if (canLike) Palette.OnAccent else Palette.Label3, size = 28.dp, description = "Like")
-                }
-            }
+            RoundButton(Glyph.HeartFilled, size = 60.dp, background = if (canLike) Palette.Accent else Palette.Surface2, tint = Palette.OnAccent, iconSize = 26.dp, enabled = canLike, description = "Like") { throwTop?.invoke(true) }
             // As wide as the take-back button and its gap, so pass and like stay centred.
             HGap(56.dp)
         }
@@ -248,7 +225,6 @@ private fun Deck(
 
         Prefetch(cards.take(4).flatMap { it.photos.take(2) }, widthPx.toInt())
 
-        val progress = (abs(offset.value.x) / threshold).coerceIn(0f, 1f)
         val canLikeNow by rememberUpdatedState(canLike)
 
         fun fling(card: PublicProfile, like: Boolean, velocity: Offset) {
@@ -337,8 +313,13 @@ private fun Deck(
         }
         Box(Modifier.fillMaxSize().then(spoken).then(gestures)) {
             if (next != null) {
-                val s = BEHIND + (1f - BEHIND) * progress
-                Card(next, 0, Modifier.fillMaxSize().graphicsLayer { scaleX = s; scaleY = s })
+                // Every one of these is read in the layer, not while composing: a drag moves pictures that are already drawn.
+                Card(next, 0, Modifier.fillMaxSize().graphicsLayer {
+                    val s = BEHIND + (1f - BEHIND) * (abs(offset.value.x) / threshold).coerceIn(0f, 1f)
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = TransformOrigin(0.5f, 0.9f)
+                })
             }
             if (top != null) {
                 Card(
@@ -352,7 +333,7 @@ private fun Deck(
                         scaleY = topScale.value
                         transformOrigin = TransformOrigin(0.5f, 0.9f)
                     },
-                    likeAmount = (offset.value.x / threshold).coerceIn(-1f, 1f),
+                    likeAmount = { (offset.value.x / threshold).coerceIn(-1f, 1f) },
                     onInfo = { onOpen(top) },
                 )
             }
@@ -366,7 +347,7 @@ private fun Deck(
                         rotationZ = l.offset.value.x / widthPx * TILT
                         transformOrigin = TransformOrigin(0.5f, 0.9f)
                     },
-                    likeAmount = if (l.like) 1f else -1f,
+                    likeAmount = { if (l.like) 1f else -1f },
                 )
             }
         }
@@ -375,8 +356,8 @@ private fun Deck(
 
 /** One card: full-bleed photo, photo dots, and the essentials over a soft shade at the bottom. */
 @Composable
-private fun Card(p: PublicProfile, photo: Int, modifier: Modifier, likeAmount: Float = 0f, onInfo: (() -> Unit)? = null) {
-    Box(modifier.clip(Shapes.Card).background(Palette.Surface).rim(Shapes.Card, strong = true)) {
+private fun Card(p: PublicProfile, photo: Int, modifier: Modifier, likeAmount: (() -> Float)? = null, onInfo: (() -> Unit)? = null) {
+    Box(modifier.clip(Shapes.Card).background(Palette.Surface)) {
         Photo(p.photos.getOrNull(photo.coerceIn(0, (p.photos.size - 1).coerceAtLeast(0))), Modifier.fillMaxSize(), description = "${p.name}'s photo ${photo + 1}")
         if (p.photos.size > 1) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -387,7 +368,7 @@ private fun Card(p: PublicProfile, photo: Int, modifier: Modifier, likeAmount: F
         }
         Box(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.45f)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0C0B0A), Color(0xF20C0B0A)))),
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xC00F0F0E), Color(0xF00F0F0E)))),
         )
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
@@ -396,15 +377,11 @@ private fun Card(p: PublicProfile, photo: Int, modifier: Modifier, likeAmount: F
                         "Met at $it",
                         style = Ty.caption.copy(fontWeight = FontWeight.SemiBold),
                         color = Palette.OnAccent,
-                        modifier = Modifier.clip(Shapes.Capsule).background(Palette.Glow).padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Palette.Accent).padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                     Gap(10.dp)
                 }
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(p.name, style = Ty.largeTitle, color = Palette.Label)
-                    HGap(10.dp)
-                    Text("${p.age}", style = Ty.title1.copy(fontStyle = FontStyle.Italic), color = Palette.Glow, modifier = Modifier.padding(bottom = 2.dp))
-                }
+                Text("${p.name}, ${p.age}", style = Ty.title1, color = Palette.Label)
                 Gap(2.dp)
                 Text(
                     listOfNotNull(p.lookingFor?.short, p.distanceKm?.let { Geo.label(it.toDouble()) }).joinToString(" · "),
@@ -413,37 +390,22 @@ private fun Card(p: PublicProfile, photo: Int, modifier: Modifier, likeAmount: F
                 )
                 p.why?.let {
                     Gap(6.dp)
-                    Text(it, style = Ty.subhead.copy(fontWeight = FontWeight.Medium), color = Palette.Glow)
+                    Text(it, style = Ty.subhead.copy(fontWeight = FontWeight.Medium), color = Palette.Accent)
                 }
                 val shown = p.sharedHobbies.ifEmpty { p.hobbies }.take(3)
                 if (shown.isNotEmpty()) {
-                    Gap(10.dp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        shown.forEach { h ->
-                            val both = h in p.sharedHobbies
-                            Text(
-                                hobbyName(h),
-                                style = Ty.footnote.copy(fontWeight = if (both) FontWeight.SemiBold else FontWeight.Medium),
-                                color = if (both) Palette.OnAccent else Palette.Label,
-                                maxLines = 1,
-                                modifier = Modifier.clip(Shapes.Capsule)
-                                    .background(if (both) Palette.Accent else Color.White.copy(alpha = 0.08f))
-                                    .border(1.dp, if (both) Color.Transparent else Palette.EdgeStrong, Shapes.Capsule)
-                                    .padding(horizontal = 11.dp, vertical = 5.dp),
-                            )
-                        }
-                    }
+                    Gap(6.dp)
+                    Text((if (p.sharedHobbies.isEmpty()) "Into " else "You both like ") + hobbyList(shown), style = Ty.callout, color = Palette.Label, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (onInfo != null) {
-                RoundButton(Glyph.Info, size = 36.dp, background = Color.White.copy(alpha = 0.2f), tint = Color.White, iconSize = 20.dp, description = "Profile", onClick = onInfo)
+                RoundButton(Glyph.Info, size = 40.dp, background = Color.Transparent, tint = Color.White, iconSize = 24.dp, description = "Profile", onClick = onInfo)
             }
         }
         // What letting go would do: a heart on the left as you drag right, a cross on the right as you drag left.
-        if (likeAmount > 0.02f) {
-            Badge(Glyph.HeartFilled, Palette.Glow, likeAmount, Modifier.align(Alignment.TopStart))
-        } else if (likeAmount < -0.02f) {
-            Badge(Glyph.Close, Palette.Label2, -likeAmount, Modifier.align(Alignment.TopEnd))
+        if (likeAmount != null) {
+            Badge(Glyph.HeartFilled, Palette.Accent, likeAmount, Modifier.align(Alignment.TopStart))
+            Badge(Glyph.Close, Palette.Label, { -likeAmount() }, Modifier.align(Alignment.TopEnd))
         }
     }
 }
@@ -459,68 +421,20 @@ private fun cardSummary(p: PublicProfile): String = listOfNotNull(
     "${p.photos.size} photos",
 ).joinToString(". ")
 
-/** What letting go would do: a ring with a heart or a cross, brightening as you drag. */
+/** What letting go would do, coming up as you drag. */
 @Composable
-private fun Badge(glyph: Glyph, color: Color, amount: Float, modifier: Modifier) {
+private fun Badge(glyph: Glyph, color: Color, amount: () -> Float, modifier: Modifier) {
     Box(
-        modifier.padding(22.dp).size(70.dp).graphicsLayer {
-            alpha = amount
-            val s = 0.6f + 0.4f * amount
+        modifier.padding(18.dp).size(64.dp).graphicsLayer {
+            val a = amount().coerceIn(0f, 1f)
+            alpha = a
+            val s = 0.8f + 0.2f * a
             scaleX = s
             scaleY = s
-            rotationZ = if (glyph == Glyph.HeartFilled) -12f * (1f - amount) else 12f * (1f - amount)
-        }.clip(CircleShape).background(Color.Black.copy(alpha = 0.35f)).border(2.5.dp, color, CircleShape),
+        }.clip(CircleShape).background(Palette.Bg),
         contentAlignment = Alignment.Center,
-    ) {
-        GlyphIcon(glyph, color, size = 30.dp)
-    }
+    ) { GlyphIcon(glyph, color, size = 28.dp) }
 }
-
-/**
- * The like: a heart pops over the deck while two rings spread from it, the lit one and its
- * shadow (the logo, thrown outward), with a scatter of sparks. Plays each time [likes] goes up.
- */
-@Composable
-private fun LikeBurst(likes: Int) {
-    if (likes == 0) return
-    val p = remember(likes) { Animatable(0f) }
-    LaunchedEffect(likes) { p.animateTo(1f, tween(900, easing = LinearOutSlowInEasing)) }
-    val t = p.value
-    if (t >= 1f) return
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val base = 34.dp.toPx()
-            val grow = 1f - (1f - t) * (1f - t)
-            val r = base + grow * size.minDimension * 0.34f
-            val fade = (1f - t)
-            val w = 3.dp.toPx() * (1f - t * 0.6f)
-            // the shadow ring, a beat behind and off to the left
-            val lag = ((t - 0.08f) / 0.92f).coerceIn(0f, 1f)
-            val rs = base + (1f - (1f - lag) * (1f - lag)) * size.minDimension * 0.3f
-            drawCircle(Palette.Clay.copy(alpha = 0.7f * (1f - lag)), rs, Offset(center.x - rs * 0.5f, center.y), style = Stroke(w * 0.85f))
-            repeat(2) { k -> drawCircle(Palette.Glow.copy(alpha = 0.12f * fade), r, center, style = Stroke(w * (3.5f + k * 3f))) }
-            drawCircle(Palette.Glow.copy(alpha = 0.95f * fade), r, center, style = Stroke(w))
-            BURST.forEach { (a, sp) ->
-                val d = base + grow * size.minDimension * (0.22f + 0.24f * sp)
-                drawCircle(Palette.Glow.copy(alpha = 0.9f * fade), 2.4.dp.toPx() * fade + 1f, Offset(center.x + cos(a) * d, center.y + sin(a) * d))
-            }
-        }
-        val pop = when {
-            t < 0.25f -> 0.4f + (t / 0.25f) * 0.95f
-            t < 0.45f -> 1.35f - ((t - 0.25f) / 0.2f) * 0.25f
-            else -> 1.1f
-        }
-        Box(
-            Modifier.size(84.dp).graphicsLayer { scaleX = pop; scaleY = pop; alpha = if (t < 0.6f) 1f else (1f - (t - 0.6f) / 0.4f) }
-                .clip(CircleShape).background(Brush.verticalGradient(listOf(Palette.Glow, Palette.Accent))),
-            contentAlignment = Alignment.Center,
-        ) {
-            GlyphIcon(Glyph.HeartFilled, Palette.OnAccent, size = 38.dp)
-        }
-    }
-}
-
-private val BURST = List(14) { i -> (i * 2.39996f) to (((i * 7) % 5) / 5f) }
 
 /**
  * The whole profile, Hinge-style: photos with the prompt answers and hobbies
@@ -537,11 +451,7 @@ fun PersonView(
 ) {
     Column(modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 6.dp, bottom = 12.dp)) {
-                Text(p.name, style = Ty.title1, color = Palette.Label)
-                HGap(8.dp)
-                Text("${p.age}", style = Ty.title2.copy(fontWeight = FontWeight.Normal), color = Palette.Label2)
-            }
+            Text("${p.name}, ${p.age}", style = Ty.title1, color = Palette.Label, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 12.dp))
             val photos = p.photos
             val blocks = mutableListOf<@Composable () -> Unit>()
             val answers = p.answers
@@ -582,10 +492,10 @@ fun PersonView(
 @Composable
 private fun AnswerBlock(qa: Pair<String, String>?) {
     if (qa == null) return
-    Column(Modifier.fillMaxWidth().clip(Shapes.Card).background(Palette.Surface2).padding(horizontal = 20.dp, vertical = 22.dp)) {
+    Column(Modifier.fillMaxWidth().clip(Shapes.Card).background(Palette.Surface2).padding(18.dp)) {
         Text(qa.first, style = Ty.subhead, color = Palette.Label2)
         Gap(8.dp)
-        Text(qa.second, style = Ty.title2, color = Palette.Label)
+        Text(qa.second, style = Ty.title3, color = Palette.Label)
     }
 }
 
@@ -600,48 +510,19 @@ private fun SetUpDiscover(social: SocialState, onSetUp: () -> Unit, onPlans: () 
     val photos = social.photos.size
     val answers = input?.answers?.size ?: 0
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 6.dp).arrive(0), verticalAlignment = Alignment.CenterVertically) {
-            Text("Discover", style = Ty.title1, color = Palette.Label, modifier = Modifier.weight(1f))
-        }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Column(
-                Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Mark(76.dp, Modifier.arrive(1))
-                Gap(18.dp)
-                Text("Set up Discover", style = Ty.title1, color = Palette.Label, textAlign = TextAlign.Center, modifier = Modifier.arrive(1))
-                Gap(8.dp)
-                Text(
-                    "Everyone here shows their photos and prompts, and so do you. A few more things and you're in. Plans work already.",
-                    style = Ty.subhead,
-                    color = Palette.Label2,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.arrive(2),
-                )
-                Gap(22.dp)
-                Column(Modifier.fillMaxWidth().arrive(3).clip(Shapes.Card).background(groupFill).rim(Shapes.Card).padding(vertical = 6.dp)) {
-                    ToDo("What you're looking for", input?.lookingFor?.label ?: "Friends, dating, or not sure yet", input?.lookingFor != null)
-                    ToDo("Photos", "$photos of ${SocialLimits.PHOTOS_MIN}", photos >= SocialLimits.PHOTOS_MIN)
-                    ToDo("Prompts", "$answers of ${SocialLimits.PROMPTS}", answers >= SocialLimits.PROMPTS)
-                }
-                Gap(22.dp)
-                Button("Set up Discover", Modifier.fillMaxWidth().arrive(4), onClick = onSetUp)
-                Gap(4.dp)
-                Button("Browse plans", Modifier.fillMaxWidth().arrive(4), style = ButtonStyle.Plain, onClick = onPlans)
+        LargeTitle("Discover")
+        Page(Modifier.weight(1f)) {
+            Text("Everyone here shows their photos and prompts, so you do too.", style = Ty.callout, color = Palette.Label2, modifier = Modifier.padding(horizontal = 4.dp))
+            Gap(16.dp)
+            Group {
+                Cell("What you're looking for", subtitle = input?.lookingFor?.label ?: "Friends, dating, or not sure yet", leading = { Check(input?.lookingFor != null) })
+                Cell("Photos", subtitle = "$photos of ${SocialLimits.PHOTOS_MIN}", leading = { Check(photos >= SocialLimits.PHOTOS_MIN) })
+                Cell("Prompts", subtitle = "$answers of ${SocialLimits.PROMPTS}", leading = { Check(answers >= SocialLimits.PROMPTS) }, divider = false)
             }
         }
-    }
-}
-
-@Composable
-private fun ToDo(title: String, detail: String, done: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Check(done)
-        HGap(14.dp)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = Ty.body.copy(fontWeight = FontWeight.Medium), color = if (done) Palette.Label2 else Palette.Label)
-            Text(detail, style = Ty.footnote, color = Palette.Label3)
+        BottomAction {
+            Button("Set up Discover", Modifier.fillMaxWidth(), onClick = onSetUp)
+            Button("Browse plans", Modifier.fillMaxWidth(), style = ButtonStyle.Plain, onClick = onPlans)
         }
     }
 }
@@ -667,12 +548,19 @@ private fun Facts(p: PublicProfile) {
 
 @Composable
 private fun HobbiesBlock(p: PublicProfile) {
-    Column(Modifier.fillMaxWidth().clip(Shapes.Card).background(Palette.Surface2).padding(20.dp)) {
-        Text(if (p.sharedHobbies.isNotEmpty()) "You both like" else "Hobbies", style = Ty.subhead, color = Palette.Label2)
-        Gap(12.dp)
-        ChipFlow {
-            val ordered = p.sharedHobbies + p.hobbies.filterNot { it in p.sharedHobbies }
-            ordered.forEach { h -> Chip(hobbyName(h), selected = h in p.sharedHobbies) }
+    Column(Modifier.fillMaxWidth().clip(Shapes.Card).background(Palette.Surface2).padding(18.dp)) {
+        val both = p.sharedHobbies
+        if (both.isNotEmpty()) {
+            Text("You both like", style = Ty.subhead, color = Palette.Label2)
+            Gap(4.dp)
+            Text(both.joinToString(", ") { hobbyName(it) }, style = Ty.title3, color = Palette.Accent)
+        }
+        val rest = p.hobbies.filterNot { it in both }
+        if (rest.isNotEmpty()) {
+            if (both.isNotEmpty()) Gap(14.dp)
+            Text(if (both.isEmpty()) "Hobbies" else "And", style = Ty.subhead, color = Palette.Label2)
+            Gap(4.dp)
+            Text(rest.joinToString(", ") { hobbyName(it) }, style = Ty.body, color = Palette.Label)
         }
     }
 }

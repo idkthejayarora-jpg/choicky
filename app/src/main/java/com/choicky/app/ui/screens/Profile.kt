@@ -42,18 +42,19 @@ import com.choicky.app.ui.components.Button
 import com.choicky.app.ui.components.ButtonStyle
 import com.choicky.app.ui.components.Cell
 import com.choicky.app.ui.components.Check
-import com.choicky.app.ui.components.Chip
-import com.choicky.app.ui.components.ChipFlow
+import com.choicky.app.ui.components.CountCell
 import com.choicky.app.ui.components.Field
 import com.choicky.app.ui.components.Footer
 import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.Group
+import com.choicky.app.ui.components.HGap
 import com.choicky.app.ui.components.Header
 import com.choicky.app.ui.components.LargeTitle
 import com.choicky.app.ui.components.LocalInsets
 import com.choicky.app.ui.components.LocalSite
 import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.Page
+import com.choicky.app.ui.components.Pick
 import com.choicky.app.ui.components.Shapes
 import com.choicky.app.ui.components.Switch
 import com.choicky.app.ui.theme.Palette
@@ -91,25 +92,19 @@ fun ProfileScreen(
         Column(Modifier.fillMaxSize()) {
             LargeTitle("Profile")
             Page {
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Avatar(social.photos.firstOrNull(), p?.name.orEmpty(), 104.dp)
-                    Gap(12.dp)
-                    if (p != null) {
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(social.photos.firstOrNull(), p?.name.orEmpty(), 76.dp)
+                    HGap(16.dp)
+                    if (p != null) Column(Modifier.weight(1f)) {
                         Text("${p.name}, ${p.age}", style = Ty.title2, color = Palette.Label)
-                        Text(listOfNotNull(cityName(p.city), p.lookingFor?.short).joinToString(" · "), style = Ty.subhead, color = Palette.Label2)
-                    }
-                    Gap(16.dp)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button("Edit profile", Modifier.weight(1f), style = ButtonStyle.Gray, onClick = onEdit)
-                        Button("Preview", Modifier.weight(1f), style = ButtonStyle.Gray, onClick = onPreview)
+                        Text(listOfNotNull(cityName(p.city), p.lookingFor?.short).joinToString(" · "), style = Ty.callout, color = Palette.Label2)
                     }
                 }
-
-                Header("Your passport")
-                PassportCard(social.passport, onPlans)
-                Footer("Only you see this.")
-
-                Header("Photos")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button("Edit profile", Modifier.weight(1f), style = ButtonStyle.Gray, onClick = onEdit)
+                    Button("Preview", Modifier.weight(1f), style = ButtonStyle.Gray, onClick = onPreview)
+                }
+                Gap(16.dp)
                 PhotoGrid(
                     social.photos,
                     social.uploading,
@@ -119,36 +114,29 @@ fun ProfileScreen(
                     // The four only have to stay once you're in Discover, as on the server.
                     canRemove = me?.input?.lookingFor == null || social.photos.size > SocialLimits.PHOTOS_MIN,
                 )
+                Header("What you've been to")
+                PassportCard(social.passport, onPlans)
 
-                Header("Discovery")
+                Header("Settings")
                 Group {
                     val f = social.filters
                     Cell(
-                        "Filters",
+                        "Who you see",
                         value = "${f.genders.joinToString { it.plural.substringBefore(' ') }}, ${f.ageMin}–${if (f.ageMax >= 80) "80+" else f.ageMax}",
                         chevron = true,
                         onClick = onFilters,
                     )
                     Cell(
-                        "Location",
-                        value = if (me?.located == true) "Shared" else "City centre",
-                        divider = false,
+                        "Distance from",
+                        subtitle = "Rounded to about 1 km",
+                        value = if (me?.located == true) "My location" else "City centre",
                         onClick = { device.locate { loc -> if (loc != null) actions.setLocation(loc) } },
                     )
+                    Cell("Screen-time nudge", value = if (screenTime.active) "On" else "Off", chevron = true, onClick = onScreenTime)
+                    if (me?.emailVerified == false) Cell("Email", subtitle = "${me.email}. Not confirmed yet", value = "Confirm", chevron = true, onClick = onVerify)
+                    else Cell("Email", subtitle = me?.email)
+                    UpdateRow(device)
                 }
-                Footer("Location is rounded to about 1 km and only used to show how far away people are.")
-
-                Header("Wellbeing")
-                Group {
-                    Cell(
-                        "Screen-time nudge",
-                        value = if (screenTime.active) "On" else "Off",
-                        chevron = true,
-                        divider = false,
-                        onClick = onScreenTime,
-                    )
-                }
-                Footer("A notification when Instagram, YouTube and the like pass a daily limit. Usage stays on this phone.")
 
                 val site = LocalSite.current
                 if (site.isNotEmpty()) {
@@ -157,7 +145,7 @@ fun ProfileScreen(
                         "Safety tips" to "safety", "Community guidelines" to "guidelines", "Child safety" to "child-safety", "Terms of use" to "terms",
                         "Privacy policy" to "privacy", "Contact and grievances" to "grievances", "Open-source licences" to "licenses",
                     )
-                    Header("Legal and safety")
+                    Gap(16.dp)
                     Group {
                         pages.forEachIndexed { i, (title, page) ->
                             Cell(title, chevron = true, divider = i < pages.lastIndex, onClick = { uri.openUri("$site/$page.html") })
@@ -165,16 +153,11 @@ fun ProfileScreen(
                     }
                 }
 
-                Header("Account")
+                Gap(16.dp)
                 Group {
-                    if (me?.emailVerified == false) Cell("Email", subtitle = "${me.email}. Not confirmed yet", value = "Confirm", chevron = true, onClick = onVerify)
-                    else Cell("Email", subtitle = me?.email)
-                    Cell("Sign out", titleColor = Palette.Accent, onClick = actions::signOut)
+                    Cell("Sign out", onClick = actions::signOut)
                     Cell("Delete account", titleColor = Palette.Red, divider = false, onClick = { deleting = true })
                 }
-
-                Header("App")
-                Group { UpdateRow(device) }
             }
         }
         Alert(
@@ -216,32 +199,26 @@ fun EditProfileScreen(social: SocialState, actions: SocialActions, clock: Clock,
             }
         })
         Page {
-            Header("Name")
+            Gap(8.dp)
             Field(input.name, { v -> set { it.copy(name = v) } }, "First name", maxLength = SocialLimits.NAME_MAX)
+            Gap(16.dp)
+            Group {
+                Pick("Looking for", input.lookingFor?.label ?: "Choose", LookingFor.entries, { it == input.lookingFor }, { it.label }) { l -> set { it.copy(lookingFor = l) } }
+                Pick("Gender", input.gender.label, Gender.entries, { it == input.gender }, { it.label }) { g -> set { it.copy(gender = g) } }
+                Pick<Religion?>("Religion", input.religion?.label ?: "Not said", Religion.entries + null, { it == input.religion }, { it?.label ?: "Prefer not to say" }) { r -> set { it.copy(religion = r) } }
+                val open = social.me?.openCities.orEmpty()
+                Pick("City", cityName(input.city), Cities.all.filter { it.id in open || it.id == start.city }, { it.id == input.city }, { it.name }) { c -> set { it.copy(city = c.id, haunts = if (c.id == start.city) start.haunts else emptyList()) } }
+                Cell("Birthday", subtitle = "Can't be changed", value = input.birthDate, divider = false)
+            }
             Header("Prompts")
             PromptsEditor(input.answers, { a -> set { it.copy(answers = a) } }, onEditing = { editingPrompt = it })
-            Header("Hobbies · ${input.hobbies.size} of ${SocialLimits.HOBBIES_MIN}–${SocialLimits.HOBBIES_MAX}")
+            Header("Hobbies, ${input.hobbies.size} of up to ${SocialLimits.HOBBIES_MAX}")
             HobbyPicker(input.hobbies, { h -> set { it.copy(hobbies = h) } })
-            Header("Looking for")
-            ChipFlow { LookingFor.entries.forEach { l -> Chip(l.label, input.lookingFor == l) { set { it.copy(lookingFor = l) } } } }
-            Header("Gender")
-            ChipFlow { Gender.entries.forEach { g -> Chip(g.label, input.gender == g) { set { it.copy(gender = g) } } } }
-            Header("Religion")
-            ChipFlow {
-                Religion.entries.forEach { r -> Chip(r.label, input.religion == r) { set { it.copy(religion = r) } } }
-                Chip("Prefer not to say", input.religion == null) { set { it.copy(religion = null) } }
-            }
-            Header("City")
-            val open = social.me?.openCities.orEmpty()
-            ChipFlow { Cities.all.filter { it.id in open || it.id == start.city }.forEach { c -> Chip(c.name, input.city == c.id) { set { it.copy(city = c.id, haunts = if (c.id == start.city) start.haunts else emptyList()) } } } }
             Worlds[input.city]?.let { world ->
-                Header("Usually around")
+                Header("Where you're usually around")
                 HauntsPicker(world, input.haunts.orEmpty()) { h -> set { it.copy(haunts = h) } }
                 Footer("Only used to say how far things are. Nobody sees it.")
             }
-            Header("Birthday")
-            Group { Cell(input.birthDate, divider = false) }
-            Footer("Your birthday can't be changed.")
             if (problem != null) {
                 Gap(12.dp)
                 Text(problem, style = Ty.footnote, color = Palette.Red, modifier = Modifier.padding(start = 4.dp))
@@ -258,43 +235,37 @@ fun ScreenTimeScreen(st: ScreenTime, actions: ScreenTimeActions, onBack: () -> U
         NavBar("Screen-time nudge", onBack = onBack, backLabel = "Profile")
         Page {
             Text(
-                "When social apps on this phone pass your daily limit, Choicky sends one notification, then at most every " +
-                    "${Nudge.REPEAT_EVERY} minutes, ${Nudge.MAX_PER_DAY} times a day. Nothing is blocked.",
-                style = Ty.subhead,
+                "One notification when social apps pass your daily limit, then at most every ${Nudge.REPEAT_EVERY} minutes, ${Nudge.MAX_PER_DAY} times a day. Nothing is blocked.",
+                style = Ty.callout,
                 color = Palette.Label2,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
             )
             Gap(8.dp)
-            Group { Cell("Nudge me", divider = false) { Switch(st.enabled, actions::setEnabled, label = "Nudge me") } }
-            if (!st.enabled) return@Page
-
-            Header("Permissions")
             Group {
-                Cell("Usage access", subtitle = "How long each app was open", value = if (st.usageAccess) "On" else "Allow", chevron = !st.usageAccess, onClick = actions::openUsageAccess)
-                Cell("Notifications", value = if (st.notifications) "On" else "Allow", chevron = !st.notifications, divider = false, onClick = actions::requestNotifications)
+                Cell("Nudge me", divider = st.enabled) { Switch(st.enabled, actions::setEnabled, label = "Nudge me") }
+                if (st.enabled) {
+                    val at = Nudge.LIMITS.indexOf(st.limitMinutes).coerceAtLeast(0)
+                    CountCell("After ${Nudge.duration(st.limitMinutes)} a day", at, 0, Nudge.LIMITS.lastIndex, 1, "limit") { actions.setLimit(Nudge.LIMITS[it]) }
+                    Cell("Usage access", subtitle = "How long each app was open", value = if (st.usageAccess) "On" else "Allow", chevron = !st.usageAccess, onClick = actions::openUsageAccess)
+                    Cell("Notifications", value = if (st.notifications) "On" else "Allow", chevron = !st.notifications, divider = false, onClick = actions::requestNotifications)
+                }
             }
-            Footer("Usage data stays on this phone. It is never sent to the server.")
-
-            Header("Daily limit")
-            ChipFlow { Nudge.LIMITS.forEach { m -> Chip(Nudge.duration(m), st.limitMinutes == m) { actions.setLimit(m) } } }
-
-            if (!st.usageAccess) return@Page
-            Header("Today")
-            Group {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(Nudge.duration(st.countedMinutes), style = Ty.title1, color = if (st.countedMinutes >= st.limitMinutes) Palette.Orange else Palette.Label)
-                        Text("  of ${Nudge.duration(st.limitMinutes)}", style = Ty.subhead, color = Palette.Label2, modifier = Modifier.padding(bottom = 5.dp))
-                    }
-                    Gap(10.dp)
-                    val f = (st.countedMinutes / st.limitMinutes.toFloat()).coerceIn(0f, 1f)
-                    Box(Modifier.fillMaxWidth().height(6.dp).clip(Shapes.Capsule).background(Palette.Surface3)) {
-                        Box(Modifier.fillMaxWidth(f).height(6.dp).clip(Shapes.Capsule).background(if (f >= 1f) Palette.Orange else Palette.Label))
-                    }
+            Footer("Usage stays on this phone. It's never sent to the server.")
+            if (!st.enabled || !st.usageAccess) return@Page
+            Gap(24.dp)
+            Column(Modifier.padding(horizontal = 4.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(Nudge.duration(st.countedMinutes), style = Ty.title1, color = if (st.countedMinutes >= st.limitMinutes) Palette.Orange else Palette.Label)
+                    Text("  of ${Nudge.duration(st.limitMinutes)} today", style = Ty.callout, color = Palette.Label2, modifier = Modifier.padding(bottom = 4.dp))
+                }
+                Gap(10.dp)
+                val f = (st.countedMinutes / st.limitMinutes.toFloat()).coerceIn(0f, 1f)
+                Box(Modifier.fillMaxWidth().height(6.dp).clip(Shapes.Capsule).background(Palette.Surface3)) {
+                    Box(Modifier.fillMaxWidth(f).height(6.dp).clip(Shapes.Capsule).background(if (f >= 1f) Palette.Orange else Palette.Accent))
                 }
             }
 
-            Header("Counted apps")
+            Header("Apps that count")
             if (st.apps.isEmpty()) {
                 Footer("None of the social apps Choicky knows are installed.")
             } else {
@@ -309,7 +280,7 @@ fun ScreenTimeScreen(st: ScreenTime, actions: ScreenTimeActions, onBack: () -> U
                         ) { Check(a.counted) }
                     }
                 }
-                Footer("Untick an app to stop counting it, say if you use YouTube for lectures. Checks run about every 15 minutes.")
+                Footer("Checked about every 15 minutes.")
             }
         }
     }

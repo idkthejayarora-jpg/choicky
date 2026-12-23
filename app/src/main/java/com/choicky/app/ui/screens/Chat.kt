@@ -52,8 +52,8 @@ import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.RoundButton
 import com.choicky.app.ui.components.Spinner
 import com.choicky.app.ui.components.groupFill
-import com.choicky.app.ui.components.rim
 import com.choicky.app.ui.components.tap
+import com.choicky.app.ui.theme.Day
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
 import com.choicky.core.Clock
@@ -187,7 +187,7 @@ fun Composer(draft: String, onDraft: (String) -> Unit, onSend: () -> Unit, place
             HGap(6.dp)
         }
         Box(
-            Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(groupFill).rim(RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
+            Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(groupFill).padding(horizontal = 18.dp, vertical = 12.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (draft.isEmpty()) Text(placeholder, style = Ty.body, color = Palette.Label3)
