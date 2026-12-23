@@ -5,6 +5,7 @@ import com.choicky.core.social.ChoreAfter
 import com.choicky.core.social.ChoreBoard
 import com.choicky.core.social.ChoreDetail
 import com.choicky.core.social.ChoreInput
+import com.choicky.core.social.CommuteInput
 import com.choicky.core.social.Filters
 import com.choicky.core.social.Gender
 import com.choicky.core.social.LocationInput
@@ -424,6 +425,36 @@ class SocialController(
                 sparkEdits.incrementAndGet()
             }
             set { it.copy(sparks = sparks) }
+        }
+    }
+
+    // ---- the city ----
+
+    override fun refreshCity() {
+        run(busy = false) { api ->
+            val pulse = api.city()
+            set { it.copy(pulse = pulse) }
+        }
+    }
+
+    override fun waitForCity(city: String) {
+        run { api ->
+            val me = api.waitFor(city)
+            set { it.copy(me = me) }
+        }
+    }
+
+    override fun refreshCommutes() {
+        run(busy = false) { api ->
+            val commutes = api.commutes()
+            set { it.copy(commutes = commutes) }
+        }
+    }
+
+    override fun setCommute(input: CommuteInput) {
+        run { api ->
+            val commutes = api.setCommute(input)
+            set { it.copy(commutes = commutes) }
         }
     }
 

@@ -82,7 +82,9 @@ import com.choicky.core.Clock
 import com.choicky.core.social.Chore
 import com.choicky.core.social.ChoreKind
 import com.choicky.core.social.Chores
+import com.choicky.core.social.Commute
 import com.choicky.core.social.PublicProfile
+import com.choicky.core.social.Worlds
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 
@@ -104,10 +106,14 @@ sealed interface Route {
     data class Plan(val id: String) : Route
     data class PlanChat(val id: String) : Route
     /** Hosting a plan; [hobby] starts it on a hobby, e.g. one you share with a match. */
-    data class Host(val hobby: String? = null) : Route
+    data class Host(val hobby: String? = null, /** An idea to start from, by id. */ val idea: String? = null, val area: String? = null) : Route
+    /** The city's map, on one [area] or all of it. */
+    data class Atlas(val area: String? = null) : Route
+    /** The trains you take. */
+    data object Trains : Route
     data class Chore(val id: String) : Route
     /** Posting a chore; [kind] starts it on what you tapped. */
-    data class PostChore(val kind: ChoreKind? = null) : Route
+    data class PostChore(val kind: ChoreKind? = null, val area: String? = null, val train: Commute? = null) : Route
     data object EditProfile : Route
     data object ScreenTime : Route
     /** Setting up Discover: photos, prompts and the questions sign-up skipped. */
@@ -122,9 +128,11 @@ private val RouteSaver = listSaver<SnapshotStateList<Route>, String>(
                 is Route.Thread -> "thread:${r.matchId}"
                 is Route.Plan -> "plan:${r.id}"
                 is Route.PlanChat -> "chat:${r.id}"
-                is Route.Host -> "host:${r.hobby.orEmpty()}"
+                is Route.Host -> "host:${r.hobby.orEmpty()}|${r.idea.orEmpty()}|${r.area.orEmpty()}"
+                is Route.Atlas -> "atlas:${r.area.orEmpty()}"
+                Route.Trains -> "trains:"
                 is Route.Chore -> "chore:${r.id}"
-                is Route.PostChore -> "post:${r.kind?.name.orEmpty()}"
+                is Route.PostChore -> "post:${r.kind?.name.orEmpty()}|${r.area.orEmpty()}|${r.train?.let { "${it.line},${it.towards},${it.slot}" }.orEmpty()}"
                 Route.EditProfile -> "edit:"
                 Route.ScreenTime -> "time:"
                 Route.DiscoverSetup -> "setup:"
@@ -138,9 +146,14 @@ private val RouteSaver = listSaver<SnapshotStateList<Route>, String>(
                 "thread" -> Route.Thread(id)
                 "plan" -> Route.Plan(id)
                 "chat" -> Route.PlanChat(id)
-                "host" -> Route.Host(id.ifEmpty { null })
+                "host" -> id.split('|').map { it.ifEmpty { null } }.let { Route.Host(it.getOrNull(0), it.getOrNull(1), it.getOrNull(2)) }
+                "atlas" -> Route.Atlas(id.ifEmpty { null })
+                "trains" -> Route.Trains
                 "chore" -> Route.Chore(id)
-                "post" -> Route.PostChore(ChoreKind.entries.firstOrNull { it.name == id })
+                "post" -> id.split('|').map { it.ifEmpty { null } }.let { p ->
+                    val t = p.getOrNull(2)?.split(',')
+                    Route.PostChore(ChoreKind.entries.firstOrNull { it.name == p.getOrNull(0) }, p.getOrNull(1), if (t?.size == 3) Commute(t[0], t[1].toIntOrNull() ?: 0, t[2].toIntOrNull() ?: 17, 0, true) else null)
+                }
                 "edit" -> Route.EditProfile
                 "time" -> Route.ScreenTime
                 "setup" -> Route.DiscoverSetup
@@ -349,6 +362,7 @@ private fun Shell(
                 push(Route.Chore(id))
                 if (openChore.chat) push(Route.PlanChat(id))
             }
+            if (openChore.trains) push(Route.Trains)
             onChoreOpened()
         }
     }
@@ -414,8 +428,8 @@ private fun Shell(
                                             onSetUp = { push(Route.DiscoverSetup) },
                                             onPlans = { tab = Tab.Plans },
                                         )
-                                        Tab.Plans -> PlansScreen(social, actions, clock, onOpen = { push(Route.Plan(it)) }, onHost = { push(Route.Host(it)) })
-                                        Tab.Chores -> ChoresScreen(social, actions, clock, onOpen = { push(Route.Chore(it)) }, onPost = { push(Route.PostChore(it)) }, onHow = { explaining = true })
+                                        Tab.Plans -> PlansScreen(social, actions, clock, onOpen = { push(Route.Plan(it)) }, onHost = { push(Route.Host(it)) }, onAtlas = { push(Route.Atlas()) }, onIdea = { push(Route.Host(idea = it.id)) })
+                                        Tab.Chores -> ChoresScreen(social, actions, clock, onOpen = { push(Route.Chore(it)) }, onPost = { push(Route.PostChore(it)) }, onHow = { explaining = true }, onTrains = { push(Route.Trains) })
                                         Tab.Matches -> MatchesScreen(social, actions, clock, onPlans = { tab = Tab.Plans }) { push(Route.Thread(it)) }
                                         Tab.Profile -> ProfileScreen(
                                             social, actions, device, screenTime,
@@ -452,9 +466,14 @@ private fun Shell(
                     )
                     is Route.Plan -> PlanDetailScreen(route.id, social, actions, device, clock, onBack = ::pop, onChat = { push(Route.PlanChat(route.id)) }, onPerson = actions::openPerson)
                     is Route.PlanChat -> PlanChatScreen(route.id, social, actions, clock, onBack = ::pop, onPerson = actions::openPerson)
-                    is Route.Host -> HostPlanScreen(social, actions, clock, onBack = ::pop, onPosted = { id -> pop(); push(Route.Plan(id)) }, startHobby = route.hobby)
+                    is Route.Host -> HostPlanScreen(social, actions, clock, onBack = ::pop, onPosted = { id -> pop(); push(Route.Plan(id)) }, startHobby = route.hobby, idea = Worlds[social.me?.profile?.city]?.ideas?.firstOrNull { it.id == route.idea }, startArea = route.area)
+                    is Route.Atlas -> AtlasScreen(
+                        social, actions, clock, route.area, onBack = ::pop, onPlan = { push(Route.Plan(it)) }, onChore = { push(Route.Chore(it)) },
+                        onIdea = { push(Route.Host(idea = it.id)) }, onHost = { push(Route.Host(area = it)) }, onPostChore = { push(Route.PostChore(area = it)) },
+                    )
+                    Route.Trains -> TrainsScreen(social, actions, onBack = ::pop, onRide = { push(Route.PostChore(ChoreKind.RIDE, train = it)) })
                     is Route.Chore -> ChoreScreen(route.id, social, actions, device, clock, onBack = ::pop, onChat = { push(Route.PlanChat(route.id)) }, onPerson = actions::openPerson)
-                    is Route.PostChore -> PostChoreScreen(social, actions, device, clock, onBack = ::pop, onPosted = { id -> pop(); push(Route.Chore(id)) }, startKind = route.kind)
+                    is Route.PostChore -> PostChoreScreen(social, actions, device, clock, onBack = ::pop, onPosted = { id -> pop(); push(Route.Chore(id)) }, startKind = route.kind, startArea = route.area, train = route.train)
                     Route.EditProfile -> EditProfileScreen(social, actions, clock, onBack = ::pop)
                     Route.ScreenTime -> ScreenTimeScreen(screenTime, screenTimeActions, onBack = ::pop)
                     Route.DiscoverSetup -> DiscoverSetupScreen(social, actions, device, clock, back, onClose = ::pop)

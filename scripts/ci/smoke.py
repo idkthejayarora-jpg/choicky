@@ -10,8 +10,8 @@ whole first day of a new user:
   1. pointed at an address where nothing listens, signing up says it can't
      reach Choicky instead of hanging or crashing;
   2. pointed at the real server, creates an account with email and password;
-  3. signs up in five steps (name, birthday, gender, city with location,
-     best effort, and five hobbies) and lands on Plans, where a hobby
+  3. signs up in six steps (name, birthday, gender, Mumbai, the area she's
+     around, and five hobbies) and lands on Plans, where a hobby
      three people here share could happen, and says "I'm in"; Discover
      asks to be set up, which takes who to meet, looking for,
      religion, four photos through the system photo picker (falling back
@@ -23,8 +23,9 @@ whole first day of a new user:
   5. "Send a message" opens the chat; a message goes out, the other
      person sees it through the API, and their reply shows up in the app;
      she then asks him to a plan from the chat, and he joins from its card;
-  6. the Plans and Profile tabs open; Chores introduces itself once, she asks to come
-     to one and is let in, which shows the place; then puts one up and lets someone in;
+  6. the Plans and Profile tabs open; on the city's map she finds an area by name
+     and posts one of its ideas as it stands; Chores introduces itself once, she asks to come
+     to one and is let in, which shows the place; then puts one up and lets someone in; she says which train she takes, and sees two others on it;
   7. a plan shared as a link: its page leaves the venue out, the link opens
      it in the app, and joining shows the venue, Directions, and sets two
      reminders; the people on it talk in its group chat; with the app in the background, a message from the match
@@ -428,17 +429,17 @@ def jpeg(seed: int) -> bytes:
 
 
 def make_partner() -> str:
-    """Riya: a complete profile in Pune who wants to meet men. Returns her token."""
+    """Riya: a complete profile in Mumbai who wants to meet men. Returns her token."""
     token = api("POST", "/api/auth/signup", body={"email": HER["email"], "password": HER["password"]})["token"]
     for i in range(4):
         api("POST", "/api/me/photos", token, jpeg=jpeg(10 + i))
     me = api("PUT", "/api/me/profile", token, body={
         "name": HER["name"], "birthDate": "1997-06-02", "gender": "WOMAN", "lookingFor": "RELATIONSHIP",
-        "city": "pune", "hobbies": ["chess", "books", "running", "pottery", "cooking"],
+        "city": "mumbai", "haunts": ["dadar"], "hobbies": ["chess", "books", "running", "pottery", "cooking"],
         "answers": [
-            {"prompt": "host", "text": "Sunday chess at a cafe on FC Road, then dosa."},
+            {"prompt": "host", "text": "Sunday chess at Shivaji Park, then dosa."},
             {"prompt": "swap", "text": "I will teach you to throw a bowl if you teach me openings."},
-            {"prompt": "offline", "text": "A slow 5k at Vetal hill before the city wakes up."},
+            {"prompt": "offline", "text": "A slow 5k on Carter Road before the city wakes up."},
         ],
     })
     api("PUT", "/api/me/filters", token, body={**me["filters"], "genders": ["MAN"]})
@@ -446,10 +447,10 @@ def make_partner() -> str:
 
 
 def make_third() -> str:
-    """Kabir: a short profile, for Plans. With him, three people in Pune share chess, books and running."""
-    token = api("POST", "/api/auth/signup", body={"email": f"kabir.{STAMP}@example.com", "password": "gambit2026pune"})["token"]
+    """Kabir: a short profile, for Plans. With him, three people in Mumbai share chess, books and running."""
+    token = api("POST", "/api/auth/signup", body={"email": f"kabir.{STAMP}@example.com", "password": "gambit2026dadar"})["token"]
     api("PUT", "/api/me/profile", token, body={
-        "name": "Kabir", "birthDate": "1996-01-15", "gender": "MAN", "city": "pune",
+        "name": "Kabir", "birthDate": "1996-01-15", "gender": "MAN", "city": "mumbai",
         "hobbies": ["chess", "books", "running"], "answers": [],
     })
     api("PUT", "/api/sparks/chess", token, body={"on": True})
@@ -484,17 +485,13 @@ def signup_profile() -> None:
     wait_text(r"You.re \d+\.")
     next_step(r"Which best describes you\?")
     tap_text(r"Man")
-    next_step(r"Where do you live\?")
-    # Best effort: the emulator's location service varies by image.
-    adb("emu", "geo", "fix", "73.8567", "18.5204", check=False)
-    tap_text(r"Use my location for distance")
-    try:
-        wait_text(r"On\. Rounded to about 1 km\.", timeout=15)
-        log("location: on")
-    except RuntimeError:
-        log("location: none on this emulator; distance falls back to the city centre")
-    tap_text(r"Pune")
+    next_step(r"Which city\?")
+    tap_text(r"Mumbai")
     shot("04_city")
+    next_step(r"Where are you usually around\?")
+    type_into("juhu")
+    tap_text(r"Juhu")
+    shot("04b_areas")
     next_step(r"What do you love doing\?")
     # Hobbies come in six kinds, one kind on screen at a time: tap the kind, then its hobbies.
     for kind, names in (("Mind", ("Chess", "Coding")), ("Learning", ("Books",)), ("Active", ("Running", "Bouldering"))):
@@ -505,8 +502,9 @@ def signup_profile() -> None:
     shot("05_hobbies")
     tap_text(r"Finish")
     # In the app straight away, on Plans: nothing is open yet, but Kabir is in for chess.
-    wait_text(r"Could happen", timeout=40)
-    wait_text(r"1 in\. 2 more make a group\.")
+    wait_text(r"Open the map", timeout=40)
+    shot("06a_plans_city")
+    scroll_to(r"1 in\. 2 more make a group\.")
     shot("06_plans_first")
     tap(find(r"I.m in")[0])  # the first card: the one Kabir is in for
     wait_text(r"2 in\. One more makes a group\.")
@@ -585,9 +583,9 @@ def build_profile() -> None:
     shot("07_photos")
     next_step(r"Three prompts")
     answers = [
-        ("A plan I.d host this weekend", "Bouldering at Baner then breakfast"),
+        ("A plan I.d host this weekend", "Bouldering in Powai then breakfast"),
         ("I.ll teach you this if you teach me that", "Chess openings for pottery lessons"),
-        ("My best phone-free hour looks like", "A long run up Vetal hill"),
+        ("My best phone-free hour looks like", "A long run on Marine Drive"),
     ]
     for prompt, answer in answers:
         tap_text(r"Choose a prompt")
@@ -651,7 +649,7 @@ def invite(partner: str) -> None:
     starts = (datetime.now(timezone.utc) + timedelta(days=4)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     venue = "Boulder Box, by the front desk"
     made = api("POST", "/api/plans", partner, body={
-        "hobby": "bouldering", "title": "Bouldering after work", "startsAt": starts, "area": "Baner",
+        "hobby": "bouldering", "title": "Bouldering after work", "startsAt": starts, "area": "Powai",
         "venue": venue, "capacity": 6, "note": "",
     })
     mid = api("GET", "/api/matches", partner)[0]["id"]
@@ -682,7 +680,7 @@ def shared_plan(partner: str) -> None:
     starts = (datetime.now(timezone.utc) + timedelta(days=3)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     venue = "Gate 2, by the chess tables"
     made = api("POST", "/api/plans", partner, body={
-        "hobby": "chess", "title": "Sunday chess in the park", "startsAt": starts, "area": "Koregaon Park",
+        "hobby": "chess", "title": "Sunday chess in the park", "startsAt": starts, "area": "Dadar",
         "venue": venue, "capacity": 6, "note": "",
     })
     pid = made["plan"]["id"]
@@ -774,8 +772,8 @@ def a_busy_week(partner: str) -> None:
     from datetime import datetime, timedelta, timezone
 
     for days, hobby, title, area in (
-        (1, "running", "Slow 5k and chai", "Koregaon Park"), (2, "pottery", "First bowl at the wheel", "Baner"),
-        (5, "books", "Swap a book you finished", "FC Road"), (9, "cooking", "Misal, from scratch", "Kothrud"),
+        (1, "running", "Slow 5k and chai", "Worli"), (2, "pottery", "First bowl at the wheel", "Sion"),
+        (5, "books", "Swap a book you finished", "Fort"), (9, "cooking", "Misal, from scratch", "Thane"),
     ):
         starts = (datetime.now(timezone.utc) + timedelta(days=days)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
         api("POST", "/api/plans", partner, body={
@@ -821,7 +819,34 @@ def tabs(partner: str) -> None:
     shot("14_profile")
 
 
-def chores(partner: str) -> None:
+def atlas(partner: str) -> None:
+    """The city's map: an area found by name, and one of its ideas posted as it stands."""
+    tap_text(r"Plans")
+    tap_text(r"Open the map")
+    wait_text(r"This month")
+    time.sleep(1.5)
+    shot("19_map")
+    type_into("prithvi")
+    tap_text(r"Juhu")
+    wait_text(r"Host here")
+    time.sleep(1.5)
+    shot("19a_area")
+    scroll_to(r"Host this")
+    tap_text(r"Host this")
+    wait_text(r"Post")
+    shot("19b_idea")
+    tap_text(r"Post")
+    wait_text(r"Group chat", timeout=30)
+    hosted = [p for p in api("GET", "/api/plans", partner) if p.get("place") == "juhu"]
+    if len(hosted) != 1 or hosted[0].get("km") is None:
+        raise RuntimeError(f"the idea should be a plan in Juhu, with how far it is: {hosted}")
+    log(f"map: posted {hosted[0]['title']!r}, {hosted[0]['km']} km from Riya")
+    sh("input keyevent 4")
+    sh("input keyevent 4")
+    wait_text(r"Open the map")
+
+
+def chores(partner: str, third: str) -> None:
     """Chores: the introduction, asking to come to one and being let in, then putting one up and letting someone in."""
     from datetime import datetime, timedelta, timezone
 
@@ -829,8 +854,7 @@ def chores(partner: str) -> None:
     ten = (datetime.now(timezone.utc) + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0).isoformat().replace("+00:00", "Z")
     place = "Vaishali, the table by the door"
     cid = api("POST", "/api/chores", partner, body={
-        "kind": "CAFE", "startsAt": ten, "minutes": 15, "area": "FC Road", "venue": place, "note": "Waiting for the bank to open",
-        "location": {"lat": 18.52, "lng": 73.84},
+        "kind": "CAFE", "startsAt": ten, "minutes": 15, "area": "Bandra West", "place": "bandra", "venue": place, "note": "Waiting for the bank to open",
     })["chore"]["id"]
     tap_text(r"Chores", settle=2.6)
     shot("20_chores_intro_story")
@@ -865,14 +889,15 @@ def chores(partner: str) -> None:
     if find(r"Today"):  # late in the evening, tomorrow is all it offers
         tap_text(r"Tomorrow")
     wait_text(r"Tomorrow, 10:00 am")
-    scroll_to(r"The place, like.*")
-    type_into("Mandai", 0)
-    type_into("The gate by the flower stalls", 1)
+    scroll_to(r"Everyone who sees it sees the area.*")
+    type_into("shivaji park", 0)  # by another of its names
+    tap_text(r"Dadar")
+    type_into("The gate by the flower stalls", 0)
     shot("25_post_chore")
     scroll_to(r"Put it up")
     tap_text(r"Put it up")
     wait_text(r"Nobody yet\. We.ll tell you the moment someone asks\.", timeout=30)
-    mine = next(c for c in api("GET", "/api/chores", partner)["open"] if c["area"] == "Mandai")
+    mine = next(c for c in api("GET", "/api/chores", partner)["open"] if c["place"] == "dadar")
     api("POST", f"/api/chores/{mine['id']}/ask", partner, body={"note": "I need tomatoes anyway"})
     wait_text(r"1 asking", timeout=30)  # her screen finds out by itself
     scroll_to(r"Yes, come")
@@ -886,6 +911,23 @@ def chores(partner: str) -> None:
     sh("input keyevent 4")
     wait_text(r"What are you doing anyway\?")
     shot("27_chores_yours")
+
+    scroll_to(r"Same train")
+    tap_text(r"Same train")
+    wait_text(r"Say which train you take.*")
+    tap_text(r"Western line")
+    scroll_to(r"Add this train")
+    tap_text(r"Add this train")
+    wait_text(r"Just you so far", timeout=20)
+    for token in (partner, third):
+        api("PUT", "/api/commutes", token, body={"line": "wr", "towards": 0, "slot": 17, "on": True})
+    sh("input keyevent 4")
+    scroll_to(r"Same train")
+    tap_text(r"Same train")
+    wait_text(r"2 others take it", timeout=20)
+    shot("28_same_train")
+    log("trains: three on the 8:30")
+    sh("input keyevent 4")
 
 
 def nudge_check() -> None:
@@ -986,7 +1028,7 @@ def full_run() -> None:
     wait_text(r"I have an account")
 
     partner = make_partner()
-    make_third()
+    third = make_third()
     log(f"the real server at {APP_SERVER}")
     launch(server=APP_SERVER)
     tap_text(r"Create account", timeout=40)
@@ -1000,7 +1042,8 @@ def full_run() -> None:
     invite(partner)
     report_sheet()
     tabs(partner)
-    chores(partner)
+    atlas(partner)
+    chores(partner, third)
     shared_plan(partner)
     alerts(partner)
 

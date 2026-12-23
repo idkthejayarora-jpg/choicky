@@ -11,6 +11,9 @@ import com.choicky.core.social.ChoreAsk
 import com.choicky.core.social.ChoreBoard
 import com.choicky.core.social.ChoreDetail
 import com.choicky.core.social.ChoreInput
+import com.choicky.core.social.CityPulse
+import com.choicky.core.social.Commute
+import com.choicky.core.social.CommuteInput
 import com.choicky.core.social.Deck
 import com.choicky.core.social.Filters
 import com.choicky.core.social.ForgotPassword
@@ -41,6 +44,7 @@ import com.choicky.core.social.SwipeReply
 import com.choicky.core.social.Updates
 import com.choicky.core.social.UserRef
 import com.choicky.core.social.VerifyEmail
+import com.choicky.core.social.WaitlistInput
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
@@ -123,6 +127,11 @@ class SocialApi(baseUrl: String, private val token: String?) {
     fun attendance(id: String, present: List<String>): PlanDetail =
         call("POST", "/api/plans/${enc(id)}/attendance", AttendanceInput(present))
 
+    /** What's on in your city, by area. */
+    fun city(): CityPulse = call("GET", "/api/city", NONE)
+    fun waitFor(city: String): Me = call("PUT", "/api/me/waitlist", WaitlistInput(city))
+    fun commutes(): List<Commute> = call("GET", "/api/commutes", NONE)
+    fun setCommute(input: CommuteInput): List<Commute> = call("PUT", "/api/commutes", input)
     fun chores(): ChoreBoard = call("GET", "/api/chores", NONE)
     fun chore(id: String): ChoreDetail = call("GET", "/api/chores/${enc(id)}", NONE)
     fun postChore(input: ChoreInput): ChoreDetail = call("POST", "/api/chores", input)

@@ -55,6 +55,7 @@ import com.choicky.app.ui.components.ButtonStyle
 import com.choicky.app.ui.components.Cell
 import com.choicky.app.ui.components.Check
 import com.choicky.app.ui.components.Chip
+import com.choicky.app.ui.components.ChipFlow
 import com.choicky.app.ui.components.ChipRow
 import com.choicky.app.ui.components.Daylit
 import com.choicky.app.ui.components.Dial
@@ -100,10 +101,13 @@ import com.choicky.core.social.ChoreKind
 import com.choicky.core.social.ChoreRequest
 import com.choicky.core.social.ChoreStatus
 import com.choicky.core.social.Chores
+import com.choicky.core.social.Commute
 import com.choicky.core.social.Gender
 import com.choicky.core.social.LocationInput
 import com.choicky.core.social.PersonRef
 import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.World
+import com.choicky.core.social.Worlds
 import com.choicky.core.social.problems
 import java.time.Duration
 import java.time.Instant
@@ -120,8 +124,8 @@ import kotlinx.coroutines.flow.map
  * as paper slips, posting one, and one slip up close, from asking to how it went.
  */
 
-/** Something in Chores to open from outside it: one chore, or its chat, or (no [id]) the board. */
-data class ChoreLink(val id: String?, val chat: Boolean = false)
+/** Something in Chores to open from outside it: one chore, or its chat, or (no [id]) the board, or your [trains]. */
+data class ChoreLink(val id: String?, val chat: Boolean = false, val trains: Boolean = false)
 
 val ChoreKind.glyph: Glyph
     get() = when (this) {
@@ -131,6 +135,7 @@ val ChoreKind.glyph: Glyph
         ChoreKind.QUEUE -> Glyph.Queue
         ChoreKind.LAUNDRY -> Glyph.Washer
         ChoreKind.WALK -> Glyph.Paw
+        ChoreKind.RIDE -> Glyph.Train
         ChoreKind.OTHER -> Glyph.More
     }
 
@@ -152,6 +157,9 @@ fun choreTime(startsAt: String, minutes: Int, clock: Clock): String {
     // "5:30 to 6:00 pm": the half of the day is said once when it's the same one.
     return "$day, ${if (from.takeLast(2) == to.takeLast(2)) from.dropLast(3) else from} to $to"
 }
+
+/** What someone could be doing here. The same train needs a city whose trains we know. */
+private fun kindsIn(world: World?): List<ChoreKind> = ChoreKind.entries.filter { it != ChoreKind.RIDE || world != null }
 
 private fun Chore.start(): Instant? = runCatching { Instant.parse(startsAt) }.getOrNull()
 
@@ -182,9 +190,11 @@ private fun Chore.gone(clock: Clock): Float {
 
 /** The board: what you could be doing, yours, then what's up near you. */
 @Composable
-fun ChoresScreen(social: SocialState, actions: SocialActions, clock: Clock, onOpen: (String) -> Unit, onPost: (ChoreKind?) -> Unit, onHow: () -> Unit) {
+fun ChoresScreen(social: SocialState, actions: SocialActions, clock: Clock, onOpen: (String) -> Unit, onPost: (ChoreKind?) -> Unit, onHow: () -> Unit, onTrains: () -> Unit = {}) {
     // It's about the next few hours, so it keeps itself current while it's on screen.
+    val world = Worlds[social.me?.profile?.city]
     LaunchedEffect(Unit) {
+        if (world != null) actions.refreshCommutes()
         while (true) {
             actions.refreshChores()
             delay(20_000)
@@ -201,7 +211,7 @@ fun ChoresScreen(social: SocialState, actions: SocialActions, clock: Clock, onOp
             Page(padding = 0.dp) {
                 Text("What are you doing anyway?", style = Ty.subhead, color = Palette.Label2, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ChoreKind.entries.forEachIndexed { i, k -> KindTile(k, false, Modifier.arrive(i, distance = 10.dp)) { onPost(k) } }
+                    kindsIn(world).forEachIndexed { i, k -> KindTile(k, false, Modifier.arrive(i, distance = 10.dp)) { onPost(k) } }
                 }
                 if (!social.choresLoaded) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 80.dp), contentAlignment = Alignment.Center) { Spinner(color = Day.Sky) }
@@ -227,6 +237,10 @@ fun ChoresScreen(social: SocialState, actions: SocialActions, clock: Clock, onOp
                         open.forEachIndexed { i, c -> key(c.id) { ChoreSlip(c, clock, Modifier.feed(mine.size + i).padding(bottom = if (c.pick) 20.dp else 12.dp)) { onOpen(c.id) } } }
                         Footer("In the order that suits you: what's close, what's soon, and who you'd have something to talk about with.")
                     }
+                    if (world != null) {
+                        DayHeader("Every day")
+                        TrainCell(social.commutes, onTrains)
+                    }
                     Footer("Always somewhere public. If anyone asks for money, say no and report them.")
                 }
             }
@@ -236,7 +250,7 @@ fun ChoresScreen(social: SocialState, actions: SocialActions, clock: Clock, onOp
 
 /** [Header], in Chores' light. */
 @Composable
-private fun DayHeader(text: String) {
+internal fun DayHeader(text: String) {
     Row(Modifier.padding(start = 6.dp, end = 16.dp, top = 28.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         GlyphIcon(Glyph.Gap, Day.Sky, size = 14.dp)
         HGap(7.dp)
@@ -341,13 +355,18 @@ private fun StubNote(c: Chore, live: Boolean, done: Boolean, clock: Clock) {
 
 /** Puts a chore up. The slip at the top is the real one, filling in as you choose. */
 @Composable
-fun PostChoreScreen(social: SocialState, actions: SocialActions, device: Device, clock: Clock, onBack: () -> Unit, onPosted: (String) -> Unit, startKind: ChoreKind? = null) {
+fun PostChoreScreen(social: SocialState, actions: SocialActions, device: Device, clock: Clock, onBack: () -> Unit, onPosted: (String) -> Unit, startKind: ChoreKind? = null, startArea: String? = null, train: Commute? = null) {
     val insets = LocalInsets.current
+    val world = Worlds[social.me?.profile?.city]
     val first = rememberSaveable { Chores.firstStart(clock.dateTime.toLocalTime()) }
     var kind by rememberSaveable { mutableStateOf(startKind ?: ChoreKind.CAFE) }
-    var at by rememberSaveable { mutableIntStateOf(first) }
+    // A train of yours leaves when it leaves: today if there's still time, else tomorrow.
+    var at by rememberSaveable { mutableIntStateOf(train?.let { t -> (t.slot * 30).let { if (it >= first) it else it + 24 * 60 } } ?: first) }
     var minutes by rememberSaveable { mutableIntStateOf(if (kind == ChoreKind.CAFE) 15 else 30) }
-    var area by rememberSaveable { mutableStateOf("") }
+    var line by rememberSaveable { mutableStateOf(train?.line) }
+    var towards by rememberSaveable { mutableIntStateOf(train?.towards ?: 0) }
+    var place by rememberSaveable { mutableStateOf(startArea) }
+    var area by rememberSaveable { mutableStateOf(place?.let { world?.area(it)?.name }.orEmpty()) }
     var venue by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var capacity by rememberSaveable { mutableIntStateOf(2) }
@@ -358,7 +377,12 @@ fun PostChoreScreen(social: SocialState, actions: SocialActions, device: Device,
     val day = 24 * 60
     val tomorrow = at >= day
     val startsAt = clock.date.plusDays((at / day).toLong()).atTime(at % day / 60, at % 60).atZone(clock.zone).toInstant()
-    val input = ChoreInput(kind, startsAt.toString(), minutes, area.trim(), venue.trim(), note.trim(), capacity, audience, here)
+    val riding = kind == ChoreKind.RIDE
+    val where = if (riding) line?.let { trainName(it, towards) }.orEmpty() else area.trim()
+    val input = ChoreInput(
+        kind, startsAt.toString(), minutes, where, venue.trim(), note.trim(), capacity, audience, here,
+        place = place.takeIf { !riding }, line = line.takeIf { riding }, towards = if (riding) towards else 0,
+    )
     val problems = input.problems(Instant.ofEpochMilli(clock.nowMillis), clock.zone)
     val woman = social.me?.profile?.gender == Gender.WOMAN
     val faceless = social.photos.isEmpty()
@@ -382,7 +406,7 @@ fun PostChoreScreen(social: SocialState, actions: SocialActions, device: Device,
                 val me = social.me
                 ChoreSlip(
                     Chore(
-                        "", kind, startsAt.toString(), minutes, area.ifBlank { "Where, roughly?" }, note, capacity, 1, audience,
+                        "", kind, startsAt.toString(), minutes, where.ifBlank { if (riding) "Which train?" else "Where, roughly?" }, note, capacity, 1, audience,
                         PersonRef(me?.userId.orEmpty(), me?.profile?.name ?: "You", social.photos.firstOrNull()), ChoreStatus.HOSTING,
                     ),
                     clock, Modifier.feed(),
@@ -390,7 +414,7 @@ fun PostChoreScreen(social: SocialState, actions: SocialActions, device: Device,
                 if (faceless) FaceNeeded(social, device)
                 DayHeader("What")
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ChoreKind.entries.forEach { k -> KindTile(k, kind == k) { kind = k } }
+                    kindsIn(world).sortedByDescending { it == startKind }.forEach { k -> KindTile(k, kind == k) { kind = k } }
                 }
                 DayHeader("When")
                 if (first < day) {
@@ -421,15 +445,30 @@ fun PostChoreScreen(social: SocialState, actions: SocialActions, device: Device,
                         }
                     }
                 }
-                DayHeader("Where")
-                Field(area, { area = it }, "Area, like FC Road or Baner", maxLength = SocialLimits.PLAN_PLACE_MAX)
-                Gap(8.dp)
-                Field(venue, { venue = it }, "The place, like Vaishali, by the door", maxLength = SocialLimits.PLAN_PLACE_MAX)
-                Footer("Everyone who sees it sees the area. Only people you say yes to see the place.")
-                Gap(10.dp)
-                Group {
-                    Cell("It's near where I am now", subtitle = "Shows how far it is, to the nearest km. Never where you are.", divider = false) {
-                        Switch(here != null, { on -> if (on) device.locate { here = it } else here = null }, label = "It's near where I am now")
+                if (riding && world != null) {
+                    DayHeader("Which train")
+                    ChipFlow { world.lines.forEach { l -> Chip(l.name, line == l.id) { line = l.id; towards = 0 } } }
+                    line?.let(world::line)?.let { l ->
+                        Gap(12.dp)
+                        ChipFlow { l.towards.forEachIndexed { i, end -> Chip("Towards $end", towards == i) { towards = i } } }
+                    }
+                    DayHeader("Where to find you")
+                    Field(venue, { venue = it }, "Station, platform, and which coach", maxLength = SocialLimits.PLAN_PLACE_MAX)
+                    Footer("Everyone who sees it sees the train. Only people you say yes to see the station.")
+                } else {
+                    DayHeader("Where")
+                    AreaField(world, place, area, social.me?.input?.haunts.orEmpty(), "Area, like ${if (world?.city == "mumbai") "Dadar or Bandra" else if (world != null) "Saket or CP" else "FC Road or Baner"}") { p, t -> place = p; area = t }
+                    Gap(8.dp)
+                    Field(venue, { venue = it }, "The place, and where you'll be sitting", maxLength = SocialLimits.PLAN_PLACE_MAX)
+                    Footer("Everyone who sees it sees the area. Only people you say yes to see the place.")
+                    // A city with a map says how far by the area. Elsewhere the phone can.
+                    if (world == null) {
+                        Gap(10.dp)
+                        Group {
+                            Cell("It's near where I am now", subtitle = "Shows how far it is, to the nearest km. Never where you are.", divider = false) {
+                                Switch(here != null, { on -> if (on) device.locate { here = it } else here = null }, label = "It's near where I am now")
+                            }
+                        }
                     }
                 }
                 DayHeader("Who can ask")
@@ -437,7 +476,7 @@ fun PostChoreScreen(social: SocialState, actions: SocialActions, device: Device,
                 Footer(
                     when (audience) {
                         Audience.EVERYONE -> "Anyone here can ask. You see who they are, and say yes or no."
-                        Audience.WOMEN -> "Only women will see it. You still say yes or no to each."
+                        Audience.WOMEN -> "Only women will see it. You still say yes or no to each." + if (riding && world != null) " ${world.womensCoach}" else ""
                         Audience.KNOWN -> "Only people you've matched with or met will see it."
                     },
                 )
@@ -449,7 +488,7 @@ fun PostChoreScreen(social: SocialState, actions: SocialActions, device: Device,
                     }
                 }
                 DayHeader(if (kind == ChoreKind.OTHER) "What it is" else "A line about it")
-                Field(note, { note = it }, if (kind == ChoreKind.OTHER) "Picking up a cake across town" else "Waiting for the bank to open", maxLength = Chores.NOTE_MAX, lines = 2)
+                Field(note, { note = it }, if (riding) "Reading, but happy to talk" else if (kind == ChoreKind.OTHER) "Picking up a cake across town" else "Waiting for the bank to open", maxLength = Chores.NOTE_MAX, lines = 2)
                 if (tried && problems.isNotEmpty()) {
                     Gap(14.dp)
                     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {

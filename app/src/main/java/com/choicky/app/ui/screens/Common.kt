@@ -214,9 +214,9 @@ fun List<String>.movedToFront(id: String): List<String> = listOf(id) + filterNot
 // ----------------------------------------------------------------- hobbies
 
 /**
- * Picking three to ten of 48 hobbies without a wall of capsules: your picks sit on top (tap one
+ * Picking three to ten of 52 hobbies without a wall of capsules: your picks sit on top (tap one
  * to let it go), the six kinds are tabs with how many you've picked in each, and one kind at a
- * time shows its eight as tiles. Swipe sideways, or tap a tab, to move between kinds.
+ * time shows its own as tiles. Swipe sideways, or tap a tab, to move between kinds.
  */
 @Composable
 fun HobbyPicker(selected: List<String>, onChange: (List<String>) -> Unit, modifier: Modifier = Modifier) {

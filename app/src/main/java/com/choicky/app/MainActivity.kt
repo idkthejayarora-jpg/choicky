@@ -374,7 +374,7 @@ class MainActivity : ComponentActivity() {
         val data = intent?.data ?: return
         if (data.scheme != "choicky" && data.scheme != "https") return
         if (data.host == "chores") {
-            choreRequest.value = ChoreLink(null)
+            choreRequest.value = ChoreLink(null, trains = data.lastPathSegment == "trains")
             return
         }
         val id = data.lastPathSegment?.takeIf { it.matches(Regex("[0-9a-fA-F-]{36}")) } ?: return

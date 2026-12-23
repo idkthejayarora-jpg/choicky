@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -64,6 +66,7 @@ import com.choicky.core.social.LookingFor
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.Religion
 import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.Worlds
 import com.choicky.core.social.problems
 
 /** Your profile, your photos, who you see, the nudge, and your account. */
@@ -229,7 +232,13 @@ fun EditProfileScreen(social: SocialState, actions: SocialActions, clock: Clock,
                 Chip("Prefer not to say", input.religion == null) { set { it.copy(religion = null) } }
             }
             Header("City")
-            ChipFlow { Cities.all.forEach { c -> Chip(c.name, input.city == c.id) { set { it.copy(city = c.id) } } } }
+            val open = social.me?.openCities.orEmpty()
+            ChipFlow { Cities.all.filter { it.id in open || it.id == start.city }.forEach { c -> Chip(c.name, input.city == c.id) { set { it.copy(city = c.id, haunts = if (c.id == start.city) start.haunts else emptyList()) } } } }
+            Worlds[input.city]?.let { world ->
+                Header("Usually around")
+                HauntsPicker(world, input.haunts.orEmpty()) { h -> set { it.copy(haunts = h) } }
+                Footer("Only used to say how far things are. Nobody sees it.")
+            }
             Header("Birthday")
             Group { Cell(input.birthDate, divider = false) }
             Footer("Your birthday can't be changed.")

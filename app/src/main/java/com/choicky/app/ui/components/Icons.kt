@@ -30,7 +30,8 @@ enum class Glyph {
     Chevron, Back, Plus, Check, Close, More, Info,
     Heart, HeartFilled, Send, Sliders, Camera, Location, Pin, Lock, Bell, Hourglass, Gear, Flag, People, Rewind,
     /** Chores: the hour with a quarter lifted out of it. Then what you might be doing. */
-    Gap, Cup, Basket, Wrench, Queue, Washer, Paw,
+    Gap, Cup, Basket, Wrench, Queue, Washer, Paw, Train,
+    Map, Search,
 }
 
 @Composable
@@ -207,6 +208,24 @@ fun DrawScope.drawGlyph(glyph: Glyph, color: Color) {
         Glyph.Paw -> {
             drawPath(path { m(0.5f, 0.5f); c(0.66f, 0.5f, 0.78f, 0.66f, 0.74f, 0.78f); c(0.7f, 0.9f, 0.58f, 0.82f, 0.5f, 0.82f); c(0.42f, 0.82f, 0.3f, 0.9f, 0.26f, 0.78f); c(0.22f, 0.66f, 0.34f, 0.5f, 0.5f, 0.5f); close() }, color, style = line)
             listOf(0.16f to 0.44f, 0.36f to 0.24f, 0.64f to 0.24f, 0.84f to 0.44f).forEach { (x, y) -> drawCircle(color, radius = 0.075f * s, center = p(x, y), style = line) }
+        }
+        Glyph.Train -> {
+            drawRoundRect(color, topLeft = p(0.22f, 0.1f), size = Size(0.56f * s, 0.62f * s), cornerRadius = CornerRadius(0.14f * s), style = line)
+            drawLine(color, p(0.22f, 0.44f), p(0.78f, 0.44f), w, StrokeCap.Round)
+            drawLine(color, p(0.5f, 0.14f), p(0.5f, 0.44f), w, StrokeCap.Round)
+            drawCircle(color, radius = 0.045f * s, center = p(0.36f, 0.58f))
+            drawCircle(color, radius = 0.045f * s, center = p(0.64f, 0.58f))
+            drawLine(color, p(0.34f, 0.76f), p(0.24f, 0.9f), w, StrokeCap.Round)
+            drawLine(color, p(0.66f, 0.76f), p(0.76f, 0.9f), w, StrokeCap.Round)
+        }
+        Glyph.Map -> {
+            drawPath(path { m(0.12f, 0.24f); l(0.37f, 0.14f); l(0.63f, 0.26f); l(0.88f, 0.16f); l(0.88f, 0.76f); l(0.63f, 0.86f); l(0.37f, 0.74f); l(0.12f, 0.84f); close() }, color, style = line)
+            drawLine(color, p(0.37f, 0.14f), p(0.37f, 0.74f), w, StrokeCap.Round)
+            drawLine(color, p(0.63f, 0.26f), p(0.63f, 0.86f), w, StrokeCap.Round)
+        }
+        Glyph.Search -> {
+            drawCircle(color, radius = 0.27f * s, center = p(0.43f, 0.43f), style = line)
+            drawLine(color, p(0.63f, 0.63f), p(0.86f, 0.86f), w * 1.2f, StrokeCap.Round)
         }
         Glyph.People -> {
             drawCircle(color, radius = 0.13f * s, center = p(0.38f, 0.34f), style = line)

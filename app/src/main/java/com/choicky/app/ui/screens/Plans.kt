@@ -83,17 +83,21 @@ import com.choicky.core.social.Audience
 import com.choicky.core.social.Credit
 import com.choicky.core.social.Gender
 import com.choicky.core.social.Hobbies
+import com.choicky.core.social.Idea
 import com.choicky.core.social.PlanDetail
 import com.choicky.core.social.PlanInput
+import com.choicky.core.social.PlanPicks
 import com.choicky.core.social.PlanSummary
 import com.choicky.core.social.SocialLimits
 import com.choicky.core.social.Spark
+import com.choicky.core.social.Worlds
 import com.choicky.core.social.problems
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -103,11 +107,13 @@ import kotlinx.coroutines.flow.map
  * everything open by date. This is where someone new lands, so there's always something to do on it.
  */
 @Composable
-fun PlansScreen(social: SocialState, actions: SocialActions, clock: Clock, onOpen: (String) -> Unit, onHost: (String?) -> Unit) {
+fun PlansScreen(social: SocialState, actions: SocialActions, clock: Clock, onOpen: (String) -> Unit, onHost: (String?) -> Unit, onAtlas: () -> Unit = {}, onIdea: (Idea) -> Unit = {}) {
     LaunchedEffect(Unit) {
         actions.refreshPlans(social.planFilter)
         actions.refreshSparks()
+        actions.refreshCity()
     }
+    val world = Worlds[social.me?.profile?.city]
     val city = social.me?.profile?.city?.let(::cityName) ?: "your city"
     val mine = social.myPlans.sortedBy { it.startsAt }
     val mineIds = mine.map { it.id }.toSet()
@@ -120,6 +126,10 @@ fun PlansScreen(social: SocialState, actions: SocialActions, clock: Clock, onOpe
             RoundButton(Glyph.Plus, size = 44.dp, background = Color.Transparent, tint = Palette.Accent, iconSize = 22.dp, description = "Host a plan") { onHost(null) }
         }
         Page(padding = 0.dp) {
+            if (world != null) {
+                Box(Modifier.padding(horizontal = 16.dp)) { CityCard(world, social, clock, onAtlas) }
+                Gap(14.dp)
+            }
             ChipRow(Modifier.padding(horizontal = 16.dp)) {
                 Chip("All", all) { actions.refreshPlans(null) }
                 Stat.entries.forEach { s -> Chip(s.label, social.planFilter == s) { actions.refreshPlans(s) } }
@@ -138,12 +148,19 @@ fun PlansScreen(social: SocialState, actions: SocialActions, clock: Clock, onOpe
                     picks.forEachIndexed { i, p -> PickCard(p, Modifier.arrive(i)) { onOpen(p.id) } }
                 }
             }
+            // With little on, something to put on: real places, right for the month, filled in.
+            val ideas = if (all && world != null) world.ideasFor(clock.date, social.me?.profile?.hobbies.orEmpty(), social.me?.input?.haunts.orEmpty()).take(4) else emptyList()
+            val quiet = open.size < PlanPicks.MIN_OPEN
+            if (quiet && ideas.isNotEmpty()) {
+                Header("Start something", Modifier.padding(horizontal = 16.dp))
+                IdeaRow(ideas, world!!, clock, onIdea)
+            }
             Column(Modifier.padding(horizontal = 16.dp)) {
                 val sparks = if (all) social.sparks else emptyList()
                 // With nothing open, what could happen comes first; otherwise it follows the week.
                 if (open.isEmpty() && sparks.isNotEmpty()) SparkSection(sparks, actions, onHost)
                 if (open.isEmpty()) {
-                    if (sparks.isEmpty()) {
+                    if (sparks.isEmpty() && ideas.isEmpty()) {
                         Header(if (all) "Open in $city" else "${social.planFilter?.label} in $city")
                         Empty("Nothing open yet", "Host one for 2 to 20 people. Only people who join see where to meet.") {
                             Button("Host a plan", style = ButtonStyle.Gray) { onHost(null) }
@@ -156,6 +173,12 @@ fun PlansScreen(social: SocialState, actions: SocialActions, clock: Clock, onOpe
                     }
                     if (sparks.isNotEmpty()) SparkSection(sparks, actions, onHost)
                 }
+            }
+            if (!quiet && ideas.isNotEmpty()) {
+                Header("Start something", Modifier.padding(horizontal = 16.dp))
+                IdeaRow(ideas, world!!, clock, onIdea)
+            }
+            Column(Modifier.padding(horizontal = 16.dp)) {
                 Gap(14.dp)
                 Footer("Meet in public places. The venue is only shown to people who join.")
                 Footer("Turning up to plans you join, and saying who came afterwards, helps you in Discover. Not turning up counts against you.")
@@ -182,7 +205,7 @@ private fun PickCard(p: PlanSummary, modifier: Modifier, onClick: () -> Unit) {
         Text(p.title, style = Ty.title2, color = Palette.Label, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Gap(8.dp)
         Text(planTime(p.startsAt), style = Ty.footnote, color = Palette.Label2, maxLines = 1)
-        Text("${p.area} · ${p.going} of ${p.capacity} going", style = Ty.footnote, color = Palette.Label2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("${p.area}${p.km?.takeIf { it > 1 }?.let { ", $it km" }.orEmpty()} · ${p.going} of ${p.capacity} going", style = Ty.footnote, color = Palette.Label2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Gap(12.dp)
         Text(p.why ?: "Hosted by ${p.host.name}", style = Ty.subhead.copy(fontWeight = FontWeight.SemiBold), color = Palette.Glow, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -213,7 +236,7 @@ private fun PlanRow(p: PlanSummary, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(p.title, style = Ty.headline, color = if (p.cancelled) Palette.Label3 else Palette.Label, maxLines = 2)
             Text(
-                "${Hobbies[p.hobby]?.name ?: p.hobby} · ${p.area} · ${planTime(p.startsAt).substringAfter("· ")}",
+                "${Hobbies[p.hobby]?.name ?: p.hobby} · ${p.area}${p.km?.takeIf { it > 1 }?.let { " · $it km" }.orEmpty()} · ${planTime(p.startsAt).substringAfter("· ")}",
                 style = Ty.footnote,
                 color = Palette.Label2,
                 maxLines = 1,
@@ -269,7 +292,7 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, de
                 Group {
                     if (p.audience == Audience.WOMEN) Cell(p.audience.label, subtitle = "Only women can see or join this plan")
                     Cell(planTime(p.startsAt))
-                    Cell(p.area, subtitle = cityName(p.city))
+                    Cell(p.area, subtitle = listOfNotNull(cityName(p.city), p.km?.takeIf { it > 1 }?.let { "$it km from you" }).joinToString(" · "))
                     val venue = p.venue
                     if (venue != null) {
                         Cell(venue, subtitle = "Only people going can see this", divider = false)
@@ -335,6 +358,8 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, de
                         device.share("${p.title}, ${planTime(p.startsAt)} in ${p.area}. Want to come? $site/p/${p.id}")
                     }
                 }
+                val late = runCatching { Instant.parse(p.startsAt).atZone(clock.zone).hour >= 20 }.getOrDefault(false)
+                if (late && Worlds[p.city] != null && !p.cancelled && !p.checkInOpen) Footer("It's a late one. Look up the last train home before you go.")
                 Footer("Meet in a public place and tell someone where you're going. If anything feels off, leave and report them.")
             }
         }
@@ -448,20 +473,23 @@ fun suggestTitle(hobby: String, date: LocalDate, time: LocalTime): String {
 
 /** Host a plan: hobby, title, when, where, how many. */
 @Composable
-fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, onBack: () -> Unit, onPosted: (String) -> Unit, startHobby: String? = null) {
+fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, onBack: () -> Unit, onPosted: (String) -> Unit, startHobby: String? = null, idea: Idea? = null, startArea: String? = null) {
     val insets = LocalInsets.current
     val myHobbies = social.me?.profile?.hobbies.orEmpty()
     // Saveable, so turning the phone or answering a call doesn't lose a half-written plan.
-    var hobby by rememberSaveable { mutableStateOf(startHobby?.takeIf { Hobbies[it] != null } ?: myHobbies.firstOrNull() ?: Hobbies.all.first().id) }
+    val world = Worlds[social.me?.profile?.city]
+    val ideaAt = remember(idea) { idea?.next(clock.dateTime) }
+    var hobby by rememberSaveable { mutableStateOf(idea?.hobby ?: startHobby?.takeIf { Hobbies[it] != null } ?: myHobbies.firstOrNull() ?: Hobbies.all.first().id) }
     var showAll by rememberSaveable { mutableStateOf(false) }
-    var title by rememberSaveable { mutableStateOf("") }
-    var dayOffset by rememberSaveable { mutableIntStateOf(1) }
-    var minutes by rememberSaveable { mutableIntStateOf(18 * 60 + 30) }
+    var title by rememberSaveable { mutableStateOf(idea?.title.orEmpty()) }
+    var dayOffset by rememberSaveable { mutableIntStateOf(ideaAt?.let { ChronoUnit.DAYS.between(clock.date, it.toLocalDate()).toInt() } ?: 1) }
+    var minutes by rememberSaveable { mutableIntStateOf(ideaAt?.let { it.hour * 60 + it.minute } ?: (18 * 60 + 30)) }
     val time = LocalTime.of(minutes / 60, minutes % 60)
-    var area by rememberSaveable { mutableStateOf("") }
-    var venue by rememberSaveable { mutableStateOf("") }
-    var capacity by rememberSaveable { mutableIntStateOf(6) }
-    var note by rememberSaveable { mutableStateOf("") }
+    var place by rememberSaveable { mutableStateOf(idea?.area ?: startArea) }
+    var area by rememberSaveable { mutableStateOf(place?.let { world?.area(it)?.name }.orEmpty()) }
+    var venue by rememberSaveable { mutableStateOf(Worlds.spot(idea?.spot)?.name.orEmpty()) }
+    var capacity by rememberSaveable { mutableIntStateOf(idea?.capacity ?: 6) }
+    var note by rememberSaveable { mutableStateOf(idea?.note.orEmpty()) }
     var audience by rememberSaveable { mutableStateOf(Audience.EVERYONE) }
     val canHostWomenOnly = social.me?.profile?.gender == Gender.WOMAN
     var tried by rememberSaveable { mutableStateOf(false) }
@@ -474,6 +502,7 @@ fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, on
     val input = PlanInput(
         hobby, title.trim(), startsAt.toString(), area.trim(), venue.trim(), capacity, note.trim(),
         audience = if (canHostWomenOnly) audience else Audience.EVERYONE,
+        place = place,
     )
     val problems = input.problems(now)
 
@@ -495,7 +524,7 @@ fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, on
         Page {
             Header("Hobby")
             ChipFlow {
-                val shown = if (showAll || myHobbies.isEmpty()) Hobbies.all.map { it.id } else myHobbies
+                val shown = if (showAll || myHobbies.isEmpty()) Hobbies.all.map { it.id } else (myHobbies + hobby).distinct()
                 shown.forEach { id -> Chip(hobbyName(id), hobby == id) { hobby = id } }
                 if (myHobbies.isNotEmpty()) Chip(if (showAll) "Fewer" else "More…", false) { showAll = !showAll }
             }
@@ -532,15 +561,24 @@ fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, on
             Group {
                 Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val gone = !startsAt.isAfter(now)
-                    Text(if (gone) "${time.label()} has passed" else "Starts at ${time.label()}", style = Ty.body, color = if (gone) Palette.Red else Palette.Label, modifier = Modifier.weight(1f))
+                    Text(if (gone) "${time.label()} has passed" else "${when (dayOffset) { 0 -> "Today"; 1 -> "Tomorrow"; else -> date.format(DateTimeFormatter.ofPattern("EEEE d MMM", Locale.ENGLISH)) }}, ${time.label()}", style = Ty.body, color = if (gone) Palette.Red else Palette.Label, modifier = Modifier.weight(1f))
                     val day = 24 * 60
                     Stepper(minutes, 0, day - TIME_STEP.toInt(), TIME_STEP.toInt(), "time") { minutes = it.coerceIn(0, day - TIME_STEP.toInt()) }
                 }
             }
+            world?.warning(hobby, date)?.let {
+                Gap(10.dp)
+                Text(it, style = Ty.subhead, color = Palette.Label, modifier = Modifier.fillMaxWidth().clip(Shapes.Group).border(1.dp, Palette.Orange, Shapes.Group).padding(16.dp))
+            }
             Header("Where")
-            Field(area, { area = it }, "Area, like Baner or Indiranagar", maxLength = SocialLimits.PLAN_PLACE_MAX)
+            AreaField(world, place, area, social.me?.input?.haunts.orEmpty(), "Area, like ${if (world?.city == "mumbai") "Dadar or Bandra" else if (world != null) "Saket or CP" else "Baner or Indiranagar"}") { p, t -> place = p; area = t }
             Gap(8.dp)
-            Field(venue, { venue = it }, "Venue, like Boulder Box, 2nd floor", maxLength = SocialLimits.PLAN_PLACE_MAX)
+            Field(venue, { venue = it }, "Venue: which one, and where to stand", maxLength = SocialLimits.PLAN_PLACE_MAX)
+            val spots = place?.let { world?.spotsIn(it) }.orEmpty().filter { it.name != venue }
+            if (spots.isNotEmpty() && venue.isBlank()) {
+                Gap(8.dp)
+                ChipFlow { spots.forEach { s -> Chip(s.name, selected = false) { venue = s.name } } }
+            }
             Footer("Everyone in your city sees the area. Only people who join see the venue.")
             Header("Size")
             Group {

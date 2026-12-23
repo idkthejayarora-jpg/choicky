@@ -4,6 +4,9 @@ import com.choicky.core.Stat
 import com.choicky.core.social.ChoreBoard
 import com.choicky.core.social.ChoreDetail
 import com.choicky.core.social.ChoreInput
+import com.choicky.core.social.CityPulse
+import com.choicky.core.social.Commute
+import com.choicky.core.social.CommuteInput
 import com.choicky.core.social.Filters
 import com.choicky.core.social.Gender
 import com.choicky.core.social.LocationInput
@@ -63,6 +66,10 @@ data class SocialState(
     /** Group chats by plan id, oldest line first. */
     val planChats: Map<String, List<PlanMessage>> = emptyMap(),
     val passport: Passport? = null,
+    /** What's on in your city, by area. */
+    val pulse: CityPulse? = null,
+    /** Trains you take, and busy ones you might. */
+    val commutes: List<Commute> = emptyList(),
     val chores: ChoreBoard = ChoreBoard(),
     val choresLoaded: Boolean = false,
     val openChore: ChoreDetail? = null,
@@ -157,6 +164,11 @@ interface SocialActions {
     fun openPlanChat(id: String)
     fun closePlanChat(id: String)
     fun sayInPlan(id: String, body: String)
+    fun refreshCity()
+    /** Asks to be told when a city that isn't open yet opens. */
+    fun waitForCity(city: String)
+    fun refreshCommutes()
+    fun setCommute(input: CommuteInput)
     fun refreshChores()
     /** Shows a chore and keeps it current (someone asks, someone says yes) until [closeChore]. */
     fun openChore(id: String)
@@ -230,6 +242,10 @@ object NoSocial : SocialActions {
     override fun openPlanChat(id: String) = Unit
     override fun closePlanChat(id: String) = Unit
     override fun sayInPlan(id: String, body: String) = Unit
+    override fun refreshCity() = Unit
+    override fun waitForCity(city: String) = Unit
+    override fun refreshCommutes() = Unit
+    override fun setCommute(input: CommuteInput) = Unit
     override fun refreshChores() = Unit
     override fun openChore(id: String) = Unit
     override fun closeChore(id: String) = Unit

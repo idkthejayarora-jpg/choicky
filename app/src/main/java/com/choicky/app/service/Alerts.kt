@@ -30,12 +30,16 @@ import com.choicky.app.net.SocialApi
 import com.choicky.app.net.SocialException
 import com.choicky.app.platform.AndroidSocialPrefs
 import com.choicky.core.social.ChoreNewsKind
+import com.choicky.core.social.Commutes
 import com.choicky.core.social.Hobbies
 import com.choicky.core.social.PlanChangeKind
 import com.choicky.core.social.Updates
+import com.choicky.core.social.Worlds
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -181,6 +185,11 @@ object Alerts {
                 ChoreNewsKind.LEFT -> "${c.who} can't make it" to "Your $what has a place again."
             }
             notify(context, "chore:${c.id}:${c.what}:${c.who}", CHORES, title, body, if (c.what == ChoreNewsKind.CANCELLED) "choicky://chores/board" else "choicky://chore/${c.id}")
+        }
+        u.commutes.forEach { c ->
+            val line = Worlds.line(c.line) ?: return@forEach
+            val at = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH).format(Commutes.time(c.slot)).lowercase()
+            notify(context, "train:${c.line}:${c.towards}:${c.slot}", CHORES, "Three of you take the same train", "${line.name}, about $at. Someone could suggest riding it together.", "choicky://chores/trains")
         }
         // Likes: one note a day at most, in the daytime, however many came in.
         seen.likes += u.likes

@@ -9,6 +9,7 @@ import com.choicky.core.social.Answer
 import com.choicky.core.social.ChoreInput
 import com.choicky.core.social.ChoreKind
 import com.choicky.core.social.ChoreStatus
+import com.choicky.core.social.CommuteInput
 import com.choicky.core.social.Gender
 import com.choicky.core.social.LocationInput
 import com.choicky.core.social.LookingFor
@@ -16,6 +17,7 @@ import com.choicky.core.social.PlanInput
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.Prompts
 import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.Worlds
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
@@ -23,6 +25,7 @@ import java.awt.Color
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import kotlin.test.AfterTest
@@ -68,7 +71,7 @@ class ClientContractTest {
             }
         }
         services = services(
-            Config(0, dbUrl, ZoneOffset.UTC, siteDir = null, fontsDir = File("missing"), passwordIterations = 1_000),
+            Config(0, dbUrl, ZoneOffset.UTC, siteDir = null, fontsDir = File("missing"), passwordIterations = 1_000, openCities = setOf("pune", "mumbai")),
         )
         server = embeddedServer(CIO, port = 0, host = "127.0.0.1") { choicky(services) }.start(wait = false)
         val port = runBlocking { server.engine.resolvedConnectors().first().port }
@@ -119,6 +122,34 @@ class ClientContractTest {
         assertEquals(listOf(showMe), ready.filters.genders)
         assertTrue(ready.me!!.located)
         return c to prefs
+    }
+
+    @Test
+    fun a_new_person_finds_their_way_round_mumbai() {
+        val prefs = MemoryPrefs()
+        val c = SocialController(base, prefs, scope, Dispatchers.IO, pollMillis = 150)
+        c.await("signed out") { it.phase == SocialPhase.SignedOut }
+        c.signUp("juhi@example.com", "bouldering at 7")
+        assertEquals(listOf("mumbai", "pune"), c.await("profile step") { it.phase == SocialPhase.NeedsProfile }.me?.openCities)
+        c.waitForCity("jaipur")
+        assertEquals("jaipur", c.await("on the list") { it.me?.waitingFor != null }.me?.waitingFor)
+        val mumbai = Worlds["mumbai"]!!
+        val idea = mumbai.ideas.single { it.id == "m_prithvi" }
+        c.finishProfile(profile("Juhi", Gender.WOMAN, listOf("theatre", "books", "cricket")).copy(city = "mumbai", lookingFor = null, answers = emptyList(), haunts = listOf("juhu")), null, null)
+        c.await("ready") { it.phase == SocialPhase.Ready && it.plansLoaded && it.me?.input?.haunts == listOf("juhu") }
+
+        // An idea off the map, posted as it stands.
+        val at = idea.next(LocalDateTime.now(ZoneOffset.UTC)).toInstant(ZoneOffset.UTC)
+        c.hostPlan(PlanInput(idea.hobby, idea.title, at.toString(), mumbai.area(idea.area)!!.name, Worlds.spot(idea.spot)!!.name, idea.capacity, idea.note, place = idea.area))
+        val plan = c.await("hosted") { it.myPlans.size == 1 }.myPlans.single()
+        assertEquals("juhu" to 0, plan.place to plan.km)
+        c.refreshCity()
+        assertEquals("mumbai", c.await("the map") { it.pulse != null }.pulse?.city)
+
+        c.setCommute(CommuteInput("wr", 0, 17, true))
+        assertEquals(1, c.await("her train") { it.commutes.isNotEmpty() }.commutes.single().people)
+        c.setCommute(CommuteInput("wr", 0, 17, false))
+        c.await("off it") { it.commutes.isEmpty() }
     }
 
     @Test

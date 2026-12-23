@@ -1,7 +1,9 @@
 package com.choicky.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,14 +11,18 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -36,23 +42,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import com.choicky.app.net.SocialActions
 import com.choicky.app.net.SocialJson
 import com.choicky.app.net.SocialState
 import com.choicky.app.ui.BackSlot
 import com.choicky.app.ui.Device
-import com.choicky.app.ui.components.chosen
 import com.choicky.app.ui.components.Arrival
 import com.choicky.app.ui.components.BarButton
 import com.choicky.app.ui.components.Button
+import com.choicky.app.ui.components.ButtonStyle
 import com.choicky.app.ui.components.Check
 import com.choicky.app.ui.components.Chip
 import com.choicky.app.ui.components.ChipFlow
+import com.choicky.app.ui.components.CityMap
 import com.choicky.app.ui.components.Field
 import com.choicky.app.ui.components.Footer
 import com.choicky.app.ui.components.Gap
@@ -65,6 +75,7 @@ import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.Progress
 import com.choicky.app.ui.components.Shapes
 import com.choicky.app.ui.components.arrive
+import com.choicky.app.ui.components.chosen
 import com.choicky.app.ui.components.groupFill
 import com.choicky.app.ui.components.lit
 import com.choicky.app.ui.components.pressable
@@ -74,16 +85,20 @@ import com.choicky.app.ui.theme.Ty
 import com.choicky.core.Clock
 import com.choicky.core.social.Answer
 import com.choicky.core.social.Cities
+import com.choicky.core.social.City
 import com.choicky.core.social.Gender
 import com.choicky.core.social.LocationInput
 import com.choicky.core.social.LookingFor
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.Religion
 import com.choicky.core.social.SocialLimits
+import com.choicky.core.social.Worlds
 import com.choicky.core.social.ageOn
 import com.choicky.core.social.discoverMissing
 import com.choicky.core.social.problems
 import java.time.LocalDate
+import kotlin.math.min
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.serialization.Serializable
 
 /** Everything sign-up collects before it is sent, kept across rotation. Photos go up as they're picked. */
@@ -99,7 +114,8 @@ data class Draft(
     val religion: Religion? = null,
     val religionAnswered: Boolean = false,
     val city: String? = null,
-    val location: LocationInput? = null,
+    /** Areas they're usually around. */
+    val haunts: List<String> = emptyList(),
     val hobbies: List<String> = emptyList(),
     val answers: List<Answer> = emptyList(),
 ) {
@@ -115,6 +131,7 @@ data class Draft(
         city = city.orEmpty(),
         hobbies = hobbies,
         answers = answers,
+        haunts = haunts,
     )
 
     companion object {
@@ -134,6 +151,7 @@ data class Draft(
                 city = input.city,
                 hobbies = input.hobbies,
                 answers = input.answers,
+                haunts = input.haunts.orEmpty(),
             )
         }
     }
@@ -144,10 +162,10 @@ private val DraftSaver = Saver<Draft, String>(
     restore = { runCatching { SocialJson.decodeFromString(Draft.serializer(), it) }.getOrNull() },
 )
 
-enum class Step { NAME, BIRTHDAY, GENDER, SHOW_ME, LOOKING_FOR, RELIGION, CITY, PHOTOS, HOBBIES, PROMPTS }
+enum class Step { NAME, BIRTHDAY, GENDER, SHOW_ME, LOOKING_FOR, RELIGION, CITY, AREAS, PHOTOS, HOBBIES, PROMPTS }
 
 /** Sign-up asks only what Plans needs, so people are in within a minute. */
-val SignupSteps = listOf(Step.NAME, Step.BIRTHDAY, Step.GENDER, Step.CITY, Step.HOBBIES)
+val SignupSteps = listOf(Step.NAME, Step.BIRTHDAY, Step.GENDER, Step.CITY, Step.AREAS, Step.HOBBIES)
 
 /** Discover asks the rest when someone opens it: the quick questions first, then photos and prompts. */
 val DiscoverSteps = listOf(Step.SHOW_ME, Step.LOOKING_FOR, Step.RELIGION, Step.PHOTOS, Step.PROMPTS)
@@ -183,6 +201,8 @@ fun OnboardingScreen(
         problem = null
         forward = delta > 0
         stepIndex = (stepIndex + delta).coerceIn(0, steps.lastIndex)
+        // A city with no map has no areas to pick from.
+        if (steps[stepIndex] == Step.AREAS && Worlds[draft.city] == null) stepIndex = (stepIndex + delta).coerceIn(0, steps.lastIndex)
     }
 
     val photos = social.photos
@@ -193,7 +213,8 @@ fun OnboardingScreen(
         Step.SHOW_ME -> draft.showMe.isNotEmpty()
         Step.LOOKING_FOR -> draft.lookingFor != null
         Step.RELIGION -> draft.religionAnswered
-        Step.CITY -> draft.city != null
+        Step.CITY -> draft.city in social.me?.openCities.orEmpty()
+        Step.AREAS -> true
         Step.PHOTOS -> photos.size >= SocialLimits.PHOTOS_MIN && social.uploading == 0
         Step.HOBBIES -> draft.hobbies.size in SocialLimits.HOBBIES_MIN..SocialLimits.HOBBIES_MAX
         Step.PROMPTS -> draft.answers.size == SocialLimits.PROMPTS
@@ -203,7 +224,7 @@ fun OnboardingScreen(
         if (!last) return go(1)
         val input = draft.input()
         problem = input.problems(today).firstOrNull() ?: if (discover) input.discoverMissing(photos.size).firstOrNull() else null
-        if (problem == null) actions.finishProfile(input, if (discover) draft.showMe else null, draft.location)
+        if (problem == null) actions.finishProfile(input, if (discover) draft.showMe else null, null)
     }
 
     back(stepIndex > 0 && !editingPrompt) { go(-1) }
@@ -240,7 +261,7 @@ fun OnboardingScreen(
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal = 20.dp, vertical = 12.dp)) {
                 problem?.let { Text(it, style = Ty.footnote, color = Palette.Red, modifier = Modifier.padding(bottom = 10.dp)) }
                 Button(
-                    if (last) "Finish" else "Continue",
+                    if (last) "Finish" else if (step == Step.AREAS && draft.haunts.isEmpty()) "Skip" else "Continue",
                     Modifier.fillMaxWidth(),
                     enabled = ready,
                     loading = social.busy && last,
@@ -354,25 +375,10 @@ private fun ColumnScope.StepContent(
                 Chip("Prefer not to say", d.religionAnswered && d.religion == null) { set(d.copy(religion = null, religionAnswered = true)) }
             }
         }
-        Step.CITY -> {
-            Question("Where do you live?", "You'll see people and plans in this city.")
-            Option(
-                "Use my location for distance",
-                if (d.location != null) "On. Rounded to about 1 km." else "Optional. Shows how far people are.",
-                on = d.location != null,
-                leading = {
-                    Box(Modifier.size(38.dp).clip(CircleShape).background(Palette.Accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                        GlyphIcon(Glyph.Location, Palette.Accent, size = 19.dp)
-                    }
-                },
-            ) { device.locate { set(d.copy(location = it)) } }
-            Header("Your city")
-            Cities.all.chunked(2).forEachIndexed { i, pair ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).arrive(i + 1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { c -> CityTile(c.name, d.city == c.id, Modifier.weight(1f)) { set(d.copy(city = c.id)) } }
-                    if (pair.size == 1) Box(Modifier.weight(1f))
-                }
-            }
+        Step.CITY -> CityStep(d, set, social, actions)
+        Step.AREAS -> Worlds[d.city]?.let { world ->
+            Question("Where are you usually around?", "Home, work, wherever. Up to three. It's only used to say how far things are, and nobody sees it.")
+            HauntsPicker(world, d.haunts) { set(d.copy(haunts = it)) }
         }
         Step.PHOTOS -> {
             Question("Add your photos", "Four to six. Clear, recent, and just you. The first one leads your profile.")
@@ -413,18 +419,69 @@ private fun ColumnScope.StepContent(
     }
 }
 
-/** A city you tap: its name in serif; sand when it's yours. */
+/** Which city: the ones that are open, each drawn as itself, and a waiting list for the rest. */
 @Composable
-private fun CityTile(name: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val ink by animateColorAsState(if (on) Palette.OnAccent else Palette.Label, tween(200), label = "ink")
+private fun CityStep(d: Draft, set: (Draft) -> Unit, social: SocialState, actions: SocialActions) {
+    val open = social.me?.openCities.orEmpty().mapNotNull { Cities[it] }
+    val waiting = social.me?.waitingFor?.let { Cities[it] }
+    var elsewhere by rememberSaveable { mutableStateOf(waiting != null) }
+    var asked by rememberSaveable { mutableStateOf(waiting?.id) }
+    Question("Which city?", "You'll see people and plans there. We open one or two at a time, so there's always someone around.")
+    open.forEachIndexed { i, c ->
+        CityTile(c, d.city == c.id, Modifier.arrive(i)) {
+            elsewhere = false
+            set(d.copy(city = c.id, haunts = if (c.id == d.city) d.haunts else emptyList()))
+        }
+        Gap(12.dp)
+    }
+    Gap(4.dp)
+    ChipFlow { Chip("Somewhere else", elsewhere) { elsewhere = !elsewhere; if (elsewhere) set(d.copy(city = null, haunts = emptyList())) } }
+    AnimatedVisibility(elsewhere) {
+        Column {
+            Header("Which one?")
+            ChipFlow { Cities.all.filter { it !in open }.forEach { c -> Chip(c.name, asked == c.id) { asked = c.id } } }
+            val c = asked?.let { Cities[it] }
+            if (c != null) {
+                Gap(16.dp)
+                Column(Modifier.fillMaxWidth().clip(Shapes.Group).background(groupFill).rim(Shapes.Group).padding(18.dp)) {
+                    if (waiting == c) {
+                        Text("You're on the list for ${c.name}", style = Ty.headline, color = Palette.Label)
+                        Text("We'll email you once, when it opens.", style = Ty.subhead, color = Palette.Label2)
+                    } else {
+                        Text("We're not in ${c.name} yet", style = Ty.headline, color = Palette.Label)
+                        Text("An empty city is a sad app. Say you're here, and the cities with the most people waiting go first.", style = Ty.subhead, color = Palette.Label2)
+                        Gap(14.dp)
+                        Button("Tell me when it opens", style = ButtonStyle.Gray, loading = social.busy) { actions.waitForCity(c.id) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A city you tap, drawn as itself: its map, and its name in serif. Lit when it's yours. */
+@Composable
+private fun CityTile(c: City, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val glow by animateFloatAsState(if (on) 1f else 0f, tween(320), label = "city")
     Box(
-        modifier.chosen(on).heightIn(min = 74.dp).lit(on, Shapes.Group, base = groupFill)
-            .then(if (on) Modifier else Modifier.rim(Shapes.Group))
-            .pressable(haptic = true, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        contentAlignment = Alignment.BottomStart,
+        modifier.fillMaxWidth().heightIn(min = 156.dp).clip(Shapes.Card).background(groupFill).background(Palette.Accent.copy(alpha = 0.10f * glow))
+            .then(if (on) Modifier.border(1.5.dp, Palette.Accent, Shapes.Card) else Modifier.rim(Shapes.Card)).chosen(on).pressable(haptic = true, onClick = onClick),
     ) {
-        Text(name, style = Ty.title2.copy(fontSize = 24.sp), color = ink, maxLines = 1)
-        if (on) GlyphIcon(Glyph.Check, Palette.OnAccent, size = 14.dp, modifier = Modifier.align(Alignment.TopEnd))
+        if (Worlds[c.id] != null) {
+            CityMap(c.id, Modifier.matchParentSize(), labels = false, credit = false, lean = 0.36f)
+            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Color(0xE0171513), 0.42f to Color(0xB0171513), 0.75f to Color.Transparent)))
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 18.dp, top = 46.dp, bottom = 16.dp)) {
+            Text(c.name, style = Ty.title1, color = Palette.Label)
+            Text(
+                when (c.id) {
+                    "delhi_ncr" -> "With Gurugram, Noida,\nGhaziabad and Faridabad"
+                    "mumbai" -> "With Thane, Kalyan\nand Navi Mumbai"
+                    else -> ""
+                },
+                style = Ty.footnote, color = Palette.Label2,
+            )
+        }
+        if (on) Box(Modifier.align(Alignment.TopStart).padding(16.dp).size(26.dp).clip(CircleShape).background(Palette.Accent), contentAlignment = Alignment.Center) { GlyphIcon(Glyph.Check, Palette.OnAccent, size = 13.dp) }
     }
 }
