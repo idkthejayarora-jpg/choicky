@@ -43,12 +43,14 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import com.choicky.app.net.SocialActions
 import com.choicky.app.net.SocialPhase
 import com.choicky.app.net.SocialState
@@ -56,7 +58,6 @@ import com.choicky.app.ui.BackSlot
 import com.choicky.app.ui.Device
 import com.choicky.app.ui.ScreenTime
 import com.choicky.app.ui.ScreenTimeActions
-import com.choicky.app.ui.components.chosen
 import com.choicky.app.ui.components.Arrival
 import com.choicky.app.ui.components.Emphasized
 import com.choicky.app.ui.components.Glide
@@ -70,16 +71,26 @@ import com.choicky.app.ui.components.Toast
 import com.choicky.app.ui.components.afterIntro
 import com.choicky.app.ui.components.backdrop
 import com.choicky.app.ui.components.barGlass
+import com.choicky.app.ui.components.chosen
+import com.choicky.app.ui.components.daylight
 import com.choicky.app.ui.components.rim
 import com.choicky.app.ui.components.tap
+import com.choicky.app.ui.theme.Day
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
 import com.choicky.core.Clock
+import com.choicky.core.social.Chore
+import com.choicky.core.social.ChoreKind
+import com.choicky.core.social.Chores
 import com.choicky.core.social.PublicProfile
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 
 enum class Tab(val label: String, val glyph: Glyph) {
     Discover("Discover", Glyph.Cards),
     Plans("Plans", Glyph.Calendar),
+    /** In the middle: it's the one about right now. */
+    Chores("Chores", Glyph.Gap),
     Matches("Matches", Glyph.Chat),
     Profile("Profile", Glyph.Person),
 }
@@ -94,6 +105,9 @@ sealed interface Route {
     data class PlanChat(val id: String) : Route
     /** Hosting a plan; [hobby] starts it on a hobby, e.g. one you share with a match. */
     data class Host(val hobby: String? = null) : Route
+    data class Chore(val id: String) : Route
+    /** Posting a chore; [kind] starts it on what you tapped. */
+    data class PostChore(val kind: ChoreKind? = null) : Route
     data object EditProfile : Route
     data object ScreenTime : Route
     /** Setting up Discover: photos, prompts and the questions sign-up skipped. */
@@ -109,6 +123,8 @@ private val RouteSaver = listSaver<SnapshotStateList<Route>, String>(
                 is Route.Plan -> "plan:${r.id}"
                 is Route.PlanChat -> "chat:${r.id}"
                 is Route.Host -> "host:${r.hobby.orEmpty()}"
+                is Route.Chore -> "chore:${r.id}"
+                is Route.PostChore -> "post:${r.kind?.name.orEmpty()}"
                 Route.EditProfile -> "edit:"
                 Route.ScreenTime -> "time:"
                 Route.DiscoverSetup -> "setup:"
@@ -123,6 +139,8 @@ private val RouteSaver = listSaver<SnapshotStateList<Route>, String>(
                 "plan" -> Route.Plan(id)
                 "chat" -> Route.PlanChat(id)
                 "host" -> Route.Host(id.ifEmpty { null })
+                "chore" -> Route.Chore(id)
+                "post" -> Route.PostChore(ChoreKind.entries.firstOrNull { it.name == id })
                 "edit" -> Route.EditProfile
                 "time" -> Route.ScreenTime
                 "setup" -> Route.DiscoverSetup
@@ -144,7 +162,7 @@ data class Start(
     val draft: Draft = Draft(),
 )
 
-/** The whole app: welcome and sign-in, the profile builder, or the four tabs. */
+/** The whole app: welcome and sign-in, the profile builder, or the five tabs. */
 @Composable
 fun ChoickyRoot(
     social: SocialState,
@@ -165,6 +183,9 @@ fun ChoickyRoot(
     /** A plan's group chat to open, from its notification. */
     openPlanChat: String? = null,
     onPlanChatOpened: () -> Unit = {},
+    /** A chore, its chat or the board, from a notification or a reminder. */
+    openChore: ChoreLink? = null,
+    onChoreOpened: () -> Unit = {},
 ) {
     // Signing up or in, and which: null on the welcome screen.
     var creating by remember { mutableStateOf(start.creating) }
@@ -209,7 +230,7 @@ fun ChoickyRoot(
             Box(Modifier.fillMaxSize().backdrop()) {
                 when (s) {
                     Stage.Onboarding -> OnboardingScreen(social, actions, device, clock, back, start.step, start.draft)
-                    Stage.App -> Shell(social, actions, device, clock, back, screenTime, screenTimeActions, openPlans, start, openPlan, onPlanOpened, openChat, onChatOpened, openPlanChat, onPlanChatOpened)
+                    Stage.App -> Shell(social, actions, device, clock, back, screenTime, screenTimeActions, openPlans, start, openPlan, onPlanOpened, openChat, onChatOpened, openPlanChat, onPlanChatOpened, openChore, onChoreOpened)
                     Stage.Account -> {
                         val mode = creating ?: true
                         val email = forgot
@@ -242,6 +263,8 @@ private fun Shell(
     onChatOpened: () -> Unit,
     openPlanChat: String?,
     onPlanChatOpened: () -> Unit,
+    openChore: ChoreLink?,
+    onChoreOpened: () -> Unit,
 ) {
     val insets = LocalInsets.current
     // Plans works from the first minute; Discover needs photos and prompts first. So that's where
@@ -255,6 +278,8 @@ private fun Shell(
     var viewing by remember { mutableStateOf(start.viewing) }
     var viewingFromDeck by remember { mutableStateOf(start.viewing != null) }
     var safety by remember { mutableStateOf<PublicProfile?>(null) }
+    // What Chores is: the first time you go there, and whenever you ask.
+    var explaining by rememberSaveable { mutableStateOf(false) }
     var verifying by remember { mutableStateOf(false) }
     val verify = (verifying || social.askVerify) && social.me?.emailVerified == false
     fun closeVerify() {
@@ -316,9 +341,31 @@ private fun Shell(
         }
     }
 
+    LaunchedEffect(openChore) {
+        if (openChore != null) {
+            stack.clear()
+            tab = Tab.Chores
+            openChore.id?.let { id ->
+                push(Route.Chore(id))
+                if (openChore.chat) push(Route.PlanChat(id))
+            }
+            onChoreOpened()
+        }
+    }
+
+    // Not over a chore someone opened from a notification: they've come for that.
+    LaunchedEffect(tab, stack.isEmpty(), social.choresSeen) {
+        if (tab == Tab.Chores && stack.isEmpty() && !social.choresSeen) explaining = true
+    }
+    fun explained() {
+        explaining = false
+        if (!social.choresSeen) actions.sawChores()
+    }
+
     val sheetOpen = filters || viewing != null || safety != null || verify
-    back(sheetOpen || stack.isNotEmpty() || tab != home) {
+    back(explaining || sheetOpen || stack.isNotEmpty() || tab != home) {
         when {
+            explaining -> explained()
             verify -> closeVerify()
             safety != null -> safety = null
             viewing != null -> viewing = null
@@ -328,6 +375,7 @@ private fun Shell(
         }
     }
 
+    val day by animateFloatAsState(if (tab == Tab.Chores) 1f else 0f, tween(620), label = "day")
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             stack.lastOrNull(),
@@ -346,7 +394,8 @@ private fun Shell(
         ) { route ->
             Box(Modifier.fillMaxSize().backdrop()) {
                 when (route) {
-                    null -> Column(Modifier.fillMaxSize()) {
+                    // Daylight comes up as you go into Chores, behind the status bar too.
+                    null -> Column(Modifier.fillMaxSize().daylight(day)) {
                         Box(Modifier.weight(1f).fillMaxWidth().padding(top = insets.top)) {
                             // Changing tabs: the old one goes quickly, the new one rises into place
                             AnimatedContent(
@@ -366,6 +415,7 @@ private fun Shell(
                                             onPlans = { tab = Tab.Plans },
                                         )
                                         Tab.Plans -> PlansScreen(social, actions, clock, onOpen = { push(Route.Plan(it)) }, onHost = { push(Route.Host(it)) })
+                                        Tab.Chores -> ChoresScreen(social, actions, clock, onOpen = { push(Route.Chore(it)) }, onPost = { push(Route.PostChore(it)) }, onHow = { explaining = true })
                                         Tab.Matches -> MatchesScreen(social, actions, clock, onPlans = { tab = Tab.Plans }) { push(Route.Thread(it)) }
                                         Tab.Profile -> ProfileScreen(
                                             social, actions, device, screenTime,
@@ -385,6 +435,12 @@ private fun Shell(
                             waiting = buildMap {
                                 if (social.newMatches.isNotEmpty()) put(Tab.Matches, "new match")
                                 if (social.myPlans.any { it.checkInOpen && it.going > 1 }) put(Tab.Plans, "say who came")
+                                val asking = social.chores.mine.sumOf { it.asking }
+                                when {
+                                    asking > 0 -> put(Tab.Chores, "$asking asking to come")
+                                    social.chores.mine.any { it.afterOpen && !it.answered } -> put(Tab.Chores, "say how it went")
+                                    !social.choresSeen -> put(Tab.Chores, "new")
+                                }
                             },
                         ) { tab = it }
                     }
@@ -397,6 +453,8 @@ private fun Shell(
                     is Route.Plan -> PlanDetailScreen(route.id, social, actions, device, clock, onBack = ::pop, onChat = { push(Route.PlanChat(route.id)) }, onPerson = actions::openPerson)
                     is Route.PlanChat -> PlanChatScreen(route.id, social, actions, clock, onBack = ::pop, onPerson = actions::openPerson)
                     is Route.Host -> HostPlanScreen(social, actions, clock, onBack = ::pop, onPosted = { id -> pop(); push(Route.Plan(id)) }, startHobby = route.hobby)
+                    is Route.Chore -> ChoreScreen(route.id, social, actions, device, clock, onBack = ::pop, onChat = { push(Route.PlanChat(route.id)) }, onPerson = actions::openPerson)
+                    is Route.PostChore -> PostChoreScreen(social, actions, device, clock, onBack = ::pop, onPosted = { id -> pop(); push(Route.Chore(id)) }, startKind = route.kind)
                     Route.EditProfile -> EditProfileScreen(social, actions, clock, onBack = ::pop)
                     Route.ScreenTime -> ScreenTimeScreen(screenTime, screenTimeActions, onBack = ::pop)
                     Route.DiscoverSetup -> DiscoverSetupScreen(social, actions, device, clock, back, onClose = ::pop)
@@ -440,6 +498,13 @@ private fun Shell(
             VerifyEmailView(social.me?.email.orEmpty(), social, actions, onClose = ::closeVerify)
         }
 
+        AnimatedVisibility(explaining, enter = fadeIn(tween(260)), exit = fadeOut(tween(260)) + scaleOut(tween(320, easing = Glide), targetScale = 1.04f)) {
+            ChoresIntro(onSee = ::explained, onPost = {
+                explained()
+                push(Route.PostChore())
+            })
+        }
+
         val match = social.newMatch
         AnimatedVisibility(match != null, enter = fadeIn(tween(1)), exit = fadeOut(tween(220))) {
             var last by remember { mutableStateOf(match) }
@@ -461,7 +526,7 @@ private fun Shell(
 }
 
 /**
- * The tabs: a floating capsule dock. The current tab is a sand pill with its name; the others
+ * The tabs: a floating capsule dock. The current tab is a sand pill with its name (sky in Chores); the others
  * are just their icons (each still carries its name for screen readers). A dot marks a tab with
  * something [waiting], and says what.
  */
@@ -476,11 +541,13 @@ private fun TabBar(current: Tab, waiting: Map<Tab, String>, onSelect: (Tab) -> U
         ) {
             Tab.entries.forEach { t ->
                 val on = t == current
-                val w by animateFloatAsState(if (on) 1.9f else 1f, spring(dampingRatio = 0.7f, stiffness = 420f), label = "tab")
+                // Room for the name at the text size they've chosen.
+                val w by animateFloatAsState(if (on) (1.9f * LocalDensity.current.fontScale).coerceIn(1.9f, 3.1f) else 1f, spring(dampingRatio = 0.7f, stiffness = 420f), label = "tab")
+                val light = if (t == Tab.Chores) Day.Sky else Palette.Accent
                 val fill by animateFloatAsState(if (on) 1f else 0f, tween(260, easing = Glide), label = "pill")
                 Row(
                     Modifier.weight(w).fillMaxHeight().clip(Shapes.Capsule)
-                        .background(Palette.Accent.copy(alpha = fill))
+                        .background(light.copy(alpha = fill))
                         .chosen(on)
                         .semantics { waiting[t]?.let { stateDescription = it } }
                         .tap(role = Role.Tab) { onSelect(t) },
@@ -490,7 +557,7 @@ private fun TabBar(current: Tab, waiting: Map<Tab, String>, onSelect: (Tab) -> U
                     Box {
                         GlyphIcon(t.glyph, if (on) Palette.OnAccent else Palette.Label2, size = 21.dp, description = if (on) null else t.label)
                         if (t in waiting) {
-                            Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(9.dp).clip(CircleShape).background(if (on) Palette.OnAccent else Palette.Glow))
+                            Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp).size(9.dp).clip(CircleShape).background(if (on) Palette.OnAccent else if (t == Tab.Chores) Day.Sky else Palette.Glow))
                         }
                     }
                     AnimatedVisibility(on, enter = fadeIn(tween(220)) + expandHorizontally(), exit = fadeOut(tween(120)) + shrinkHorizontally()) {

@@ -10,6 +10,7 @@ import com.choicky.app.net.SocialController
 import com.choicky.app.net.SocialPhase
 import com.choicky.app.platform.AndroidSocialPrefs
 import com.choicky.app.platform.NudgePrefs
+import com.choicky.app.service.Push
 import com.choicky.app.ui.theme.ChoickyFonts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,11 @@ import kotlinx.coroutines.launch
 class ChoickyApp : Application() {
     /** Lives as long as the process. Network calls inside the controller move to the IO dispatcher. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override fun onCreate() {
+        super.onCreate()
+        Push.start(this)
+    }
 
     /**
      * Created on first use by the UI, not in [onCreate]: the nudge alarm also

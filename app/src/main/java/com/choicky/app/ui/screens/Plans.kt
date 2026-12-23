@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,6 +62,7 @@ import com.choicky.app.ui.components.HGap
 import com.choicky.app.ui.components.Header
 import com.choicky.app.ui.components.LargeTitle
 import com.choicky.app.ui.components.LocalInsets
+import com.choicky.app.ui.components.LocalLight
 import com.choicky.app.ui.components.LocalSite
 import com.choicky.app.ui.components.NavBar
 import com.choicky.app.ui.components.Page
@@ -92,6 +95,8 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /**
  * Plans in your city: yours, a few picked for you, the ones that could happen (sparks), then
@@ -378,12 +383,12 @@ private fun PlanActions(p: PlanSummary, device: Device) {
 }
 
 @Composable
-private fun ActionTile(glyph: Glyph, label: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun ActionTile(glyph: Glyph, label: String, modifier: Modifier, onClick: () -> Unit) {
     Column(
         modifier.clip(Shapes.Group).background(groupFill).rim(Shapes.Group).pressable(haptic = true, onClick = onClick).padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        GlyphIcon(glyph, Palette.Accent, size = 20.dp)
+        GlyphIcon(glyph, LocalLight.current, size = 20.dp)
         Gap(6.dp)
         Text(label, style = Ty.footnote.copy(fontWeight = FontWeight.Medium), color = Palette.Label, maxLines = 1)
     }
@@ -546,7 +551,7 @@ fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, on
             }
             if (canHostWomenOnly) {
                 Header("Who can join")
-                Segmented(Audience.entries, audience, { it.label }) { audience = it }
+                Segmented(Audience.forPlans, audience, { it.label }) { audience = it }
                 Footer(if (audience == Audience.WOMEN) "Only women in your city will see this plan or be able to join." else "Anyone in your city can see and join.")
             }
             Header("Note")

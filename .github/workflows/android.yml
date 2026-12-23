@@ -14,6 +14,12 @@ env:
   # deployment, unless the CHOICKY_API_URL repository variable names another
   # (Settings → Secrets and variables → Actions → Variables).
   CHOICKY_API_URL: ${{ vars.CHOICKY_API_URL || 'https://choicky-production.up.railway.app' }}
+  # Push notifications: four public values from the Firebase project, as repository variables.
+  # Unset, the app still works and hears news from its own 15-minute check.
+  FCM_PROJECT_ID: ${{ vars.FCM_PROJECT_ID }}
+  FCM_APP_ID: ${{ vars.FCM_APP_ID }}
+  FCM_API_KEY: ${{ vars.FCM_API_KEY }}
+  FCM_SENDER_ID: ${{ vars.FCM_SENDER_ID }}
 
 jobs:
   build:

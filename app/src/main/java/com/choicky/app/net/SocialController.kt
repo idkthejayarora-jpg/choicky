@@ -1,6 +1,10 @@
 package com.choicky.app.net
 
 import com.choicky.core.Stat
+import com.choicky.core.social.ChoreAfter
+import com.choicky.core.social.ChoreBoard
+import com.choicky.core.social.ChoreDetail
+import com.choicky.core.social.ChoreInput
 import com.choicky.core.social.Filters
 import com.choicky.core.social.Gender
 import com.choicky.core.social.LocationInput
@@ -10,6 +14,7 @@ import com.choicky.core.social.PlanDetail
 import com.choicky.core.social.PlanInput
 import com.choicky.core.social.PlanMessage
 import com.choicky.core.social.ProfileInput
+import com.choicky.core.social.PublicProfile
 import com.choicky.core.social.ReportInput
 import com.choicky.core.social.ReportKind
 import com.choicky.core.social.Spark
@@ -35,9 +40,11 @@ interface SocialPrefs {
     var token: String?
     /** A server address that replaces the built-in one. Only debug builds ever set it, for testing. */
     var serverUrl: String?
+    /** The introduction to Chores has been watched on this phone. */
+    var choresSeen: Boolean
 }
 
-class MemoryPrefs(override var token: String? = null, override var serverUrl: String? = null) : SocialPrefs
+class MemoryPrefs(override var token: String? = null, override var serverUrl: String? = null, override var choresSeen: Boolean = false) : SocialPrefs
 
 /**
  * Runs the social layer: one [state] for the screens, and every action as a
@@ -92,7 +99,7 @@ class SocialController(
 
     private fun fresh(phase: SocialPhase, notice: Notice? = null): SocialState {
         synchronized(swiped) { swiped.clear() }
-        return SocialState(phase = phase, notice = notice)
+        return SocialState(phase = phase, notice = notice, choresSeen = prefs.choresSeen)
     }
 
     private fun connect() {
@@ -141,7 +148,23 @@ class SocialController(
     private fun afterMe(api: SocialApi, me: Me) {
         val ready = me.profile != null
         set { it.copy(me = me, likesLeft = me.likesLeft, phase = if (ready) SocialPhase.Ready else SocialPhase.NeedsProfile) }
-        if (ready) loadAll(api)
+        if (ready) {
+            sendPush(api)
+            loadAll(api)
+        }
+    }
+
+    /** Where Google can knock on this phone, once the platform knows. Sent again with every sign-in. */
+    @Volatile private var pushToken: String? = null
+
+    fun pushAddress(token: String) {
+        pushToken = token
+        if (_state.value.ready) run(busy = false) { api -> sendPush(api) }
+    }
+
+    /** Best effort: without it, news waits for the 15-minute check. */
+    private fun sendPush(api: SocialApi) {
+        pushToken?.let { t -> runCatching { api.registerPush(t) } }
     }
 
     private fun loadAll(api: SocialApi) {
@@ -151,6 +174,7 @@ class SocialController(
         val mine = api.plans(null, mine = true)
         val sparks = sparksNow(api)
         set { it.copy(matches = matches, matchesLoaded = true, plans = plans, myPlans = mine, plansLoaded = true, sparks = sparks) }
+        loadChores(api)
     }
 
     /** Reloads the deck, plans and chats, e.g. when the app comes back to the front. */
@@ -403,6 +427,86 @@ class SocialController(
         }
     }
 
+    // ---- chores ----
+
+    private fun loadChores(api: SocialApi) {
+        val board = api.chores()
+        set { it.copy(chores = board, choresLoaded = true) }
+    }
+
+    private fun show(detail: ChoreDetail) = set { it.copy(openChore = detail, choreGone = null) }
+
+    override fun refreshChores() {
+        run(busy = false) { api -> loadChores(api) }
+    }
+
+    override fun openChore(id: String) = poll("chore:$id") { api ->
+        try {
+            show(api.chore(id))
+        } catch (e: SocialException) {
+            // Taken down, or it was never for them: the screen says so, and there's nothing to keep asking about.
+            if (e.status == 404) set { it.copy(openChore = null, choreGone = id) }
+            if (e.status != 404) throw e
+        }
+    }
+
+    override fun closeChore(id: String) = stopPoll("chore:$id")
+
+    override fun postChore(input: ChoreInput) {
+        run { api ->
+            val detail = api.postChore(input)
+            show(detail)
+            set { it.copy(chorePosted = detail.chore.id) }
+            loadChores(api)
+        }
+    }
+
+    override fun choreShown() = set { it.copy(chorePosted = null) }
+
+    private fun choreOp(message: String?, block: (SocialApi) -> ChoreDetail) {
+        run { api ->
+            show(block(api))
+            loadChores(api)
+            message?.let { say(it) }
+        }
+    }
+
+    override fun askChore(id: String, note: String) = choreOp("Asked. We'll tell you if it's a yes.") { it.askChore(id, note.trim()) }
+
+    override fun unaskChore(id: String) = choreOp("Taken back.") { it.unaskChore(id) }
+
+    override fun answerChore(id: String, user: PublicProfile, yes: Boolean) =
+        choreOp(if (yes) "${user.name} is coming, and can see the place now." else null) { it.answerChore(id, user.id, yes) }
+
+    override fun removeFromChore(id: String, userId: String) = choreOp(null) { it.removeFromChore(id, userId) }
+
+    private fun choreOver(message: String, block: (SocialApi) -> ChoreBoard) {
+        run { api ->
+            val board = block(api)
+            set { it.copy(chores = board, choresLoaded = true, openChore = null) }
+            say(message)
+        }
+    }
+
+    override fun leaveChore(id: String) = choreOver("You're off it. They've been told.") { it.leaveChore(id) }
+
+    override fun cancelChore(id: String) = choreOver("Taken down. Everyone waiting on it has been told.") { it.cancelChore(id) }
+
+    override fun afterChore(id: String, came: List<String>, again: List<String>) {
+        run { api ->
+            val made = api.afterChore(id, ChoreAfter(came, again)).matches
+            set { s -> s.copy(newMatch = made.firstOrNull() ?: s.newMatch, matches = made + s.matches.filterNot { m -> made.any { it.id == m.id } }) }
+            show(api.chore(id))
+            loadChores(api)
+            if (made.isEmpty()) say("Thanks. Nobody sees what you said.")
+        }
+    }
+
+    override fun sawChores() {
+        prefs.choresSeen = true
+        set { it.copy(choresSeen = true) }
+    }
+
     override fun openPerson(id: String) {
         run { api ->
             val p = api.person(id)
@@ -615,6 +719,8 @@ class SocialController(
         val plans = api.plans(_state.value.planFilter)
         val mine = api.plans(null, mine = true)
         set { it.copy(openPlan = open, plans = plans, myPlans = mine) }
+        _state.value.openChore?.chore?.id?.let { id -> runCatching { show(api.chore(id)) }.onFailure { set { it.copy(openChore = null, choreGone = id) } } }
+        loadChores(api)
     }
 
     override fun report(userId: String, kind: ReportKind, reason: String, shareChat: Boolean) {

@@ -4,6 +4,13 @@ import com.choicky.core.Stat
 import com.choicky.core.social.ApiError
 import com.choicky.core.social.AttendanceInput
 import com.choicky.core.social.AuthReply
+import com.choicky.core.social.ChoreAfter
+import com.choicky.core.social.ChoreAfterReply
+import com.choicky.core.social.ChoreAnswer
+import com.choicky.core.social.ChoreAsk
+import com.choicky.core.social.ChoreBoard
+import com.choicky.core.social.ChoreDetail
+import com.choicky.core.social.ChoreInput
 import com.choicky.core.social.Deck
 import com.choicky.core.social.Filters
 import com.choicky.core.social.ForgotPassword
@@ -22,6 +29,7 @@ import com.choicky.core.social.PlanMessageInput
 import com.choicky.core.social.PlanSummary
 import com.choicky.core.social.ProfileInput
 import com.choicky.core.social.PublicProfile
+import com.choicky.core.social.PushInput
 import com.choicky.core.social.ReportInput
 import com.choicky.core.social.ResetPassword
 import com.choicky.core.social.SignIn
@@ -114,6 +122,19 @@ class SocialApi(baseUrl: String, private val token: String?) {
     fun remove(id: String, user: String): PlanDetail = call("POST", "/api/plans/${enc(id)}/remove", UserRef(user))
     fun attendance(id: String, present: List<String>): PlanDetail =
         call("POST", "/api/plans/${enc(id)}/attendance", AttendanceInput(present))
+
+    fun chores(): ChoreBoard = call("GET", "/api/chores", NONE)
+    fun chore(id: String): ChoreDetail = call("GET", "/api/chores/${enc(id)}", NONE)
+    fun postChore(input: ChoreInput): ChoreDetail = call("POST", "/api/chores", input)
+    fun askChore(id: String, note: String): ChoreDetail = call("POST", "/api/chores/${enc(id)}/ask", ChoreAsk(note))
+    fun unaskChore(id: String): ChoreDetail = call("DELETE", "/api/chores/${enc(id)}/ask", NONE)
+    fun answerChore(id: String, user: String, yes: Boolean): ChoreDetail = call("POST", "/api/chores/${enc(id)}/answer", ChoreAnswer(user, yes))
+    fun leaveChore(id: String): ChoreBoard = call("POST", "/api/chores/${enc(id)}/leave", NONE)
+    fun cancelChore(id: String): ChoreBoard = call("POST", "/api/chores/${enc(id)}/cancel", NONE)
+    fun removeFromChore(id: String, user: String): ChoreDetail = call("POST", "/api/chores/${enc(id)}/remove", UserRef(user))
+    fun afterChore(id: String, input: ChoreAfter): ChoreAfterReply = call("POST", "/api/chores/${enc(id)}/after", input)
+    /** Where Google can knock on this phone. Belongs to this sign-in, and goes with it. */
+    fun registerPush(token: String): Unit = call("PUT", "/api/me/push", PushInput(token))
 
     fun block(user: String): Unit = call("POST", "/api/blocks", UserRef(user))
     fun report(input: ReportInput): Unit = call("POST", "/api/reports", input)

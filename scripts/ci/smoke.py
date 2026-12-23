@@ -23,7 +23,8 @@ whole first day of a new user:
   5. "Send a message" opens the chat; a message goes out, the other
      person sees it through the API, and their reply shows up in the app;
      she then asks him to a plan from the chat, and he joins from its card;
-  6. the Plans and Profile tabs open;
+  6. the Plans and Profile tabs open; Chores introduces itself once, she asks to come
+     to one and is let in, which shows the place; then puts one up and lets someone in;
   7. a plan shared as a link: its page leaves the venue out, the link opens
      it in the app, and joining shows the venue, Directions, and sets two
      reminders; the people on it talk in its group chat; with the app in the background, a message from the match
@@ -820,6 +821,73 @@ def tabs(partner: str) -> None:
     shot("14_profile")
 
 
+def chores(partner: str) -> None:
+    """Chores: the introduction, asking to come to one and being let in, then putting one up and letting someone in."""
+    from datetime import datetime, timedelta, timezone
+
+    # Tomorrow at ten, UTC: the daytime both for the emulator and for a server on Indian time, whenever this runs.
+    ten = (datetime.now(timezone.utc) + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0).isoformat().replace("+00:00", "Z")
+    place = "Vaishali, the table by the door"
+    cid = api("POST", "/api/chores", partner, body={
+        "kind": "CAFE", "startsAt": ten, "minutes": 15, "area": "FC Road", "venue": place, "note": "Waiting for the bank to open",
+        "location": {"lat": 18.52, "lng": 73.84},
+    })["chore"]["id"]
+    tap_text(r"Chores", settle=2.6)
+    shot("20_chores_intro_story")
+    wait_text(r"Only a yes shows the place", timeout=30)
+    time.sleep(1.5)
+    shot("21_chores_intro")
+    tap_text(r"See what.s up")
+    wait_text(r"What are you doing anyway\?")
+    wait_text(r"Café wait")
+    time.sleep(1.5)
+    shot("22_chores")
+    tap_text(r"Waiting for the bank to open|.*Waiting for the bank to open.*")
+    wait_text(r"Ask to come")
+    if find(rf".*{place}.*"):
+        raise RuntimeError("the place showed before she was let in")
+    type_into("I am at the bank too")
+    shot("23_chore")
+    tap_text(r"Ask to come")
+    wait_text(r"Take it back")
+    me = api("GET", f"/api/chores/{cid}", partner)["requests"][0]["who"]["id"]
+    api("POST", f"/api/chores/{cid}/answer", partner, body={"user": me, "yes": True})
+    # Her screen finds out by itself.
+    wait_text(re.escape(place), timeout=30)
+    time.sleep(1.5)
+    shot("24_chore_in")
+    sh("input keyevent 4")
+    wait_text(r"What are you doing anyway\?")
+
+    tap_text(r"Post a chore")
+    wait_text(r"Not up yet")
+    tap_text(r"Market run")
+    if find(r"Today"):  # late in the evening, tomorrow is all it offers
+        tap_text(r"Tomorrow")
+    wait_text(r"Tomorrow, 10:00 am")
+    scroll_to(r"The place, like.*")
+    type_into("Mandai", 0)
+    type_into("The gate by the flower stalls", 1)
+    shot("25_post_chore")
+    scroll_to(r"Put it up")
+    tap_text(r"Put it up")
+    wait_text(r"Nobody yet\. We.ll tell you the moment someone asks\.", timeout=30)
+    mine = next(c for c in api("GET", "/api/chores", partner)["open"] if c["area"] == "Mandai")
+    api("POST", f"/api/chores/{mine['id']}/ask", partner, body={"note": "I need tomatoes anyway"})
+    wait_text(r"1 asking", timeout=30)  # her screen finds out by itself
+    scroll_to(r"Yes, come")
+    shot("26_chore_asking")
+    tap_text(r"Yes, come")
+    wait_text(r"Coming", timeout=30)
+    got = api("GET", f"/api/chores/{mine['id']}", partner)["chore"]
+    if got["status"] != "IN" or got.get("venue") != "The gate by the flower stalls":
+        raise RuntimeError(f"saying yes in the app didn't let her in: {got}")
+    log("chores: asked and let in; put one up and let someone in")
+    sh("input keyevent 4")
+    wait_text(r"What are you doing anyway\?")
+    shot("27_chores_yours")
+
+
 def nudge_check() -> None:
     """
     Debug build only (run-as needs a debuggable app). Turns the nudge on with a
@@ -932,6 +1000,7 @@ def full_run() -> None:
     invite(partner)
     report_sheet()
     tabs(partner)
+    chores(partner)
     shared_plan(partner)
     alerts(partner)
 

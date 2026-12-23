@@ -97,6 +97,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.choicky.app.net.Notice
+import com.choicky.app.ui.theme.Day
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
 import kotlinx.coroutines.delay
@@ -153,6 +154,9 @@ val LocalInsets = staticCompositionLocalOf { Insets() }
  * Empty in a build without a server, and then the app shows no policy links.
  */
 val LocalSite = staticCompositionLocalOf { "" }
+
+/** The light a section is lit by, which is what chosen things light up in: sand, or in Chores the sky ([Daylit]). */
+val LocalLight = staticCompositionLocalOf { Palette.Accent }
 
 // ------------------------------------------------------------------ shapes
 
@@ -251,7 +255,7 @@ fun Modifier.chosen(on: Boolean): Modifier = semantics { selected = on }
 
 // ----------------------------------------------------------------- buttons
 
-enum class ButtonStyle { Filled, Gray, Plain, Destructive }
+enum class ButtonStyle { Filled, Gray, Plain, Destructive, /** The main thing to do in Chores: daylight, not lamplight. */ Daylight }
 
 /** A capsule button. Filled is warm sand light; Gray is an outline; [loading] swaps the label for the rings. */
 @Composable
@@ -267,13 +271,15 @@ fun Button(
     val fg = when {
         off -> Palette.Label3
         style == ButtonStyle.Filled -> Palette.OnAccent
+        style == ButtonStyle.Daylight -> Day.Ink
         style == ButtonStyle.Plain -> Palette.Accent
         style == ButtonStyle.Destructive -> Palette.Red
         else -> Palette.Label
     }
     val fill = when {
         style == ButtonStyle.Filled && !off -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFFE2CDB2), Palette.Accent, Color(0xFFBFA484))))
-        style == ButtonStyle.Filled -> Modifier.background(controlFill)
+        style == ButtonStyle.Daylight && !off -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFFC3DDF0), Day.Sky, Day.SkyDeep)))
+        style == ButtonStyle.Filled || style == ButtonStyle.Daylight -> Modifier.background(controlFill)
         style == ButtonStyle.Plain -> Modifier
         else -> Modifier.border(1.dp, if (style == ButtonStyle.Destructive) Palette.Red.copy(alpha = 0.5f) else Palette.EdgeStrong, Shapes.Button)
     }
@@ -375,7 +381,7 @@ fun Field(
     val focused by focus.collectIsFocusedAsState()
     Row(
         modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Shapes.Field).background(groupFill)
-            .then(if (focused) Modifier.border(1.dp, Palette.Accent.copy(alpha = 0.75f), Shapes.Field) else Modifier.rim(Shapes.Field))
+            .then(if (focused) Modifier.border(1.dp, LocalLight.current.copy(alpha = 0.75f), Shapes.Field) else Modifier.rim(Shapes.Field))
             .padding(start = 18.dp, end = 12.dp),
         verticalAlignment = if (lines > 1) Alignment.Top else Alignment.CenterVertically,
     ) {
@@ -385,7 +391,7 @@ fun Field(
                 value = value,
                 onValueChange = { onChange(it.take(maxLength)) },
                 textStyle = style.copy(color = Palette.Label),
-                cursorBrush = SolidColor(Palette.Accent),
+                cursorBrush = SolidColor(LocalLight.current),
                 singleLine = lines == 1,
                 minLines = lines,
                 maxLines = if (lines == 1) 1 else lines + 4,
@@ -479,7 +485,7 @@ fun Cell(
             }
             if (chevron) {
                 HGap(8.dp)
-                GlyphIcon(Glyph.Chevron, Palette.Accent.copy(alpha = 0.7f), size = 13.dp)
+                GlyphIcon(Glyph.Chevron, LocalLight.current.copy(alpha = 0.7f), size = 13.dp)
             }
         }
         if (divider) Box(Modifier.padding(start = if (leading != null) 62.dp else 18.dp, end = 18.dp).fillMaxWidth().height(1.dp).background(Palette.Edge))
@@ -495,7 +501,7 @@ fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = M
         modifier
             .size(width = 50.dp, height = 30.dp)
             .clip(Shapes.Capsule)
-            .background(if (checked) Palette.Accent else Palette.Surface2)
+            .background(if (checked) LocalLight.current else Palette.Surface2)
             .border(1.dp, if (checked) Color.Transparent else Palette.EdgeStrong, Shapes.Capsule)
             .semantics {
                 toggleableState = ToggleableState(checked)
@@ -521,7 +527,7 @@ fun Check(checked: Boolean, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.fillMaxSize().graphicsLayer { scaleX = pop; scaleY = pop; alpha = pop.coerceIn(0f, 1f) }.clip(CircleShape).background(Palette.Accent),
+            Modifier.fillMaxSize().graphicsLayer { scaleX = pop; scaleY = pop; alpha = pop.coerceIn(0f, 1f) }.clip(CircleShape).background(LocalLight.current),
             contentAlignment = Alignment.Center,
         ) { GlyphIcon(Glyph.Check, Palette.OnAccent, size = 13.dp) }
     }
@@ -535,7 +541,7 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled
     Row(
         modifier
             .heightIn(min = 40.dp)
-            .lit(selected, Shapes.Capsule, base = Color.Transparent)
+            .lit(selected, Shapes.Capsule, base = Color.Transparent, color = LocalLight.current)
             .border(1.dp, if (selected) Color.Transparent else if (enabled) Palette.EdgeStrong else Palette.Edge, Shapes.Capsule)
             .then(if (onClick != null) Modifier.chosen(selected).pressable(enabled = enabled, haptic = true, onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 9.dp),
@@ -578,7 +584,7 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier:
     ) {
         val w = maxWidth / options.size
         val x by animateDpAsState(w * index, spring(dampingRatio = 0.75f, stiffness = 500f), label = "segment")
-        Box(Modifier.offset(x = x).width(w).fillMaxHeight().clip(Shapes.Capsule).background(Palette.Accent))
+        Box(Modifier.offset(x = x).width(w).fillMaxHeight().clip(Shapes.Capsule).background(LocalLight.current))
         Row(Modifier.fillMaxSize()) {
             options.forEach { o ->
                 val on = o == selected

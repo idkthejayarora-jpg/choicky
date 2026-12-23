@@ -1,22 +1,13 @@
 package com.choicky.app
 
-import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
-import com.choicky.app.service.AlertPrefs
-import com.choicky.app.service.AppVisibility
-import com.choicky.app.service.UpdatesWorker
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
-import com.choicky.app.net.SocialPhase
-import com.choicky.app.ui.CalendarEvent
-import com.choicky.app.service.PlanAlarms
-import android.provider.CalendarContract
-import android.net.Uri
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.CalendarContract
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -45,7 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.max
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.choicky.app.net.SocialPhase
 import com.choicky.app.platform.AndroidPhotos
 import com.choicky.app.platform.HazeGlass
 import com.choicky.app.platform.InstalledApp
@@ -54,23 +47,30 @@ import com.choicky.app.platform.Locator
 import com.choicky.app.platform.NudgePrefs
 import com.choicky.app.platform.Permissions
 import com.choicky.app.platform.PhotoPrep
-import com.choicky.app.platform.UsageReader
 import com.choicky.app.platform.Updater
+import com.choicky.app.platform.UsageReader
+import com.choicky.app.service.AlertPrefs
+import com.choicky.app.service.AppVisibility
 import com.choicky.app.service.Nudger
+import com.choicky.app.service.PlanAlarms
+import com.choicky.app.service.Push
+import com.choicky.app.service.UpdatesWorker
+import com.choicky.app.ui.CalendarEvent
 import com.choicky.app.ui.Device
-import com.choicky.app.ui.components.Intro
-import com.choicky.app.ui.components.LocalIntro
-import com.choicky.app.ui.components.rememberIntro
-import com.choicky.app.ui.UpdateState
 import com.choicky.app.ui.ScreenTime
 import com.choicky.app.ui.ScreenTimeActions
 import com.choicky.app.ui.TrackedApp
+import com.choicky.app.ui.UpdateState
 import com.choicky.app.ui.components.Insets
+import com.choicky.app.ui.components.Intro
 import com.choicky.app.ui.components.LocalGlassBackdrop
 import com.choicky.app.ui.components.LocalInsets
-import com.choicky.app.ui.components.LocalSite
+import com.choicky.app.ui.components.LocalIntro
 import com.choicky.app.ui.components.LocalPhotos
+import com.choicky.app.ui.components.LocalSite
+import com.choicky.app.ui.components.rememberIntro
 import com.choicky.app.ui.screens.ChoickyRoot
+import com.choicky.app.ui.screens.ChoreLink
 import com.choicky.app.ui.theme.ChoickyTheme
 import com.choicky.core.Clock
 import com.choicky.core.social.LocationInput
@@ -79,6 +79,8 @@ import dev.chrisbanes.haze.HazeState
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -92,6 +94,8 @@ class MainActivity : ComponentActivity() {
     private val chatRequest = mutableStateOf<String?>(null)
     /** A plan's group chat to open, from its notification (choicky://group/{planId}). */
     private val groupRequest = mutableStateOf<String?>(null)
+    /** Something in Chores to open, from a notification or a reminder (choicky://chore/{id} and friends). */
+    private val choreRequest = mutableStateOf<ChoreLink?>(null)
     private val nudge by lazy { NudgePrefs(this) }
     /** Installed catalogue apps with their icons, loaded once per activity. */
     private var installed: List<InstalledApp>? = null
@@ -248,10 +252,11 @@ class MainActivity : ComponentActivity() {
         // Plan reminders follow your plans: set when you join or host, cleared when you leave,
         // when a plan is cancelled, or when you sign out.
         lifecycleScope.launch {
-            social.state.map { Triple(it.phase, it.plansLoaded, it.myPlans) }.distinctUntilChanged().collect { (phase, loaded, mine) ->
+            social.state.map { listOf(it.phase, it.plansLoaded && it.choresLoaded, it.myPlans, it.chores.mine) }.distinctUntilChanged().collect {
+                val s = social.state.value
                 when {
-                    phase == SocialPhase.Ready && loaded -> withContext(Dispatchers.IO) { PlanAlarms.sync(applicationContext, mine) }
-                    phase == SocialPhase.SignedOut -> withContext(Dispatchers.IO) { PlanAlarms.sync(applicationContext, emptyList()) }
+                    s.ready && s.plansLoaded && s.choresLoaded -> withContext(Dispatchers.IO) { PlanAlarms.sync(applicationContext, s.myPlans, s.chores.mine) }
+                    s.phase == SocialPhase.SignedOut -> withContext(Dispatchers.IO) { PlanAlarms.sync(applicationContext, emptyList(), emptyList()) }
                 }
             }
         }
@@ -259,7 +264,7 @@ class MainActivity : ComponentActivity() {
         // told about (a plan you're going to, or a match), rather than at first launch or only
         // from the screen-time settings, which most people never open.
         lifecycleScope.launch {
-            social.state.map { it.phase == SocialPhase.Ready && (it.myPlans.any { p -> !p.cancelled } || it.matches.isNotEmpty()) }
+            social.state.map { it.phase == SocialPhase.Ready && (it.myPlans.any { p -> !p.cancelled } || it.chores.mine.isNotEmpty() || it.matches.isNotEmpty()) }
                 .distinctUntilChanged()
                 .collect { worth -> if (worth) askNotificationsOnce() }
         }
@@ -267,7 +272,10 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             social.state.map { it.phase }.distinctUntilChanged().collect { phase ->
                 when (phase) {
-                    SocialPhase.Ready -> UpdatesWorker.schedule(applicationContext)
+                    SocialPhase.Ready -> {
+                        UpdatesWorker.schedule(applicationContext)
+                        Push.register(applicationContext)
+                    }
                     SocialPhase.SignedOut -> UpdatesWorker.stop(applicationContext)
                     else -> Unit
                 }
@@ -319,6 +327,8 @@ class MainActivity : ComponentActivity() {
                                 onChatOpened = { chatRequest.value = null },
                                 openPlanChat = groupRequest.value,
                                 onPlanChatOpened = { groupRequest.value = null },
+                                openChore = choreRequest.value,
+                                onChoreOpened = { choreRequest.value = null },
                             )
                         }
                         // The opening animation, once per launch, over whatever comes first
@@ -353,7 +363,8 @@ class MainActivity : ComponentActivity() {
     /**
      * choicky://plan/{id}, from a shared plan's page or a reminder, opens that plan (after
      * sign-up, for someone new), and so does its web address, https://<site>/p/{id};
-     * choicky://chat/{matchId} and choicky://group/{planId}, from notifications, open a chat.
+     * choicky://chat/{matchId} and choicky://group/{planId}, from notifications, open a chat;
+     * choicky://chore/{id} a chore, choicky://chorechat/{id} its chat, and choicky://chores/board the board.
      * Debug builds also take --ei check_updates <seconds> to run the background check soon.
      */
     private fun planLink(intent: Intent?) {
@@ -362,11 +373,17 @@ class MainActivity : ComponentActivity() {
         }
         val data = intent?.data ?: return
         if (data.scheme != "choicky" && data.scheme != "https") return
+        if (data.host == "chores") {
+            choreRequest.value = ChoreLink(null)
+            return
+        }
         val id = data.lastPathSegment?.takeIf { it.matches(Regex("[0-9a-fA-F-]{36}")) } ?: return
         when {
             data.scheme == "https" || data.host == "plan" -> planRequest.value = id
             data.host == "chat" -> chatRequest.value = id
             data.host == "group" -> groupRequest.value = id
+            data.host == "chore" -> choreRequest.value = ChoreLink(id)
+            data.host == "chorechat" -> choreRequest.value = ChoreLink(id, chat = true)
         }
     }
 

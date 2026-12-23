@@ -232,6 +232,8 @@ fun PlanChatScreen(id: String, social: SocialState, actions: SocialActions, cloc
         onDispose { actions.closePlanChat(id) }
     }
     val plan = social.openPlan?.plan?.takeIf { it.id == id } ?: social.myPlans.firstOrNull { it.id == id }
+    // A chore's chat is the same chat.
+    val chore = social.openChore?.chore?.takeIf { it.id == id } ?: social.chores.mine.firstOrNull { it.id == id }
     val me = social.me?.userId
     val lines = social.planChats[id]
     val rows = chatRows(lines.orEmpty().map { ChatLine(it.id, it.from.id, it.body, it.at, it.from.name, it.from.photo) }, social.outbox[id].orEmpty(), clock.date)
@@ -240,19 +242,19 @@ fun PlanChatScreen(id: String, social: SocialState, actions: SocialActions, cloc
     var draft by rememberSaveable(id) { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize().padding(top = insets.top, bottom = insets.ime)) {
-        NavBar(plan?.title ?: "Group chat", onBack = onBack, backLabel = "the plan")
+        NavBar(chore?.kind?.label ?: plan?.title ?: "Group chat", onBack = onBack, backLabel = if (chore != null) "the chore" else "the plan")
         Divider()
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
             item(key = "top") {
                 Column(Modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        plan?.let { "${planTime(it.startsAt)} · ${it.going} going" }.orEmpty(),
+                        chore?.let { choreTime(it.startsAt, it.minutes, clock) } ?: plan?.let { "${planTime(it.startsAt)} · ${it.going} going" }.orEmpty(),
                         style = Ty.subhead,
                         color = Palette.Label2,
                         textAlign = TextAlign.Center,
                     )
                     Gap(4.dp)
-                    Text("Only people on this plan can read this. It closes three days after the plan.", style = Ty.footnote, color = Palette.Label3, textAlign = TextAlign.Center)
+                    Text(if (chore != null) "Only the people coming can read this. It closes three days after." else "Only people on this plan can read this. It closes three days after the plan.", style = Ty.footnote, color = Palette.Label3, textAlign = TextAlign.Center)
                     if (lines == null) {
                         Gap(24.dp)
                         Spinner()

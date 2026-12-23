@@ -19,6 +19,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -28,6 +29,7 @@ import com.choicky.app.R
 import com.choicky.app.net.SocialApi
 import com.choicky.app.net.SocialException
 import com.choicky.app.platform.AndroidSocialPrefs
+import com.choicky.core.social.ChoreNewsKind
 import com.choicky.core.social.Hobbies
 import com.choicky.core.social.PlanChangeKind
 import com.choicky.core.social.Updates
@@ -48,7 +50,7 @@ object AppVisibility {
  * cancelled or that you were removed from. A check every 15 minutes or so while there's a
  * network (Android spaces it out further to save battery). Likes are saved up for one note a day
  * at most, so nobody is pulled back for each one; everything that does notify is about meeting
- * someone.
+ * someone. When Google knocks ([PushService]) the same check runs at once.
  */
 class UpdatesWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -90,6 +92,18 @@ class UpdatesWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             AlertPrefs(context).clear()
         }
 
+        /**
+         * Now: there's news. Expedited on Android 12 and later, so a sleeping phone does it too; if
+         * that's used up, soon. Before 12, expedited work has to show a notification of its own
+         * while it runs, and the knock has already woken the phone, so ordinary work does.
+         */
+        fun now(context: Context) {
+            val work = OneTimeWorkRequestBuilder<UpdatesWorker>().setConstraints(online)
+                .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("$WORK-push", ExistingWorkPolicy.APPEND_OR_REPLACE, work)
+        }
+
         /** Debug builds: one check [delaySeconds] from now, for the emulator test. */
         fun runSoon(context: Context, delaySeconds: Long) {
             val work = OneTimeWorkRequestBuilder<UpdatesWorker>().setInitialDelay(delaySeconds, TimeUnit.SECONDS).setConstraints(online).build()
@@ -124,6 +138,7 @@ object Alerts {
     const val MESSAGES = "messages"
     const val PLANS = "plans"
     const val LIKES = "likes"
+    const val CHORES = "chores"
 
     fun post(context: Context, u: Updates, seen: AlertPrefs) {
         if (!allowed(context)) return
@@ -145,7 +160,8 @@ object Alerts {
         }
         u.planMessages.forEach { m ->
             val body = if (m.count > 1) "${m.from}: ${m.last} (${m.count} new)" else "${m.from}: ${m.last}"
-            notify(context, "group:${m.planId}", MESSAGES, m.title, body, "choicky://group/${m.planId}")
+            val title = if (m.chore) m.title.substringAfter(' ').replaceFirstChar { it.uppercase() } else m.title
+            notify(context, "group:${m.planId}", MESSAGES, title, body, if (m.chore) "choicky://chorechat/${m.planId}" else "choicky://group/${m.planId}")
         }
         // The two moments a spark is for: someone has posted the plan, or there are enough of you to.
         u.sparked.forEach { s ->
@@ -155,6 +171,16 @@ object Alerts {
         u.ready.forEach { h ->
             val hobby = Hobbies[h]?.name ?: return@forEach
             notify(context, "spark:$h", PLANS, "$hobby has enough people", "You're one of them. Pick a time and place, and it's a plan.", null, plans = true)
+        }
+        u.chores.forEach { c ->
+            val what = c.kind.label.lowercase()
+            val (title, body) = when (c.what) {
+                ChoreNewsKind.ASKED -> "${c.who} wants to come along" to "To your $what. See who they are, then say yes or no."
+                ChoreNewsKind.ACCEPTED -> "${c.who} said yes" to "You're in. The place is on the slip."
+                ChoreNewsKind.CANCELLED -> "${c.who}'s $what is off" to "They took it down. See what else is up."
+                ChoreNewsKind.LEFT -> "${c.who} can't make it" to "Your $what has a place again."
+            }
+            notify(context, "chore:${c.id}:${c.what}:${c.who}", CHORES, title, body, if (c.what == ChoreNewsKind.CANCELLED) "choicky://chores/board" else "choicky://chore/${c.id}")
         }
         // Likes: one note a day at most, in the daytime, however many came in.
         seen.likes += u.likes
@@ -205,6 +231,7 @@ object Alerts {
             NotificationChannel(MATCHES, "New matches", NotificationManager.IMPORTANCE_HIGH).apply { description = "When someone you liked likes you back" },
             NotificationChannel(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply { description = "From your matches, and the group chats of your plans" },
             NotificationChannel(PLANS, "Plans", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Reminders for plans you're going to, changes to them, and when something you're in for gets going" },
+            NotificationChannel(CHORES, "Chores", NotificationManager.IMPORTANCE_HIGH).apply { description = "Someone asks to come along, says yes, or can't make it" },
             NotificationChannel(LIKES, "Likes, once a day", NotificationManager.IMPORTANCE_LOW).apply { description = "How many people liked you, at most once a day" },
         ).forEach(nm::createNotificationChannel)
     }

@@ -72,6 +72,9 @@
                 <data android:host="plan" />
                 <data android:host="chat" />
                 <data android:host="group" />
+                <data android:host="chore" />
+                <data android:host="chorechat" />
+                <data android:host="chores" />
             </intent-filter>
             <!-- The same shared plans by their web address. Android opens them here without asking once
                  the site's /.well-known/assetlinks.json names this app's key (ANDROID_CERT_SHA256). -->
@@ -89,6 +92,18 @@
         <receiver
             android:name=".service.PlanReminderReceiver"
             android:exported="false" />
+
+        <!-- A knock from Google when there's news; it carries nothing else (see Push.kt on the server). -->
+        <service
+            android:name=".service.PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <!-- Only push is used: no analytics, and no address until someone signs in. -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
 
         <!-- The screen-time nudge: its alarm, and rescheduling after a reboot or an update. -->
         <receiver

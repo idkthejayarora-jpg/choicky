@@ -1,6 +1,9 @@
 package com.choicky.app.net
 
 import com.choicky.core.Stat
+import com.choicky.core.social.ChoreBoard
+import com.choicky.core.social.ChoreDetail
+import com.choicky.core.social.ChoreInput
 import com.choicky.core.social.Filters
 import com.choicky.core.social.Gender
 import com.choicky.core.social.LocationInput
@@ -60,6 +63,15 @@ data class SocialState(
     /** Group chats by plan id, oldest line first. */
     val planChats: Map<String, List<PlanMessage>> = emptyMap(),
     val passport: Passport? = null,
+    val chores: ChoreBoard = ChoreBoard(),
+    val choresLoaded: Boolean = false,
+    val openChore: ChoreDetail? = null,
+    /** A chore that was opened and isn't there any more: taken down, or not for you. */
+    val choreGone: String? = null,
+    /** The one you've just put up, until the screen has gone to it. */
+    val chorePosted: String? = null,
+    /** The introduction to Chores has been watched on this phone. */
+    val choresSeen: Boolean = true,
     /** The card just passed, while it can still be taken back. */
     val passed: PublicProfile? = null,
     /** Someone from a plan's guest list, opened to see who they are. */
@@ -145,6 +157,21 @@ interface SocialActions {
     fun openPlanChat(id: String)
     fun closePlanChat(id: String)
     fun sayInPlan(id: String, body: String)
+    fun refreshChores()
+    /** Shows a chore and keeps it current (someone asks, someone says yes) until [closeChore]. */
+    fun openChore(id: String)
+    fun closeChore(id: String)
+    fun postChore(input: ChoreInput)
+    fun choreShown()
+    fun askChore(id: String, note: String)
+    fun unaskChore(id: String)
+    fun answerChore(id: String, user: PublicProfile, yes: Boolean)
+    fun leaveChore(id: String)
+    fun cancelChore(id: String)
+    fun removeFromChore(id: String, userId: String)
+    /** How it went: who came, and who you'd do it again with. */
+    fun afterChore(id: String, came: List<String>, again: List<String>)
+    fun sawChores()
     /** Someone on a plan with you, to see their profile. */
     fun openPerson(id: String)
     fun closePerson()
@@ -203,6 +230,19 @@ object NoSocial : SocialActions {
     override fun openPlanChat(id: String) = Unit
     override fun closePlanChat(id: String) = Unit
     override fun sayInPlan(id: String, body: String) = Unit
+    override fun refreshChores() = Unit
+    override fun openChore(id: String) = Unit
+    override fun closeChore(id: String) = Unit
+    override fun postChore(input: ChoreInput) = Unit
+    override fun choreShown() = Unit
+    override fun askChore(id: String, note: String) = Unit
+    override fun unaskChore(id: String) = Unit
+    override fun answerChore(id: String, user: PublicProfile, yes: Boolean) = Unit
+    override fun leaveChore(id: String) = Unit
+    override fun cancelChore(id: String) = Unit
+    override fun removeFromChore(id: String, userId: String) = Unit
+    override fun afterChore(id: String, came: List<String>, again: List<String>) = Unit
+    override fun sawChores() = Unit
     override fun openPerson(id: String) = Unit
     override fun closePerson() = Unit
     override fun refreshPassport() = Unit

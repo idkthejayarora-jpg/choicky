@@ -20,7 +20,7 @@ android {
         targetSdk = 36
         // CI passes the run number so every published APK can update the last one.
         versionCode = System.getenv("CHOICKY_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "0.6.0"
+        versionName = "0.7.0"
         // The social server this build talks to (CHOICKY_API_URL, or the CHOICKY_API_URL
         // repository variable in CI). Empty means none, and the welcome screen says so.
         val apiUrl = System.getenv("CHOICKY_API_URL").orEmpty().trim().trimEnd('/')
@@ -30,6 +30,11 @@ android {
         // Where in-app updates come from: this repository's GitHub releases.
         val repo = System.getenv("GITHUB_REPOSITORY") ?: "idkthejayarora-jpg/choicky"
         buildConfigField("String", "UPDATE_REPO", "\"$repo\"")
+        // Push notifications: the Firebase project's public client values, from CI variables. Empty means
+        // none, and news waits for the app's own check. They identify the project; they aren't secrets.
+        for (name in listOf("FCM_PROJECT_ID", "FCM_APP_ID", "FCM_API_KEY", "FCM_SENDER_ID")) {
+            buildConfigField("String", name, "\"${System.getenv(name).orEmpty().trim()}\"")
+        }
     }
 
     // One app, two ways to get it. "site" is the APK from the website, which updates itself from
@@ -116,4 +121,6 @@ dependencies {
     implementation(libs.haze)
     // The background check for matches, messages and plan changes while the app is closed.
     implementation(libs.androidx.work)
+    // Hears that there's news as it happens. Messaging only: no analytics.
+    implementation(libs.firebase.messaging)
 }

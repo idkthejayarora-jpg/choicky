@@ -6,6 +6,9 @@ import com.choicky.app.net.SocialPhase
 import com.choicky.app.net.SocialState
 import com.choicky.core.Stat
 import com.choicky.core.social.Answer
+import com.choicky.core.social.ChoreInput
+import com.choicky.core.social.ChoreKind
+import com.choicky.core.social.ChoreStatus
 import com.choicky.core.social.Gender
 import com.choicky.core.social.LocationInput
 import com.choicky.core.social.LookingFor
@@ -19,12 +22,14 @@ import io.ktor.server.engine.embeddedServer
 import java.awt.Color
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -114,6 +119,54 @@ class ClientContractTest {
         assertEquals(listOf(showMe), ready.filters.genders)
         assertTrue(ready.me!!.located)
         return c to prefs
+    }
+
+    @Test
+    fun a_chore_from_putting_it_up_to_doing_it_again() {
+        val (asha, prefs) = signedUp("asha@example.com", profile("Asha", Gender.WOMAN, listOf("bouldering", "books", "pottery", "chess", "yoga")), Gender.MAN)
+        val (ben, _) = signedUp("ben@example.com", profile("Ben", Gender.MAN, listOf("bouldering", "chess", "cooking", "running", "gym")), Gender.WOMAN)
+        assertFalse(asha.state.value.choresSeen, "the introduction is still to come")
+        asha.sawChores()
+        assertTrue(prefs.choresSeen && asha.state.value.choresSeen, "and comes once")
+
+        // Tomorrow at noon: in the daytime whenever this runs.
+        val noon = LocalDate.now(ZoneOffset.UTC).plusDays(1).atTime(12, 0).toInstant(ZoneOffset.UTC)
+        asha.postChore(ChoreInput(ChoreKind.CAFE, noon.toString(), 15, "FC Road", "Vaishali, by the door", "Waiting for the bank to open", location = LocationInput(18.52, 73.84)))
+        val id = assertNotNull(asha.await("it's up") { it.chorePosted != null && it.chores.mine.size == 1 }.chorePosted)
+        asha.choreShown()
+        asha.openChore(id)
+
+        ben.refreshChores()
+        val slip = ben.await("he sees it") { it.chores.open.size == 1 }.chores.open.single()
+        assertEquals(listOf("bouldering", "chess"), slip.shared.sorted())
+        assertEquals(null, slip.venue)
+        ben.openChore(id)
+        ben.askChore(id, "I'm at the bank too")
+        ben.await("asked") { it.openChore?.chore?.status == ChoreStatus.ASKED && it.chores.mine.size == 1 && it.chores.open.isEmpty() }
+
+        // Her screen finds out by itself, and so does his.
+        val asking = asha.await("she sees him asking") { it.openChore?.requests?.size == 1 }.openChore!!.requests.single()
+        assertEquals("Ben" to "I'm at the bank too", asking.who.name to asking.note)
+        asha.answerChore(id, asking.who, yes = true)
+        val his = ben.await("he's in") { it.openChore?.chore?.status == ChoreStatus.IN }.openChore!!
+        assertEquals("Vaishali, by the door", his.chore.venue)
+        ben.openPlanChat(id)
+        ben.sayInPlan(id, "Blue shirt")
+        ben.await("said") { s -> s.planChats[id].orEmpty().any { it.body == "Blue shirt" } && s.outbox[id].isNullOrEmpty() }
+
+        // It's happened: both would do it again, so they match.
+        services.db!!.tx { update("UPDATE plans SET starts_at = now() - interval '1 hour' WHERE id = ?::uuid", id) }
+        val (ashaId, benId) = asha.state.value.me!!.userId to ben.state.value.me!!.userId
+        asha.afterChore(id, listOf(benId), listOf(benId))
+        asha.await("saved") { it.openChore?.chore?.answered == true }
+        assertEquals(null, asha.state.value.newMatch)
+        ben.afterChore(id, listOf(ashaId), listOf(ashaId))
+        assertEquals("Asha", ben.await("a match") { it.newMatch != null }.newMatch!!.other.name)
+
+        // One that isn't there says so, and nobody is signed out or shouted at.
+        ben.openChore("00000000-0000-0000-0000-000000000000")
+        ben.await("gone") { it.choreGone != null && it.phase == SocialPhase.Ready }
+        listOf(asha, ben).forEach { it.closeChore(id); it.closePlanChat(id) }
     }
 
     @Test

@@ -254,7 +254,7 @@ fun GlowMark(width: Dp, modifier: Modifier = Modifier, cast: Float = 1f) {
     }
 }
 
-private fun seg(t: Float, a: Float, b: Float, ease: Easing = FastOutSlowInEasing): Float = ease.transform(((t - a) / (b - a)).coerceIn(0f, 1f))
+internal fun seg(t: Float, a: Float, b: Float, ease: Easing = FastOutSlowInEasing): Float = ease.transform(((t - a) / (b - a)).coerceIn(0f, 1f))
 
 // ------------------------------------------------------------------ arriving
 
