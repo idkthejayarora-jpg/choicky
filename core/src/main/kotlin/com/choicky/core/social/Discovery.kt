@@ -42,6 +42,9 @@ enum class Tie(val points: Double) {
     /** Both were on a plan that has happened, and nobody said who came. */
     JOINED(3.0),
 
+    /** Both say the other turned up for a chore. Fifteen minutes is less than an evening, and more than a plan nobody vouched for. */
+    CHORE(5.0),
+
     /** Both were checked in at the same plan by people who were there. */
     MET(7.0),
 }
@@ -96,8 +99,7 @@ object Discovery {
         val visible = pool.filter { mutual(viewer, it) }
         val counts = HashMap<String, Int>()
         pool.forEach { p -> p.hobbies.distinct().forEach { counts[it] = (counts[it] ?: 0) + 1 } }
-        val n = pool.size.toDouble()
-        fun rarity(h: String) = ln((n + 1) / ((counts[h] ?: 0) + 1)) + 1
+        fun rarity(h: String) = rarity(counts[h] ?: 0, pool.size)
         val mine = viewer.hobbies.toSet()
         val myStats = viewer.hobbies.mapNotNull { Hobbies[it]?.stat }.toSet()
         val reach = (viewer.filters.maxKm ?: 25).toDouble().coerceAtLeast(5.0)
@@ -127,9 +129,12 @@ object Discovery {
         }.sortedWith(compareByDescending<Ranked> { it.score }.thenByDescending { it.person.lastActiveMillis })
     }
 
+    /** What sharing a hobby is worth when [with] of [pool] people list it: about 1 if everyone does, more the rarer it is. */
+    fun rarity(with: Int, pool: Int): Double = ln((pool + 1.0) / (with + 1)) + 1
+
     /** Points for someone in their first [NEW_DAYS] days. */
     const val NEWCOMER = 1.5
-    private const val NEW_DAYS = 7L
+    const val NEW_DAYS = 7L
 
     private fun isNew(p: Person, nowMillis: Long) = p.joinedMillis > 0 && nowMillis - p.joinedMillis <= NEW_DAYS * 86_400_000L
 

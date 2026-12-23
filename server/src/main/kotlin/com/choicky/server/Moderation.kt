@@ -97,6 +97,9 @@ class ModerationStore(private val db: Db, private val clock: Clock, private val 
         update("DELETE FROM email_codes WHERE user_id = ?", user)
         update("DELETE FROM sparks WHERE user_id = ?", user)
         update("DELETE FROM plan_members m USING plans pl WHERE pl.id = m.plan_id AND m.user_id = ? AND pl.host_id <> ? AND pl.starts_at > ?", user, user, now())
+        update("DELETE FROM plan_requests WHERE user_id = ? AND status = 'ASKED'", user)
+        query("SELECT DISTINCT m.user_id FROM plan_members m JOIN plans pl ON pl.id = m.plan_id WHERE pl.host_id = ? AND m.user_id <> ? AND pl.starts_at > ? AND NOT pl.cancelled", user, user, now()) { it.uuid("user_id") }
+            .forEach { tell(it) }
         update("UPDATE plans SET cancelled = true, cancelled_at = ? WHERE host_id = ? AND starts_at > ? AND NOT cancelled", now(), user, now())
     }
 

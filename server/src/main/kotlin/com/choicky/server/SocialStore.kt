@@ -121,12 +121,13 @@ class SocialStore(
     fun passport(user: UUID): Passport = db.tx {
         val stamps = query(
             """SELECT pl.hobby, count(*) AS n, max(pl.starts_at) AS last FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id
-               WHERE a.user_id = ? GROUP BY pl.hobby ORDER BY max(pl.starts_at) DESC""",
+               WHERE a.user_id = ? AND pl.kind = 'PLAN' GROUP BY pl.hobby ORDER BY max(pl.starts_at) DESC""",
             user,
         ) { Stamp(it.getString("hobby"), it.getInt("n"), it.instant("last").atZone(zone).toLocalDate().toString()) }
         Passport(
             plans = stamps.sumOf { it.times },
-            hosted = one("SELECT count(*) FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id WHERE a.user_id = ? AND pl.host_id = ?", user, user) { it.getInt(1) } ?: 0,
+            hosted = one("SELECT count(*) FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id WHERE a.user_id = ? AND pl.host_id = ? AND pl.kind = 'PLAN'", user, user) { it.getInt(1) } ?: 0,
+            chores = one("SELECT count(*) FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id WHERE a.user_id = ? AND pl.kind = 'CHORE'", user) { it.getInt(1) } ?: 0,
             people = one(
                 "SELECT count(DISTINCT b.user_id) FROM plan_attendance a JOIN plan_attendance b ON b.plan_id = a.plan_id AND b.user_id <> a.user_id WHERE a.user_id = ?", user,
             ) { it.getInt(1) } ?: 0,
@@ -292,7 +293,8 @@ class SocialStore(
             viewer, to, input.like, now(),
         )
         val match = if (input.like && exists("SELECT 1 FROM swipes WHERE from_id = ? AND to_id = ? AND liked", to, viewer)) {
-            summaryOf(createMatch(viewer, to), viewer, me)
+            tell(to)
+            summaryOf(makeMatch(viewer, to, now()), viewer, me)
         } else {
             null
         }
@@ -316,12 +318,10 @@ class SocialStore(
         publicOf(p, me, ids(to))
     }
 
-    private fun Tx.createMatch(x: UUID, y: UUID): UUID {
-        // Postgres orders uuids bytewise, which matches their lowercase hex strings.
-        val (a, b) = if (x.toString() < y.toString()) x to y else y to x
-        val made = update("INSERT INTO matches (a, b, created_at) VALUES (?, ?, ?) ON CONFLICT (a, b) DO NOTHING", a, b, now()) > 0
-        if (made) rewardPlanMatch(a, b, now())
-        return one("SELECT id FROM matches WHERE a = ? AND b = ?", a, b) { it.uuid("id") }!!
+    /** The match [viewer] has with [other], as the app shows it, or null. */
+    fun matchWith(viewer: UUID, other: UUID): MatchSummary? = db.tx {
+        val me = completeRow(viewer) ?: return@tx null
+        matchWith(viewer, other)?.let { id -> summaryOf(id, viewer, me) }
     }
 
     private fun Tx.matchWith(x: UUID, y: UUID): UUID? =
@@ -377,7 +377,7 @@ class SocialStore(
             val id = parseId(pid)
             one(
                 """SELECT pl.title FROM plans pl
-                   WHERE pl.id = ? AND NOT pl.cancelled AND pl.starts_at > ? AND pl.audience = 'EVERYONE'
+                   WHERE pl.id = ? AND pl.kind = 'PLAN' AND NOT pl.cancelled AND pl.starts_at > ? AND pl.audience = 'EVERYONE'
                      AND (pl.host_id = ? OR EXISTS (SELECT 1 FROM plan_members m WHERE m.plan_id = pl.id AND m.user_id = ?))""",
                 id, now(), viewer, viewer,
             ) { id to it.getString("title") } ?: throw badRequest("You can invite people to plans you're going to that are open to everyone.", "invalid_invite")
@@ -389,6 +389,7 @@ class SocialStore(
             "INSERT INTO messages (match_id, sender, body, created_at, plan_id) VALUES (?, ?, ?, ?, ?) RETURNING id",
             matchId, viewer, body, now(), plan?.first,
         ) { it.getLong(1) }!!
+        tell(other)
         one("$MESSAGE_SELECT WHERE msg.id = ?", id) { messageOf(it) }!!
     }
 
@@ -413,6 +414,7 @@ class SocialStore(
                 host, member, now(),
             ) { it.uuid("id") }
             // The one who was blocked hears "you're no longer on it", as when any host removes someone.
+            update("DELETE FROM plan_requests r USING plans pl WHERE pl.id = r.plan_id AND pl.host_id = ? AND r.user_id = ? AND pl.starts_at > ?", host, member, now())
             if (member == other) left.forEach {
                 update("INSERT INTO plan_removals (plan_id, user_id, removed_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", it, member, now())
             }
@@ -501,12 +503,12 @@ class SocialStore(
         ) { NewMessages(it.uuid("id").toString(), it.getString("name"), it.getInt("n"), it.getString("last")) }
         val cancelled = query(
             """SELECT pl.id, pl.title FROM plans pl JOIN plan_members pm ON pm.plan_id = pl.id AND pm.user_id = ?
-               WHERE pl.cancelled AND pl.cancelled_at > ? AND pl.host_id <> ?""",
+               WHERE pl.kind = 'PLAN' AND pl.cancelled AND pl.cancelled_at > ? AND pl.host_id <> ?""",
             viewer, from, viewer,
         ) { PlanChange(it.uuid("id").toString(), it.getString("title"), PlanChangeKind.CANCELLED) }
         val removed = query(
             """SELECT pl.id, pl.title FROM plan_removals r JOIN plans pl ON pl.id = r.plan_id
-               WHERE r.user_id = ? AND r.removed_at > ?""",
+               WHERE pl.kind = 'PLAN' AND r.user_id = ? AND r.removed_at > ?""",
             viewer, from,
         ) { PlanChange(it.uuid("id").toString(), it.getString("title"), PlanChangeKind.REMOVED) }
         val likes = one(
@@ -515,14 +517,14 @@ class SocialStore(
             viewer, from, viewer, viewer,
         ) { it.getInt(1) } ?: 0
         val chats = query(
-            """SELECT pl.id, pl.title, count(*) AS n, (array_agg(p.name ORDER BY pm.id DESC))[1] AS who, (array_agg(pm.body ORDER BY pm.id DESC))[1] AS last
+            """SELECT pl.id, pl.title, pl.kind, count(*) AS n, (array_agg(p.name ORDER BY pm.id DESC))[1] AS who, (array_agg(pm.body ORDER BY pm.id DESC))[1] AS last
                FROM plan_messages pm JOIN plans pl ON pl.id = pm.plan_id JOIN profiles p ON p.user_id = pm.sender
                JOIN plan_members me ON me.plan_id = pl.id AND me.user_id = ?
                WHERE pm.sender <> ? AND pm.created_at > ? AND $NOT_BLOCKED
-               GROUP BY pl.id, pl.title ORDER BY max(pm.id)""",
+               GROUP BY pl.id, pl.title, pl.kind ORDER BY max(pm.id)""",
             viewer, viewer, from, viewer, viewer,
-        ) { NewPlanMessages(it.uuid("id").toString(), it.getString("title"), it.getInt("n"), it.getString("who"), it.getString("last")) }
-        Updates(now.toString(), matches, messages, cancelled + removed, likes, chats, sparkedSince(viewer, from, now), readySince(viewer, from, now))
+        ) { NewPlanMessages(it.uuid("id").toString(), it.getString("title"), it.getInt("n"), it.getString("who"), it.getString("last"), chore = it.getString("kind") == "CHORE") }
+        Updates(now.toString(), matches, messages, cancelled + removed, likes, chats, sparkedSince(viewer, from, now), readySince(viewer, from, now), choreNews(viewer, from, now))
     }
 
     // ---- helpers ----
@@ -615,7 +617,7 @@ class SocialStore(
             photos = photos,
             distanceKm = distance?.roundToInt(),
             sharedHobbies = viewer?.let { v -> r.hobbies.filter { it in v.hobbies } } ?: emptyList(),
-            metAt = tie?.takeIf { it.tie == Tie.MET || it.tie == Tie.JOINED }?.title,
+            metAt = tie?.takeIf { it.tie >= Tie.JOINED }?.title,
             goingTo = tie?.takeIf { it.tie == Tie.GOING }?.title,
         )
     }

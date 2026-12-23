@@ -115,6 +115,8 @@ data class Passport(
     val hosted: Int = 0,
     /** Different people you've been at a plan with. */
     val people: Int = 0,
+    /** Chores someone else says you turned up for. */
+    val chores: Int = 0,
     /** A stamp for each hobby you've turned up for, most recent first. */
     val stamps: List<Stamp> = emptyList(),
 )
@@ -157,11 +159,21 @@ data class MatchSummary(val id: String, val other: PublicProfile, val lastMessag
 @Serializable
 data class PersonRef(val id: String, val name: String, val photo: String? = null)
 
-/** Who a plan is open to. Women-only plans are hosted by women and only women can see or join them. */
+/**
+ * Who a plan or a chore is open to. Women-only ones are posted by women and only women can see
+ * them. [KNOWN] is for chores: people whoever posted it has matched with or met.
+ */
 @Serializable
 enum class Audience(val label: String) {
     EVERYONE("Everyone"),
     WOMEN("Women only"),
+    KNOWN("People I know"),
+    ;
+
+    companion object {
+        /** What a plan can be; a plan for people you know is a message to them. */
+        val forPlans = listOf(EVERYONE, WOMEN)
+    }
 }
 
 @Serializable
@@ -237,11 +249,23 @@ data class Updates(
     val sparked: List<SparkedPlan> = emptyList(),
     /** Hobbies you said you're in for that just reached a group, and need someone to host. */
     val ready: List<String> = emptyList(),
+    val chores: List<ChoreNews> = emptyList(),
 )
 
-/** [from] wrote [last], the latest of [count] new lines. */
+/** [from] wrote [last], the latest of [count] new lines. [chore] when it's a chore's chat, not a plan's. */
 @Serializable
-data class NewPlanMessages(val planId: String, val title: String, val count: Int, val from: String, val last: String)
+data class NewPlanMessages(val planId: String, val title: String, val count: Int, val from: String, val last: String, val chore: Boolean = false)
+
+/** Something happened to a chore of yours, or one you're in. [who] did it. A no is never news. */
+@Serializable
+data class ChoreNews(val id: String, val kind: ChoreKind, val what: ChoreNewsKind, val who: String, val startsAt: String)
+
+@Serializable
+enum class ChoreNewsKind { ASKED, ACCEPTED, CANCELLED, LEFT }
+
+/** Where Google can reach this phone, so news arrives when it happens. */
+@Serializable
+data class PushInput(val token: String)
 
 @Serializable
 data class SparkedPlan(val planId: String, val title: String, val hobby: String)
@@ -282,7 +306,8 @@ data class UserRef(val user: String)
 @Serializable
 enum class ReportKind(val label: String) {
     HARASSMENT("Harassment or threats"),
-    UNSAFE("Felt unsafe at a plan"),
+    UNSAFE("Felt unsafe meeting"),
+    MONEY("Asked for money"),
     SEXUAL("Unwanted sexual content"),
     UNDERAGE("Might be under 18"),
     FAKE("Fake profile or scam"),

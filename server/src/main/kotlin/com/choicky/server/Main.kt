@@ -3,6 +3,10 @@ package com.choicky.server
 import com.choicky.core.Stat
 import com.choicky.core.social.ApiError
 import com.choicky.core.social.AttendanceInput
+import com.choicky.core.social.ChoreAfter
+import com.choicky.core.social.ChoreAnswer
+import com.choicky.core.social.ChoreAsk
+import com.choicky.core.social.ChoreInput
 import com.choicky.core.social.Filters
 import com.choicky.core.social.ForgotPassword
 import com.choicky.core.social.LocationInput
@@ -11,6 +15,7 @@ import com.choicky.core.social.PhotoOrder
 import com.choicky.core.social.PlanInput
 import com.choicky.core.social.PlanMessageInput
 import com.choicky.core.social.ProfileInput
+import com.choicky.core.social.PushInput
 import com.choicky.core.social.ReportInput
 import com.choicky.core.social.ResetPassword
 import com.choicky.core.social.SignIn
@@ -98,6 +103,8 @@ class Services(
     val zone: ZoneId = ZoneId.of("Asia/Kolkata"),
     val sparks: SparkStore? = null,
     val moderation: ModerationStore? = null,
+    val chores: ChoreStore? = null,
+    val push: PushStore? = null,
     val certFingerprints: List<String> = emptyList(),
     /** Railway's deploy details, shown in the admin console. */
     val commit: String? = null,
@@ -119,6 +126,8 @@ data class Config(
     /** Email, for confirming addresses and new passwords: a Resend API key, and who it's from. Both or neither. */
     val resendKey: String? = null,
     val mailFrom: String? = null,
+    /** Push notifications: the Firebase service account's JSON key. */
+    val fcmAccount: String? = null,
     /** SHA-256 fingerprints of the app's signing certificates, so Android opens shared links in the app. */
     val certFingerprints: List<String> = emptyList(),
 ) {
@@ -138,13 +147,14 @@ data class Config(
                 region = v("RAILWAY_REPLICA_REGION"),
                 resendKey = v("RESEND_API_KEY"),
                 mailFrom = v("MAIL_FROM"),
+                fcmAccount = v("FCM_SERVICE_ACCOUNT"),
                 certFingerprints = v("ANDROID_CERT_SHA256").orEmpty().split(',', ' ', '\n').map { it.trim().uppercase() }.filter { CERT.matches(it) },
             )
         }
     }
 }
 
-fun services(cfg: Config, clock: Clock = Clock.systemUTC(), mail: Mailer? = null): Services {
+fun services(cfg: Config, clock: Clock = Clock.systemUTC(), mail: Mailer? = null, push: PushSender? = null): Services {
     val log = LoggerFactory.getLogger("choicky")
     val db = cfg.databaseUrl?.let { Db.connectWhenReady(it, log = log::warn) }
     if (db == null) log.warn("DATABASE_URL is not set: serving the landing page only; the API answers 503.")
@@ -154,10 +164,20 @@ fun services(cfg: Config, clock: Clock = Clock.systemUTC(), mail: Mailer? = null
     }
     val mailer = mail ?: if (cfg.resendKey != null && cfg.mailFrom != null) ResendMailer(cfg.resendKey, cfg.mailFrom) else null
     if (db != null && mailer == null) log.warn("RESEND_API_KEY and MAIL_FROM aren't set: nobody can reset a password or confirm an email.")
+    // A key that can't be read turns push off and says so; it must never stop the server starting.
+    val sender = push ?: cfg.fcmAccount?.let { json ->
+        runCatching { FcmSender(json) }.onFailure { log.warn("FCM_SERVICE_ACCOUNT can't be used, so push is off: {}", it.message) }.getOrNull()
+    }
+    if (db != null && sender == null) log.warn("No FCM_SERVICE_ACCOUNT: phones hear news from their own check, about every 15 minutes.")
+    val social = db?.let { SocialStore(it, clock, cfg.zone, apiJson, mail = mailer != null) }
+    val pushes = db?.let { PushStore(it, clock, sender) }
+    db?.onNews = pushes?.let { p -> { users -> p.wake(users) } }
     return Services(
         db = db,
         auth = db?.let { AuthService(it, clock, Passwords(cfg.passwordIterations), mailer) },
-        social = db?.let { SocialStore(it, clock, cfg.zone, apiJson, mail = mailer != null) },
+        social = social,
+        chores = if (db != null && social != null) ChoreStore(db, clock, cfg.zone, social, needEmail = mailer != null) else null,
+        push = pushes,
         plans = db?.let { PlanStore(it, clock, hostsNeedEmail = mailer != null) },
         sparks = db?.let { SparkStore(it, clock) },
         moderation = db?.let { ModerationStore(it, clock, apiJson) },
@@ -297,6 +317,7 @@ fun Application.choicky(s: Services) {
                 peopleRoutes(s)
                 chatRoutes(s)
                 planRoutes(s)
+                choreRoutes(s)
             }
             rateLimit(RateLimitName("admin")) {
                 route("/admin") { adminRoutes(s) }
@@ -367,6 +388,14 @@ private fun Route.meRoutes(s: Services) {
     get("/me/passport") {
         val me = call.user(s)
         call.respond(io { s.need(s.social).passport(me) })
+    }
+    // Where to knock when there's news. Belongs to this session, and goes with it.
+    put("/me/push") {
+        val token = call.bearer() ?: throw unauthorized()
+        val me = call.user(s)
+        val body = call.receive<PushInput>()
+        io { s.need(s.push).register(me, token, body.token) }
+        call.respond(HttpStatusCode.NoContent)
     }
     post("/me/email/code") {
         val me = call.user(s)
@@ -545,6 +574,54 @@ private fun Route.planRoutes(s: Services) {
         val me = call.user(s)
         val body = call.receive<AttendanceInput>()
         call.respond(io { s.need(s.plans).attendance(me, call.param("id"), body.present) })
+    }
+}
+
+private fun Route.choreRoutes(s: Services) {
+    get("/chores") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.chores).board(me) })
+    }
+    post("/chores") {
+        val me = call.user(s)
+        val body = call.receive<ChoreInput>()
+        call.respond(io { s.need(s.chores).post(me, body) })
+    }
+    get("/chores/{id}") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.chores).detail(me, call.param("id")) })
+    }
+    post("/chores/{id}/ask") {
+        val me = call.user(s)
+        val body = call.receive<ChoreAsk>()
+        call.respond(io { s.need(s.chores).ask(me, call.param("id"), body.note) })
+    }
+    delete("/chores/{id}/ask") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.chores).withdraw(me, call.param("id")) })
+    }
+    post("/chores/{id}/answer") {
+        val me = call.user(s)
+        val body = call.receive<ChoreAnswer>()
+        call.respond(io { s.need(s.chores).answer(me, call.param("id"), body.user.toUuid(), body.yes) })
+    }
+    post("/chores/{id}/leave") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.chores).leave(me, call.param("id")) })
+    }
+    post("/chores/{id}/cancel") {
+        val me = call.user(s)
+        call.respond(io { s.need(s.chores).cancel(me, call.param("id")) })
+    }
+    post("/chores/{id}/remove") {
+        val me = call.user(s)
+        val body = call.receive<UserRef>()
+        call.respond(io { s.need(s.chores).remove(me, call.param("id"), body.user.toUuid()) })
+    }
+    post("/chores/{id}/after") {
+        val me = call.user(s)
+        val body = call.receive<ChoreAfter>()
+        call.respond(io { s.need(s.chores).after(me, call.param("id"), body) })
     }
 }
 

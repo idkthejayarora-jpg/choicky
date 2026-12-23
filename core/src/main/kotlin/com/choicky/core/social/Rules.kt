@@ -79,4 +79,5 @@ fun PlanInput.problems(now: Instant): List<String> = buildList {
         add("Capacity must be ${SocialLimits.PLAN_CAPACITY_MIN}–${SocialLimits.PLAN_CAPACITY_MAX}.")
     }
     if (note.length > SocialLimits.PLAN_NOTE_MAX) add("Keep the note under ${SocialLimits.PLAN_NOTE_MAX} characters.")
+    if (audience !in Audience.forPlans) add("Plans are open to everyone, or to women only.")
 }

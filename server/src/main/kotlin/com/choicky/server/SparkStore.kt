@@ -44,14 +44,19 @@ class SparkStore(private val db: Db, private val clock: Clock) {
     /** Notes the moment a hobby has enough people in a city, once until it's answered or lapses, to see how many become plans. */
     private fun Tx.noteGroup(user: UUID, hobby: String) {
         val now = now()
-        update(
+        val filled = update(
             """INSERT INTO spark_groups (city, hobby, ready_at)
                SELECT me.city, ?, ? FROM profiles me WHERE me.user_id = ?
                  AND (SELECT count(*) FROM sparks s JOIN profiles p ON p.user_id = s.user_id
                       WHERE s.hobby = ? AND p.city = me.city AND s.answered_at IS NULL AND s.created_at > ?) >= ${Sparks.NEEDED}
                  AND NOT EXISTS (SELECT 1 FROM spark_groups g WHERE g.city = me.city AND g.hobby = ? AND g.answered_at IS NULL AND g.ready_at > ?)""",
             hobby, now, user, hobby, lapse(now), hobby, lapse(now),
-        )
+        ) > 0
+        if (filled) query(
+            """SELECT s.user_id FROM sparks s JOIN profiles p ON p.user_id = s.user_id
+               WHERE s.hobby = ? AND p.city = (SELECT city FROM profiles WHERE user_id = ?) AND s.answered_at IS NULL AND s.created_at > ? AND s.user_id <> ?""",
+            hobby, user, lapse(now), user,
+        ) { it.uuid("user_id") }.forEach { tell(it) }
     }
 
     private fun Tx.sparks(viewer: UUID): List<Spark> {
@@ -94,6 +99,7 @@ internal fun Tx.answerSparks(plan: UUID, hobby: String, city: String, audience: 
              AND (? OR p.gender = 'WOMAN')""",
         now, plan, hobby, city, lapse(now), audience == Audience.EVERYONE,
     )
+    query("SELECT user_id FROM sparks WHERE answered_by = ?", plan) { it.uuid("user_id") }.forEach { tell(it) }
     update("UPDATE spark_groups SET answered_at = ?, plan_id = ? WHERE city = ? AND hobby = ? AND answered_at IS NULL AND ready_at > ?", now, plan, city, hobby, lapse(now))
 }
 

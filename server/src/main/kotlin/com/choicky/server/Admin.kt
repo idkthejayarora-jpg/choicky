@@ -124,6 +124,15 @@ data class AdminGates(
     val joinedAPick: Double? = null,
     val reportsDecided: Int = 0,
     val decidedInADay: Double? = null,
+    /** Chores that have started in the last 30 days, taken down or not, and the share anyone asked about. */
+    val chores: Int = 0,
+    val choresAsked: Double? = null,
+    /** Chores someone was let into where anyone said how it went, and the share where two people met. */
+    val choresTold: Int = 0,
+    val choresMet: Double? = null,
+    /** Reports per 100 times two people met, for chores and for plans: reports by someone who'd been on one with them in the week before. */
+    val choreReports: Double? = null,
+    val planReports: Double? = null,
 )
 
 @Serializable
@@ -271,9 +280,9 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
                  (SELECT count(*) FROM matches WHERE created_at > ?) AS matches_7,
                  (SELECT count(*) FROM messages) AS messages,
                  (SELECT count(*) FROM messages WHERE created_at > ?) AS messages_1,
-                 (SELECT count(*) FROM plans WHERE NOT cancelled AND starts_at > ?) AS plans_upcoming,
-                 (SELECT count(*) FROM plans WHERE NOT cancelled AND starts_at <= ?) AS plans_past,
-                 (SELECT count(*) FROM plans WHERE cancelled) AS plans_cancelled,
+                 (SELECT count(*) FROM plans WHERE kind = 'PLAN' AND NOT cancelled AND starts_at > ?) AS plans_upcoming,
+                 (SELECT count(*) FROM plans WHERE kind = 'PLAN' AND NOT cancelled AND starts_at <= ?) AS plans_past,
+                 (SELECT count(*) FROM plans WHERE kind = 'PLAN' AND cancelled) AS plans_cancelled,
                  (SELECT count(*) FROM plan_members) AS plan_joins,
                  (SELECT count(*) FROM plan_attendance) AS attended,
                  (SELECT count(*) FROM blocks) AS blocks,
@@ -307,15 +316,15 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
         fun share(part: Int, of: Int): Double? = if (of == 0) null else Math.round(part * 1000.0 / of) / 1000.0
         fun <T> row(sql: String, vararg args: Any?, map: (ResultSet) -> T): T = one(sql, *args, map = map)!!
         val active = row("SELECT count(*) FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.last_active > ?", month) { it.getInt(1) }
-        val attended = row("SELECT count(*) FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id WHERE pl.starts_at > ?", month) { it.getInt(1) }
+        val attended = row("SELECT count(*) FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id WHERE pl.kind = 'PLAN' AND pl.starts_at > ?", month) { it.getInt(1) }
         val (on, came) = row(
             """SELECT coalesce(sum((SELECT count(*) FROM plan_members m WHERE m.plan_id = pl.id)), 0) AS joined,
                       coalesce(sum((SELECT count(*) FROM plan_attendance a WHERE a.plan_id = pl.id)), 0) AS came
-               FROM plans pl WHERE pl.settled_at IS NOT NULL AND NOT pl.cancelled AND pl.starts_at > ?
+               FROM plans pl WHERE pl.kind = 'PLAN' AND pl.settled_at IS NOT NULL AND NOT pl.cancelled AND pl.starts_at > ?
                  AND EXISTS (SELECT 1 FROM plan_attendance a WHERE a.plan_id = pl.id)""",
             month,
         ) { it.getInt("joined") to it.getInt("came") }
-        val byHost = query("SELECT count(*) AS n FROM plans WHERE NOT cancelled AND starts_at > ? AND starts_at <= ? GROUP BY host_id ORDER BY 1 DESC", month, now) { it.getInt("n") }
+        val byHost = query("SELECT count(*) AS n FROM plans WHERE kind = 'PLAN' AND NOT cancelled AND starts_at > ? AND starts_at <= ? GROUP BY host_id ORDER BY 1 DESC", month, now) { it.getInt("n") }
         val (newOnes, women) = row(
             "SELECT count(*) AS n, count(*) FILTER (WHERE p.gender = 'WOMAN') AS w FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.created_at > ?", month,
         ) { it.getInt("n") to it.getInt("w") }
@@ -328,7 +337,29 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
         val (decided, quick) = row(
             "SELECT count(*) AS n, count(*) FILTER (WHERE resolved_at <= created_at + interval '24 hours') AS q FROM reports WHERE resolved_at IS NOT NULL AND created_at > ?", month,
         ) { it.getInt("n") to it.getInt("q") }
+        val (chores, asked) = row(
+            """SELECT count(*) AS n, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM plan_requests r WHERE r.plan_id = pl.id)) AS a
+               FROM plans pl WHERE pl.kind = 'CHORE' AND pl.starts_at > ? AND pl.starts_at <= ?""", month, now,
+        ) { it.getInt("n") to it.getInt("a") }
+        val (told, met) = row(
+            """SELECT count(*) AS n, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM plan_attendance a WHERE a.plan_id = pl.id)) AS m
+               FROM plans pl WHERE pl.kind = 'CHORE' AND NOT pl.cancelled AND pl.settled_at IS NOT NULL AND pl.starts_at > ?
+                 AND EXISTS (SELECT 1 FROM chore_after c WHERE c.plan_id = pl.id)""", month,
+        ) { it.getInt("n") to it.getInt("m") }
+        fun reportRate(kind: String): Double? {
+            val met = row(
+                "SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id WHERE pl.kind = ? AND pl.starts_at > ? GROUP BY a.plan_id) x", kind, month,
+            ) { it.getInt(1) }
+            val reports = row(
+                """SELECT count(*) FROM reports r WHERE r.created_at > ? AND EXISTS (
+                     SELECT 1 FROM plan_members x JOIN plan_members y ON y.plan_id = x.plan_id JOIN plans pl ON pl.id = x.plan_id
+                     WHERE x.user_id = r.reporter AND y.user_id = r.reported AND pl.kind = ? AND pl.starts_at BETWEEN r.created_at - interval '7 days' AND r.created_at)""",
+                month, kind,
+            ) { it.getInt(1) }
+            return if (met == 0) null else Math.round(reports * 1000.0 / met) / 10.0
+        }
         AdminGates(
+            chores = chores, choresAsked = share(asked, chores), choresTold = told, choresMet = share(met, told), choreReports = reportRate("CHORE"), planReports = reportRate("PLAN"),
             activePeople = active, attendedPerPerson = if (active == 0) null else Math.round(attended * 100.0 / active) / 100.0, showedUp = share(came, on),
             plansHeld = byHost.sum(), hosts = byHost.size, busiestHostShare = share(byHost.firstOrNull() ?: 0, byHost.sum()),
             womenOfNewProfiles = share(women, newOnes), sparkGroups = groups, sparksHosted = share(hosted, groups),
@@ -466,7 +497,7 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
         *(args + listOf(offset, limit)).toTypedArray(),
     ) { r ->
         AdminPlan(
-            id = r.uuid("id").toString(), title = r.getString("title"), hobby = r.getString("hobby").let { Hobbies[it]?.name ?: it },
+            id = r.uuid("id").toString(), title = r.getString("title"), hobby = if (r.getString("kind") == "CHORE") "Chore" else r.getString("hobby").let { Hobbies[it]?.name ?: it },
             city = r.getString("city").let { Cities[it]?.name ?: it }, area = r.getString("area"), venue = r.getString("venue"),
             startsAt = r.instant("starts_at").toString(), hostId = r.uuid("host_id").toString(), hostName = r.getString("host_name"),
             capacity = r.getInt("capacity"), members = r.getInt("members"), attended = r.getInt("attended"),

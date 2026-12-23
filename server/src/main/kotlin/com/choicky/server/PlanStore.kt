@@ -44,7 +44,7 @@ class PlanStore(
         SELECT pl.*, h.name AS host_name,
                (SELECT count(*) FROM plan_members m WHERE m.plan_id = pl.id) AS going,
                EXISTS (SELECT 1 FROM plan_members m WHERE m.plan_id = pl.id AND m.user_id = ?) AS joined
-        FROM plans pl JOIN profiles h ON h.user_id = pl.host_id
+        FROM plans pl JOIN profiles h ON h.user_id = pl.host_id AND pl.kind = 'PLAN'
     """.trimIndent()
 
     private val hostNotBlocked = """NOT EXISTS (SELECT 1 FROM blocks b
@@ -71,7 +71,7 @@ class PlanStore(
             ) { summary(it, viewer) }
         } else {
             val hobbies = stat?.let { s -> Hobbies.of(s).map { it.id } }
-            val women = womenOnly(viewer) == WomenOnly.YES
+            val women = womenOnly(viewer, now()) == WomenOnly.YES
             picked(viewer, open(viewer, city, women, hobbies))
         }
     }
@@ -91,7 +91,7 @@ class PlanStore(
         val now = now()
         val joinable = open.filter { !it.joined && !it.isHost && Instant.parse(it.startsAt).isAfter(now) }
         if (joinable.isEmpty()) return open
-        val met = planTies(viewer, now).filterValues { it.tie == Tie.MET || it.tie == Tie.JOINED }.keys
+        val met = planTies(viewer, now).filterValues { it.tie >= Tie.JOINED }.keys
         val matched = query("SELECT CASE WHEN a = ? THEN b ELSE a END AS other FROM matches WHERE a = ? OR b = ?", viewer, viewer, viewer) { it.uuid("other") } - met
         val known = query(
             """SELECT m.plan_id, count(*) FILTER (WHERE m.user_id = ANY(?::uuid[])) AS met, count(*) FILTER (WHERE m.user_id = ANY(?::uuid[])) AS matched
@@ -101,7 +101,7 @@ class PlanStore(
         val hosts = joinable.map { UUID.fromString(it.host.id) }.distinct()
         val credit = credits(hosts, now)
         val hosted = query(
-            "SELECT DISTINCT host_id FROM plans WHERE host_id = ANY(?::uuid[]) AND NOT cancelled AND starts_at <= ?", hosts, now,
+            "SELECT DISTINCT host_id FROM plans WHERE host_id = ANY(?::uuid[]) AND kind = 'PLAN' AND NOT cancelled AND starts_at <= ?", hosts, now,
         ) { it.uuid("host_id") }.toSet()
         val mine = one("SELECT hobbies FROM profiles WHERE user_id = ?", viewer) { it.strings("hobbies") }.orEmpty()
         val fits = PlanPicks.choose(
@@ -129,7 +129,7 @@ class PlanStore(
                 throw conflict("Confirm your email before you host.", "verify_email")
             }
             if (clean.audience == Audience.WOMEN) {
-                when (womenOnly(viewer)) {
+                when (womenOnly(viewer, now())) {
                     WomenOnly.YES -> Unit
                     WomenOnly.WAIT -> throw waitForWomenOnly()
                     WomenOnly.NO -> throw forbidden("Only women can host women-only plans.", "women_only")
@@ -159,7 +159,7 @@ class PlanStore(
             """SELECT pl.id, pl.hobby, pl.title, pl.starts_at, pl.city, pl.area, pl.capacity, h.name AS host_name,
                       (SELECT count(*) FROM plan_members m WHERE m.plan_id = pl.id) AS going
                FROM plans pl JOIN profiles h ON h.user_id = pl.host_id
-               WHERE pl.id = ? AND NOT pl.cancelled AND pl.audience = 'EVERYONE' AND pl.starts_at > ?""",
+               WHERE pl.id = ? AND pl.kind = 'PLAN' AND NOT pl.cancelled AND pl.audience = 'EVERYONE' AND pl.starts_at > ?""",
             id, now(),
         ) {
             PublicPlan(
@@ -180,7 +180,7 @@ class PlanStore(
         val plan = one("$select WHERE pl.id = ? AND $hostNotBlocked", viewer, id, viewer, viewer) { summary(it, viewer) }
             ?: throw unavailable()
         val insider = plan.joined || plan.isHost
-        if (plan.audience == Audience.WOMEN && !insider && womenOnly(viewer) != WomenOnly.YES) throw unavailable()
+        if (plan.audience == Audience.WOMEN && !insider && womenOnly(viewer, now()) != WomenOnly.YES) throw unavailable()
         if (!insider && removed(viewer, id)) throw unavailable()
         val attendees = if (!insider) emptyList() else query(
             """SELECT p.user_id, p.name, $MAIN_PHOTO AS photo FROM plan_members m JOIN profiles p ON p.user_id = m.user_id
@@ -209,7 +209,7 @@ class PlanStore(
             // Removed by the host, or the host is being looked into: as if there were no plan.
             if (removed(viewer, id) || exists("SELECT 1 FROM users WHERE id = ? AND held_at IS NOT NULL", p.host)) throw unavailable()
             if (p.audience == Audience.WOMEN) {
-                when (womenOnly(viewer)) {
+                when (womenOnly(viewer, now())) {
                     WomenOnly.YES -> Unit
                     WomenOnly.WAIT -> throw waitForWomenOnly()
                     WomenOnly.NO -> throw unavailable()
@@ -228,7 +228,7 @@ class PlanStore(
             val going = one("SELECT count(*) FROM plan_members WHERE plan_id = ?", id) { it.getInt(1) } ?: 0
             if (going >= p.capacity) throw conflict("This plan is full.", "plan_full")
             // Whether this was one of the plans picked out for them, to learn if picking helps. Null when nothing was.
-            val shown = picked(viewer, open(viewer, city, womenOnly(viewer) == WomenOnly.YES, null))
+            val shown = picked(viewer, open(viewer, city, womenOnly(viewer, now()) == WomenOnly.YES, null))
             val picked = if (shown.none { it.pick }) null else shown.any { it.pick && it.id == id.toString() }
             update("INSERT INTO plan_members (plan_id, user_id, picked) VALUES (?, ?, ?)", id, viewer, picked)
         }
@@ -266,6 +266,7 @@ class PlanStore(
             val others = (one("SELECT count(*) FROM plan_members WHERE plan_id = ?", id) { it.getInt(1) } ?: 1) - 1
             update("UPDATE plans SET cancelled = true, cancelled_at = ? WHERE id = ?", now(), id)
             reopenSparks(id)
+            query("SELECT user_id FROM plan_members WHERE plan_id = ? AND user_id <> ?", id, viewer) { it.uuid("user_id") }.forEach { tell(it) }
             if (others > 0 && !now().isBefore(p.startsAt.minus(Duration.ofHours(Credit.LATE_CANCEL_HOURS)))) {
                 credit(viewer, CreditKind.LATE_CANCEL, "plan:$id", now())
             }
@@ -286,6 +287,7 @@ class PlanStore(
                        ON CONFLICT (plan_id, user_id) DO UPDATE SET removed_at = excluded.removed_at""",
                     id, user, now(),
                 )
+                tell(user)
             }
         }
         return detail(viewer, id)
@@ -312,11 +314,12 @@ class PlanStore(
     /** Open until check-in closes, cancelled plans included, so the group can sort out another day. */
     fun say(viewer: UUID, id: UUID, raw: String): PlanMessage = db.tx {
         onPlan(viewer, id)
-        if (!now().isBefore(row(id).startsAt.plus(checkIn))) throw conflict("This plan's chat has closed.", "chat_closed")
+        if (!now().isBefore(row(id, any = true).startsAt.plus(checkIn))) throw conflict("This plan's chat has closed.", "chat_closed")
         val body = raw.trim()
         if (body.isEmpty()) throw badRequest("Write something first.")
         if (body.length > SocialLimits.MESSAGE_MAX) throw badRequest("Keep messages under ${SocialLimits.MESSAGE_MAX} characters.")
         val line = one("INSERT INTO plan_messages (plan_id, sender, body, created_at) VALUES (?, ?, ?, ?) RETURNING id", id, viewer, body, now()) { it.getLong(1) }!!
+        query("SELECT user_id FROM plan_members WHERE plan_id = ? AND user_id <> ?", id, viewer) { it.uuid("user_id") }.forEach { tell(it) }
         one(
             "SELECT pm.id, pm.sender, pm.body, pm.created_at, p.name, $MAIN_PHOTO AS photo FROM plan_messages pm JOIN profiles p ON p.user_id = pm.sender WHERE pm.id = ?", line,
         ) { chatLine(it) }!!
@@ -373,7 +376,7 @@ class PlanStore(
                        ORDER BY starts_at LIMIT 1 FOR UPDATE SKIP LOCKED""",
                     now().minus(checkIn),
                 ) { it.uuid("id") } ?: return@tx false
-                val p = row(id)
+                val p = row(id, any = true)
                 if (!p.cancelled) settleOne(id, p)
                 update("UPDATE plans SET settled_at = ? WHERE id = ?", now(), id)
                 true
@@ -396,6 +399,7 @@ class PlanStore(
         val vouches = query("SELECT voter, subject FROM plan_vouches WHERE plan_id = ?", id) {
             it.uuid("voter").toString() to it.uuid("subject").toString()
         }
+        if (p.chore) return settleChore(id, p.startsAt, if (vouches.isEmpty()) emptyList() else Attendance.settle(members.map { it.toString() }.toSet(), vouches).verified.map { UUID.fromString(it) })
         if (vouches.isEmpty()) return
         val out = Attendance.settle(members.map { it.toString() }.toSet(), vouches)
         val verified = out.verified.map { UUID.fromString(it) }
@@ -409,14 +413,14 @@ class PlanStore(
                 val metBefore = one(
                     """SELECT count(DISTINCT b.user_id) FROM plan_attendance a
                        JOIN plan_attendance b ON b.plan_id = a.plan_id AND b.user_id = ANY(?::uuid[])
-                       JOIN plans pl ON pl.id = a.plan_id
+                       JOIN plans pl ON pl.id = a.plan_id AND pl.kind = 'PLAN'
                        WHERE a.user_id = ? AND a.plan_id <> ? AND pl.starts_at >= ? AND pl.starts_at < ?""",
                     others, u, id, p.startsAt.minus(Duration.ofDays(60)), p.startsAt,
                 ) { it.getInt(1) } ?: 0
                 val circle = one(
                     """SELECT count(DISTINCT b.user_id) FROM plan_attendance a
                        JOIN plan_attendance b ON b.plan_id = a.plan_id AND b.user_id <> a.user_id
-                       JOIN plans pl ON pl.id = a.plan_id
+                       JOIN plans pl ON pl.id = a.plan_id AND pl.kind = 'PLAN'
                        WHERE a.user_id = ? AND pl.starts_at > ? AND pl.starts_at <= ?""",
                     u, p.startsAt.minus(Duration.ofDays(60)), p.startsAt,
                 ) { it.getInt(1) } ?: 0
@@ -439,10 +443,12 @@ class PlanStore(
         val cancelled: Boolean,
         val settled: Boolean,
         val audience: Audience,
+        val chore: Boolean,
     )
 
-    private fun Tx.row(id: UUID, lock: Boolean = false): PlanRow = one(
-        "SELECT host_id, starts_at, capacity, cancelled, settled_at, audience FROM plans WHERE id = ?${if (lock) " FOR UPDATE" else ""}", id,
+    /** One plan. A chore is "not there" unless [any]: it has its own ways in and out ([ChoreStore]). */
+    private fun Tx.row(id: UUID, lock: Boolean = false, any: Boolean = false): PlanRow = one(
+        "SELECT host_id, starts_at, capacity, cancelled, settled_at, audience, kind FROM plans WHERE id = ?${if (lock) " FOR UPDATE" else ""}", id,
     ) {
         PlanRow(
             host = it.uuid("host_id"),
@@ -451,29 +457,9 @@ class PlanStore(
             cancelled = it.getBoolean("cancelled"),
             settled = it.getObject("settled_at") != null,
             audience = Audience.valueOf(it.getString("audience")),
+            chore = it.getString("kind") == "CHORE",
         )
-    } ?: throw unavailable()
-
-    private enum class WomenOnly { YES, WAIT, NO }
-
-    /**
-     * Women-only plans are open to women whose gender hasn't changed in the
-     * last [SocialLimits.WOMEN_ONLY_WAIT_DAYS] days. Gender is self-declared,
-     * so the wait doesn't prove anything; it stops someone flipping it to get
-     * into one plan.
-     */
-    private fun Tx.womenOnly(user: UUID): WomenOnly {
-        val (gender, changed) = one("SELECT gender, gender_changed_at FROM profiles WHERE user_id = ?", user) {
-            it.getString("gender") to it.getObject("gender_changed_at", OffsetDateTime::class.java)?.toInstant()
-        } ?: return WomenOnly.NO
-        if (gender != Gender.WOMAN.name) return WomenOnly.NO
-        if (changed != null && changed.isAfter(now().minus(Duration.ofDays(SocialLimits.WOMEN_ONLY_WAIT_DAYS.toLong())))) return WomenOnly.WAIT
-        return WomenOnly.YES
-    }
-
-    private fun waitForWomenOnly() = conflict(
-        "Women-only plans open to you ${SocialLimits.WOMEN_ONLY_WAIT_DAYS} days after a change to your gender.", "women_only_wait",
-    )
+    }?.takeIf { any || !it.chore } ?: throw unavailable()
 
     private fun unavailable() = notFound("That plan isn't available.")
 
@@ -513,4 +499,24 @@ class PlanStore(
 }
 
 /** The id of a profile's main photo, for a row aliased p. */
-private const val MAIN_PHOTO = "(SELECT ph.id::text FROM photos ph WHERE ph.user_id = p.user_id ORDER BY ph.position, ph.created_at LIMIT 1)"
+internal const val MAIN_PHOTO = "(SELECT ph.id::text FROM photos ph WHERE ph.user_id = p.user_id ORDER BY ph.position, ph.created_at LIMIT 1)"
+
+internal enum class WomenOnly { YES, WAIT, NO }
+
+/**
+ * Women-only plans and chores are open to women whose gender hasn't changed in the last
+ * [SocialLimits.WOMEN_ONLY_WAIT_DAYS] days. Gender is self-declared, so the wait doesn't prove
+ * anything; it stops someone flipping it to get into one plan.
+ */
+internal fun Tx.womenOnly(user: UUID, now: Instant): WomenOnly {
+    val (gender, changed) = one("SELECT gender, gender_changed_at FROM profiles WHERE user_id = ?", user) {
+        it.getString("gender") to it.getObject("gender_changed_at", OffsetDateTime::class.java)?.toInstant()
+    } ?: return WomenOnly.NO
+    if (gender != Gender.WOMAN.name) return WomenOnly.NO
+    if (changed != null && changed.isAfter(now.minus(Duration.ofDays(SocialLimits.WOMEN_ONLY_WAIT_DAYS.toLong())))) return WomenOnly.WAIT
+    return WomenOnly.YES
+}
+
+internal fun waitForWomenOnly() = conflict(
+    "Women-only plans open to you ${SocialLimits.WOMEN_ONLY_WAIT_DAYS} days after a change to your gender.", "women_only_wait",
+)

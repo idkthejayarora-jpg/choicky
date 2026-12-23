@@ -98,7 +98,7 @@ abstract class ServerHarness {
             }
         }
         mail.clear()
-        services = services(config(), clock.view(), mailer())
+        services = services(config(), clock.view(), mailer(), pusher())
     }
 
     /** What was emailed, as (to, subject, text). */
@@ -106,6 +106,9 @@ abstract class ServerHarness {
 
     /** Tests about email return one that adds to [mail]; the rest run as a server without email. */
     protected open fun mailer(): Mailer? = null
+
+    /** Tests about push return one that remembers who it was told to knock on. */
+    protected open fun pusher(): PushSender? = null
 
     @AfterTest
     fun tearDown() {

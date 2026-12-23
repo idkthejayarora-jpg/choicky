@@ -31,6 +31,9 @@ object Credit {
     const val LATE_CANCEL = -10.0
     const val REPORTED = -8.0
 
+    /** Not turning up for a chore, from the second different person who says so; see [Chores.STOOD_UP_PEOPLE]. */
+    const val STOOD_UP = -8.0
+
     /** Caps per rolling 7 days, so nobody can farm credit by stacking plans. */
     const val ATTENDED_PER_WEEK = 3
     const val HOSTED_PER_WEEK = 2

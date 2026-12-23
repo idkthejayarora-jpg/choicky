@@ -32,18 +32,31 @@ data class DbUrl(val jdbc: String, val user: String?, val password: String?) {
 }
 
 class Db(private val ds: DataSource) : AutoCloseable {
+    /** Called after a transaction commits, with everyone it [Tx.tell]s: they have news. Must return at once. */
+    @Volatile var onNews: ((Set<UUID>) -> Unit)? = null
+
     override fun close() {
         (ds as? AutoCloseable)?.close()
     }
 
-    fun <T> tx(block: Tx.() -> T): T = ds.connection.use { c ->
-        c.autoCommit = false
-        try {
-            Tx(c).block().also { c.commit() }
-        } catch (e: Throwable) {
-            c.rollback()
-            throw e
+    fun <T> tx(block: Tx.() -> T): T {
+        val told: Set<UUID>
+        val result = ds.connection.use { c ->
+            c.autoCommit = false
+            try {
+                val tx = Tx(c)
+                tx.block().also {
+                    c.commit()
+                    told = tx.told
+                }
+            } catch (e: Throwable) {
+                c.rollback()
+                throw e
+            }
         }
+        // Only now: news of something that was rolled back would be news of nothing.
+        if (told.isNotEmpty()) onNews?.invoke(told)
+        return result
     }
 
     fun migrate() = tx {
@@ -110,6 +123,13 @@ class Db(private val ds: DataSource) : AutoCloseable {
 }
 
 class Tx(val c: Connection) {
+    internal val told = LinkedHashSet<UUID>()
+
+    /** [user] has news from this transaction, once it commits. */
+    fun tell(user: UUID) {
+        told += user
+    }
+
     fun update(sql: String, vararg args: Any?): Int = prepare(sql, args).use { it.executeUpdate() }
 
     fun <T> query(sql: String, vararg args: Any?, map: (ResultSet) -> T): List<T> = prepare(sql, args).use { st ->
@@ -434,5 +454,49 @@ private val MIGRATIONS = listOf(
         plan_id uuid REFERENCES plans(id) ON DELETE SET NULL
     );
     CREATE INDEX spark_groups_open ON spark_groups(city, hobby) WHERE answered_at IS NULL
+    """.trimIndent(),
+    // 12: chores, as small short plans people are let into (ChoreStore), and where phones can be
+    // told there's news (PushStore), hung off the session so signing out forgets it.
+    """
+    ALTER TABLE plans ADD COLUMN kind text NOT NULL DEFAULT 'PLAN';
+    ALTER TABLE plans ADD COLUMN minutes int;
+    ALTER TABLE plans ADD COLUMN chore text;
+    ALTER TABLE plans ADD COLUMN lat double precision;
+    ALTER TABLE plans ADD COLUMN lng double precision;
+    CREATE INDEX plans_chores ON plans(city, starts_at) WHERE kind = 'CHORE';
+    CREATE TABLE plan_requests (
+        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        note text NOT NULL DEFAULT '',
+        status text NOT NULL DEFAULT 'ASKED',
+        created_at timestamptz NOT NULL,
+        answered_at timestamptz,
+        PRIMARY KEY (plan_id, user_id)
+    );
+    CREATE INDEX plan_requests_user ON plan_requests(user_id, status);
+    CREATE TABLE chore_after (
+        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        other_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        came boolean NOT NULL,
+        again boolean NOT NULL,
+        at timestamptz NOT NULL,
+        PRIMARY KEY (plan_id, user_id, other_id)
+    );
+    CREATE TABLE stood_up (
+        plan_id uuid NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        by_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        at timestamptz NOT NULL,
+        PRIMARY KEY (plan_id, user_id, by_id)
+    );
+    CREATE INDEX stood_up_user ON stood_up(user_id, at);
+    CREATE TABLE push_tokens (
+        token text PRIMARY KEY,
+        session_hash text NOT NULL REFERENCES sessions(token_hash) ON DELETE CASCADE,
+        user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        at timestamptz NOT NULL
+    );
+    CREATE INDEX push_tokens_user ON push_tokens(user_id)
     """.trimIndent(),
 )
