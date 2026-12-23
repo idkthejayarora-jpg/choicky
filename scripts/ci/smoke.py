@@ -303,6 +303,23 @@ def wait_text(pattern: str, timeout: float = 25) -> ET.Element:
     raise RuntimeError(f"on-screen text not found: {pattern}")
 
 
+def scroll_to(pattern: str, swipes: int = 14) -> None:
+    """
+    Scrolls down until the text is clear of the bottom edge. Compose lists a node as soon as a
+    sliver of it is laid out, which can be under the gesture bar, where a tap goes to Android.
+    """
+    height = int(re.findall(r"\d+x(\d+)", sh("wm size"))[-1])
+    for _ in range(swipes):
+        hits = find(pattern)
+        if hits and center(hits[-1])[1] < height * 0.9:
+            return
+        sh(f"input swipe 360 {height * 3 // 4} 360 {height // 3} 250")
+        time.sleep(0.8)
+    shot("missing_scroll")
+    print_texts()
+    raise RuntimeError(f"scrolled to the end without reaching: {pattern}")
+
+
 def adb_text(text: str) -> str:
     """`input text` takes %s for a space; keep typed text to letters, digits, spaces, @ . and -."""
     assert re.fullmatch(r"[A-Za-z0-9 @.\-]+", text), text
@@ -715,11 +732,7 @@ def group_chat(partner: str, pid: str) -> None:
 def report_sheet() -> None:
     """From the chat's profile: reporting asks what it's about before anything is sent. Backs out again."""
     tap_text(r"Profile")
-    for _ in range(12):
-        if find(rf"Report or block {HER['name']}"):
-            break
-        sh("input swipe 360 1200 360 400 200")
-        time.sleep(0.6)
+    scroll_to(rf"Report or block {HER['name']}")
     tap_text(rf"Report or block {HER['name']}")
     tap_text(r"Report")
     wait_text(r"Harassment or threats")
@@ -781,6 +794,20 @@ def tabs(partner: str) -> None:
     tap_text(r"Host a plan")
     wait_text(r"Post")
     shot("13b_host")
+    # Turning the phone rebuilds the screen: what's been filled in has to still be there.
+    tap_text(r"Use .*")
+    title = lambda: next((n.get("text") or "" for n in fields(dump())), "")
+    before = title()
+    if len(before) < 8:
+        raise RuntimeError(f"the suggested title didn't fill the field: {before!r}")
+    sh("settings put system accelerometer_rotation 0")
+    for turn in (1, 0):
+        sh(f"settings put system user_rotation {turn}")
+        time.sleep(4)
+    wait_text(r"Post")
+    if title() != before:
+        raise RuntimeError(f"turning the phone lost the title: {before!r} became {title()!r}")
+    log("hosting: the form survives turning the phone")
     sh("input keyevent 4")
     wait_text(r"Your plans")
     tap_text(r"Profile")

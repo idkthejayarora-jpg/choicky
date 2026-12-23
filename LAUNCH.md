@@ -68,8 +68,9 @@ matches that led to a second plan, never from likes.
 
 ## 3. What was wrong with the app
 
-From the emulator's screenshots and the code. **Fixed** means built and covered by a
-test; where only a person can judge it, that's said.
+From the emulator's screenshots and the code. What the server and the app's client do is
+covered by tests; the screens were walked through and looked at on an emulator. What only a
+real phone or a person can judge is in section 6.
 
 ### Broken promises (the serious ones)
 
