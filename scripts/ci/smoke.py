@@ -64,7 +64,8 @@ def log(msg: str) -> None:
 
 
 def adb(*args: str, check: bool = True) -> str:
-    r = subprocess.run(["adb", *args], capture_output=True, text=True, timeout=180)
+    # The system log holds whatever any app wrote to it, and that isn't always valid text.
+    r = subprocess.run(["adb", *args], capture_output=True, encoding="utf-8", errors="replace", timeout=180)
     if check and r.returncode != 0:
         raise RuntimeError(f"adb {' '.join(args)} failed ({r.returncode}): {r.stdout}{r.stderr}")
     return r.stdout
