@@ -23,12 +23,16 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -39,9 +43,13 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import com.choicky.app.ui.theme.Day
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
@@ -50,6 +58,7 @@ import com.choicky.core.social.AreaPulse
 import com.choicky.core.social.Cities
 import com.choicky.core.social.Worlds
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.min
 
@@ -63,7 +72,7 @@ import kotlin.math.min
 private val Water = Color(0xFF14232E)
 
 /** A city's outlines on a flat sheet: x grows east and y south, in thousandths of a degree. */
-private class Sheet(city: String) {
+internal class Sheet(city: String) {
     val areas = Worlds[city]!!.areas
     private val centre = Cities[city]!!
     private val squash = cos(centre.lat * PI / 180).toFloat()
@@ -88,6 +97,38 @@ private class Sheet(city: String) {
 }
 
 /**
+ * The water and the train lines as a picture, kept until the view of them moves. A coastline is
+ * hundreds of points running well past the screen: drawn straight to it, the graphics chip works
+ * the whole thing out again every frame, for every map on screen. Cheap phones feel that.
+ */
+internal class Ground(private val sheet: Sheet) {
+    private val pen = CanvasDrawScope()
+    private var picture: ImageBitmap? = null
+    private var view: List<Any>? = null
+
+    /** The sheet's [middle] at [centre] of a picture of [size], magnified by [scale]. */
+    fun picture(size: IntSize, density: Density, centre: Offset, middle: Offset, scale: Float): ImageBitmap {
+        val now = listOf(size, density.density, centre, middle, scale)
+        picture?.let { if (view == now) return it }
+        val into = picture?.takeIf { it.width == size.width && it.height == size.height } ?: ImageBitmap(size.width, size.height)
+        pen.draw(density, LayoutDirection.Ltr, Canvas(into), size.toSize()) {
+            drawRect(Color.Black, blendMode = BlendMode.Clear)
+            withTransform({
+                translate(centre.x - middle.x * scale, centre.y - middle.y * scale)
+                scale(scale, scale, Offset.Zero)
+            }) {
+                drawPath(sheet.water, Water)
+                drawPath(sheet.water, Day.SkyDeep.copy(alpha = 0.34f), style = Stroke(1.dp.toPx() / scale, join = StrokeJoin.Round))
+                drawPath(sheet.lines, Palette.Accent.copy(alpha = 0.24f), style = Stroke(1.3.dp.toPx() / scale, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+        picture = into
+        view = now
+        return into
+    }
+}
+
+/**
  * [city]'s map. [selected] is brought to the middle; [mine] are ringed; [pulse] lights what's
  * on. With [onSelect] it can be dragged, pinched and tapped; without, it's a picture. It says
  * nothing to a screen reader beyond what it is, so whatever it's on has to list the places too.
@@ -108,6 +149,7 @@ fun CityMap(
     onSelect: ((Area) -> Unit)? = null,
 ) {
     val sheet = remember(city) { Sheet(city) }
+    val ground = remember(sheet) { Ground(sheet) }
     val measure = rememberTextMeasurer()
     val style = Ty.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium)
     val names = remember(city, style) { sheet.areas.associate { it.id to measure.measure(it.name, style) } }
@@ -159,14 +201,9 @@ fun CityMap(
             fit = min((size.width * (1f - lean) - pad * 2) / sheet.frame.width, (size.height - bar - pad * 2) / sheet.frame.height)
             val scale = fit * zoom
             val centre = Offset(size.width * (1f + lean) / 2f, (size.height + bar) / 2f)
-            withTransform({
-                translate(centre.x - middle.x * scale, centre.y - middle.y * scale)
-                scale(scale, scale, Offset.Zero)
-            }) {
-                drawPath(sheet.water, Water)
-                drawPath(sheet.water, Day.SkyDeep.copy(alpha = 0.34f), style = Stroke(1.dp.toPx() / scale, join = StrokeJoin.Round))
-                drawPath(sheet.lines, Palette.Accent.copy(alpha = 0.24f), style = Stroke(1.3.dp.toPx() / scale, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
+            // Too small to hold a map: nothing to draw, and no picture can be made of no size.
+            if (scale <= 0f) return@Canvas
+            drawImage(ground.picture(IntSize(ceil(size.width).toInt(), ceil(size.height).toInt()), this, centre, middle, scale))
             fun screen(id: String) = centre + (sheet.spots.getValue(id) - middle) * scale
             sheet.areas.forEach { a -> light(screen(a.id), pulse[a.id], a.id in mine, a.id == selected, zoom) }
             if (labels) nameAreas(sheet.areas, ::screen, names, pulse, mine, selected, zoom, bar, if (credit) Size(200.dp.toPx() * fontScale, 24.dp.toPx() * fontScale) else Size.Zero)

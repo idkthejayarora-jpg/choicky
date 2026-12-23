@@ -258,6 +258,22 @@ def ime_shown() -> bool:
     return "mInputShown=true" in sh("dumpsys input_method", check=False)
 
 
+def emulator_gone() -> bool:
+    """Whether the emulator itself has died, which is a different fault from the app crashing in it."""
+    try:
+        return subprocess.run(["adb", "get-state"], capture_output=True, text=True, timeout=20).stdout.strip() != "device"
+    except subprocess.TimeoutExpired:
+        return True
+
+
+def host_report() -> None:
+    """The machine's own account of a dead emulator: a crash or running out of memory shows here."""
+    print("---- the emulator died; the machine says ----")
+    for cmd in ("free -m", "pgrep -a qemu", "sudo dmesg | grep -i -E 'qemu|emulator|segfault|oom|killed' | tail -n 15"):
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
+        print(f"$ {cmd}\n{(r.stdout + r.stderr).strip() or '(nothing)'}", flush=True)
+
+
 def crashed() -> str:
     crash = adb("logcat", "-d", "-b", "crash", check=False)
     return crash if PKG in crash else ""
@@ -826,6 +842,15 @@ def atlas(partner: str) -> None:
     wait_text(r"This month")
     time.sleep(1.5)
     shot("19_map")
+    # Dragged about and opened again: every one of these draws the coast afresh.
+    for _ in range(3):
+        for x1, y1, x2, y2 in ((500, 420, 200, 560), (200, 560, 520, 400), (360, 380, 360, 600), (360, 600, 360, 420)):
+            sh(f"input swipe {x1} {y1} {x2} {y2} 350")
+        wait_text(r"This month")
+        sh("input keyevent 4")
+        tap_text(r"Open the map")
+        wait_text(r"This month")
+    log("map: dragged about and reopened three times")
     type_into("prithvi")
     tap_text(r"Juhu")
     wait_text(r"Host here")
@@ -1109,12 +1134,16 @@ if __name__ == "__main__":
     except Exception as e:  # noqa: BLE001 - report every failure the same way
         ok = False
         print(f"SMOKE FAIL [{PKG}]: {e}", flush=True)
+        if emulator_gone():
+            host_report()
+            sys.exit(1)
         shot("zz_failure")
         anr_report()
     finally:
-        (OUT / "logcat.txt").write_text(adb("logcat", "-d", check=False))
-        trace = crashed()
-        if trace:
-            ok = False
-            print(trace, flush=True)
+        if not emulator_gone():
+            (OUT / "logcat.txt").write_text(adb("logcat", "-d", check=False))
+            trace = crashed()
+            if trace:
+                ok = False
+                print(trace, flush=True)
     sys.exit(0 if ok else 1)
