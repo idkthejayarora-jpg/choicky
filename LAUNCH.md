@@ -1,6 +1,6 @@
 # Launching Choicky
 
-Written 23 December 2026, for version 0.6.0.
+Written 23 December 2026, for version 0.6.0. Updated the same day for Chores and push (0.7.0).
 
 ## The short version
 
@@ -30,10 +30,11 @@ In this order. The first four block the closed test.
 | 2 | **Switch on the admin console** and look at it every day | Reports now wait for a person. If nobody opens the console, nobody is moderated, and you've promised 24 hours. | Set `ADMIN_TOKEN` on Railway, if you haven't. I can't see your settings from here. |
 | 3 | **Get a domain, then email** | Without email a forgotten password locks someone out for good, and anyone can sign up as anyone. The domain comes first because the server's address is built into every copy of the app and every shared link. | Buy the domain, point it at Railway, set `CHOICKY_API_URL` in GitHub. Verify it at Resend, then set `RESEND_API_KEY` and `MAIL_FROM` on Railway. |
 | 4 | **Name a Grievance Officer**, and who runs Choicky | India's IT Rules ask for a named person, and the DPDP Act for an identifiable Data Fiduciary. The pages say "the Choicky team" and give a personal Gmail address. | Send me the name and address to use, or edit `grievances.html`, `privacy.html` and `child-safety.html`. |
-| 5 | Turn on database backups, and restore one | One bad day deletes everyone. An untested backup is a guess. | Railway → Postgres → Backups. |
-| 6 | Read `child-safety.html` as a promise | It says you report child abuse material to the police and to NCMEC. Google Play asks you to certify that. Don't publish it if you won't do it. | Read it; tell me what to change. |
-| 7 | Have a lawyer read the privacy policy and terms | Religion, gender and who someone wants to meet are in there. The main DPDP duties apply from about May 2027. | Before section 4's stage 3. |
-| 8 | Choose a licence, or make the repository private | It's public with no licence: anyone can read it, nobody may use it, and the moderation thresholds are in it. | GitHub settings. The app downloads its updates from this repository's releases, so if you make it private, tell me first: the updater has to move. |
+| 5 | **Create a Firebase project**, for push | A fifteen-minute wait is over before a fifteen-minute check notices it. Chores works without this, badly | About 15 minutes: see *Push notifications* in the README. Four values go in GitHub, one key in Railway. |
+| 6 | Turn on database backups, and restore one | One bad day deletes everyone. An untested backup is a guess. | Railway → Postgres → Backups. |
+| 7 | Read `child-safety.html` as a promise | It says you report child abuse material to the police and to NCMEC. Google Play asks you to certify that. Don't publish it if you won't do it. | Read it; tell me what to change. |
+| 8 | Have a lawyer read the privacy policy and terms | Religion, gender and who someone wants to meet are in there. The main DPDP duties apply from about May 2027. | Before section 4's stage 3. |
+| 9 | Choose a licence, or make the repository private | It's public with no licence: anyone can read it, nobody may use it, and the moderation thresholds are in it. | GitHub settings. The app downloads its updates from this repository's releases, so if you make it private, tell me first: the updater has to move. |
 
 ---
 
@@ -103,7 +104,8 @@ real phone or a person can judge is in section 6.
 
 | What | Why it's still there |
 |---|---|
-| Notifications can be 15 minutes late, and later on phones that restrict background work (Xiaomi, Oppo, Vivo: common in India). For "running late" that's too slow. | Needs push, which needs a Firebase project from you. **The most important thing to build next** |
+| Notifications can be 15 minutes late, and later on phones that restrict background work (Xiaomi, Oppo, Vivo: common in India). | Push is built and off until you create the Firebase project (section 1, item 5). Those phones may hold back push too: test on one |
+| A chore's distance shows only if whoever posts it turns on "It's near where I am now". | Working it out from "FC Road" needs a map service that would then see every chore |
 | Discover asks for four photos and three prompts before showing anything. | Your decision, and I'd test it: three photos and one prompt would let more people in, at some cost to quality |
 | Women-only plans take someone's word for their gender. | Needs verification. Until then don't call them verified, and watch reports from them first |
 | No automatic check on photos. | Look at each new person's photos in the console during the pilot. That stops working at about 50 sign-ups a day |
@@ -141,11 +143,19 @@ people or plans each is out of. Under about 20 plans, treat them as anecdotes.
 
 | Stage | When | What | Go on if | Stop if |
 |---|---|---|---|---|
-| **0. Ready** | By 3 January | Section 1, items 1 to 6. Install the signed release on three real phones, one a Xiaomi or Vivo | An update installs over it; a reset email arrives; a test report is decided | |
+| **0. Ready** | By 3 January | Section 1, items 1 to 7. Install the signed release on three real phones, one a Xiaomi or Vivo | An update installs over it; a reset email arrives; a test report is decided | |
 | **1. Closed test** | 4 to 24 January | 20 people you know, one city. You host two plans a week. Play's 14 days run alongside | 12 or more still opted in; 4 plans happened; nothing in section 3's first table comes back | Fewer than half who joined a plan came |
 | **2. One city** | February and March | 100 to 300 people, through 3 or 4 clubs that already meet: a climbing gym, a run club, a pottery studio, a quiz night | 2 plans attended per active person a month; 3 of 10 plans hosted by someone other than you or a club; women at least 40% of new profiles | Women under 30%, or a report about a plan you couldn't answer in 24 hours |
 | **3. Open in that city** | April, before the DPDP duties start in May | Play production, with the lawyer's changes in | The same numbers hold for four weeks without you hosting | |
 | **4. A second city** | Only after that | The same again, with the clubs first | | |
+
+**Chores has its own numbers**, four weeks after it opens to the one city:
+
+| If | Then |
+|---|---|
+| Under 30% of chores get asked about | Fold it into Plans |
+| Under 60% of agreed chores happen | Fix turning up before adding anything |
+| Twice as many reports per 100 people met as plans | Limit it to people you know |
 
 Don't open several cities at once. The app lists 14, which makes 13 of them empty. **I'd
 show only the launch city at sign-up**, with "tell me when you're here" for the rest. It's
@@ -159,7 +169,7 @@ want a relationship is a core feature here, so answer as a dating app wherever i
 18 and over. **Ads:** none.
 
 **Data safety:** everything below is collected for the app to work, encrypted in transit,
-deletable, and not sold. Resend and Railway handle some of it for you, as service providers.
+deletable, and not sold. Resend, Railway and Google (push) handle some of it for you, as service providers.
 
 | Collected | Optional? |
 |---|---|
@@ -167,7 +177,8 @@ deletable, and not sold. Resend and Railway handle some of it for you, as servic
 | Photos, prompts, hobbies | Only for Discover (hobbies: no) |
 | Religion | Yes |
 | Approximate location, to about 1 km | Yes |
-| Messages, plan chats, likes, plans | No |
+| Messages, plan and chore chats, likes, plans, chores | No |
+| Device identifier (Firebase, for push) | No |
 | App usage (the nudge) | Read on the phone and never sent, so not "collected" |
 
 **Short description** (80 characters at most):
@@ -196,9 +207,13 @@ a profile, a match.
 **Built in 0.6:** sparks, picks, plan group chats, the passport, taking back a pass, email
 codes, reports with a conversation, guest lists with faces.
 
+**Built in 0.7:** Chores, and push notifications.
+
 **Next, in order of what they're worth:**
 
-1. **Push notifications.** See *Still weak*.
+1. **An open table.** One partner café holds a Choicky table at set hours, and whoever is
+   passing sits down. The best answer to "someone readily available" while you're small:
+   staffed, public, and it works with 100 people.
 2. **A waitlist** when a plan is full, moving up by itself when someone leaves. Late
    leavers cost a group most, and this halves the damage.
 3. **Editing a posted plan**, with everyone told. Today a wrong time means cancelling,
@@ -217,8 +232,10 @@ paying to be seen (it sells the pool to whoever pays); an activity feed.
 
 - **A real phone.** Everything ran on an emulator with animations off. How swiping feels,
   how fast the glass draws on a ₹10,000 phone, and how the battery fares are unknown.
+- **Push on a real phone.** The server's half is tested against a stand-in for Google, the
+  app's half only compiles: it needs your Firebase project.
 - **The live server.** This work isn't deployed. Merging to `main` deploys it and runs
-  four database changes. They only add, and I rehearsed them on a copy filled by the old
+  the new database changes. They only add, and I rehearsed them on a copy filled by the old
   version, but take a backup first.
 - **Real email.** The codes are tested against a stand-in, not against Resend.
 - **Real faces.** The design has only been seen with coloured shapes for photos.

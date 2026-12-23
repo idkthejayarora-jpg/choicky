@@ -505,6 +505,10 @@ function gatesCard(g) {
     ["Full sparks that became a plan within a week", pct(g.sparksHosted), "50% or more", g.sparksHosted >= 0.5, `${nf.format(g.sparkGroups)} full sparks`],
     ["Joins that were to a picked plan", pct(g.joinedAPick), "over 50%", g.joinedAPick > 0.5, `${nf.format(g.joinsWithPicks)} joins while some were picked`],
     ["Reports decided within a day", pct(g.decidedInADay), "100%", g.decidedInADay >= 1, `${nf.format(g.reportsDecided)} decided`],
+    // Chores: under these after four weeks, LAUNCH.md says what to change.
+    ["Chores someone asked about", pct(g.choresAsked), "30% or more", g.choresAsked >= 0.3, `${nf.format(g.chores ?? 0)} chores`],
+    ["Agreed chores that happened", pct(g.choresMet), "60% or more", g.choresMet >= 0.6, `${nf.format(g.choresTold ?? 0)} where someone said how it went`],
+    ["Reports per 100 people met, chores", g.choreReports?.toFixed(1), "under twice plans'", g.choreReports <= 2 * (g.planReports ?? 0), g.planReports == null ? "no plans to compare with yet" : `${g.planReports.toFixed(1)} for plans`],
   ];
   return h("div", { class: "card", style: "margin-top:14px" }, h("h2", {}, "Launch gates"),
     h("div", { class: "sub" }, "The last 30 days, against the numbers in LAUNCH.md. With few people, one plan swings these: read them with what they're out of."),

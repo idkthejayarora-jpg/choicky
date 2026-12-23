@@ -143,6 +143,7 @@ To deploy it:
 | `APP_TIMEZONE` | optional | When "today" starts for the daily like limit. Default `Asia/Kolkata` |
 | `ADMIN_TOKEN` | before launch | Opens the admin console at `/admin` (at least 24 characters). Without it the console stays off, and nobody can decide reports |
 | `RESEND_API_KEY`, `MAIL_FROM` | before launch | Email through [Resend](https://resend.com): forgotten passwords, and confirming an address before hosting. `MAIL_FROM` is an address on a domain you've verified there, like `Choicky <hello@choicky.app>`. Without them nobody can reset a password, and hosting asks for nothing |
+| `FCM_SERVICE_ACCOUNT` | for push | The Firebase service account's JSON key, whole. Without it, phones hear news from their own check, about every 15 minutes |
 | `ANDROID_CERT_SHA256` | with a permanent key | The SHA-256 fingerprint of the app's signing certificate (and Google Play's, comma-separated), so shared plan links open in the app without asking |
 
 **The site.** Black glass with the brand's warm browns (#171615 to #F1E6D5);
@@ -169,6 +170,23 @@ Edge, *Install page as app* gives it its own desktop window.
 Photos are stored in Postgres, re-encoded by the server (which also drops
 any location tags). That is fine for a pilot; past a few thousand people,
 move them to object storage.
+
+**Push notifications.** Off until you make a Firebase project, which is free. Google carries
+only a knock ("there's news"), never who or what: the phone then asks this server.
+
+1. At [console.firebase.google.com](https://console.firebase.google.com), create a project.
+   Say no to Analytics; nothing here uses it.
+2. Add an Android app with the package name `com.choicky.app`. Skip the config file it offers.
+3. In *Project settings → General*, copy the **Project ID** and **Web API key**, and the
+   app's **App ID**. In *Cloud Messaging*, copy the **Sender ID**. Add them on GitHub under
+   *Settings → Secrets and variables → Actions → Variables* as `FCM_PROJECT_ID`,
+   `FCM_API_KEY`, `FCM_APP_ID` and `FCM_SENDER_ID`. They ship inside every app, so they
+   aren't secret.
+4. In *Project settings → Service accounts*, generate a new private key. **That file is a
+   secret**: paste its whole contents into Railway as `FCM_SERVICE_ACCOUNT`, and nowhere else.
+5. The next build from `main` has push on. In
+   [Google Cloud](https://console.cloud.google.com/apis/credentials), restrict the API key to
+   the package name and your signing key's SHA-1.
 
 **Testing against another server.** Debug builds accept the address as an
 intent extra, which the emulator test uses:
@@ -239,18 +257,19 @@ core/   Pure Kotlin, no Android, shared by the app and the server: the social
 app/    Android + Jetpack Compose.
   ui/         Android-free Compose UI (also renders on desktop for previews):
               theme, a small iOS-style kit, icons, sign-up, the profile
-              builder, the tabs (Discover, Plans, Matches, Profile), chats with
-              a match and on a plan, sparks and the passport, the filters
+              builder, the tabs (Discover, Plans, Chores, Matches, Profile), chats
+              with a match and on a plan, sparks and the passport, the filters
               sheet, the match moment and the nudge settings.
   net/        Social client: state, actions, and a java.net HTTP client. No
               Android imports, so the server's tests drive it end to end.
   platform/   Permissions, photo picking and re-encoding, approximate
               location, the photo cache, the installed social apps, the
               usage-events reader, nudge settings and session storage.
-  service/    The nudge: an inexact 15-minute alarm and its receiver.
+  service/    The nudge: an inexact 15-minute alarm and its receiver; reminders;
+              the check for news, and push, which runs it at once.
 server/       Social API (Ktor + Postgres): email accounts, photos, profiles,
               filters, the ranked deck, swipes, matches, chat, plans and their
-              group chats, sparks, blocking, reports and moderation, email codes. It compiles core's sources, so the app and
+              group chats, sparks, chores, push, blocking, reports and moderation, email codes. It compiles core's sources, so the app and
               the server share one set of types and limits.
 scripts/ci/   Emulator smoke test: against the real server, signs up, builds
               a profile, matches by swiping, chats, joins plans and talks on

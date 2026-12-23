@@ -35,6 +35,30 @@ and the app's opening animation and welcome screen (drawn in Compose by
 use it small (under about 120px wide the glow turns to mud) or on light
 backgrounds (a glow needs the dark).
 
+## Chores: the day side
+
+Everything in Choicky is dark glass lit by a lamp, because plans are evenings. Chores happen
+in the daytime, so they're the same brand with the light changed: **paper, in daylight.**
+
+| Part | What it is | Why |
+|---|---|---|
+| **The slip** | A paper token in the brand's cream, with a perforated stub | What a bank or a repair counter hands you while you wait |
+| **The dial** | An hour, with the chore's minutes drawn where they really fall | 15 minutes is a quarter turn, and a 5:30 start begins at the bottom. The shape is information: it can be read across a list, and it runs down while the chore is on |
+| **The gap** | A ring with a quarter lifted out, and a blue quarter coming to fill it | Your spare fifteen minutes, and someone else's. It's the logo's idea, told with time |
+| **The stamp** | "You're in", in stamp ink, a little crooked | A yes should land. It's the one thing in the app that hits |
+| **The colour** | Stamp ink `#245A8D` on paper; the same blue as light, `#A9CBE3`, on the dark | The app's only cool colour, so it's never mistaken for an error or a warning |
+
+**Motion.** Slips feed out from above like tokens, a touch crooked, then straight. The dial
+sweeps to its time. The room turns to daylight as you enter the tab. The introduction plays
+once: your hour, a quarter going spare, someone else's quarter crossing over and clicking in.
+It's under six seconds, a tap skips it, the *i* in Chores plays it again, and with
+animations off in the phone's settings it opens on its last frame.
+
+**Rules.** Paper is only for chores: a plan is never on paper, and a slip is never glass. Blue
+is only for chores. Don't draw a dial that doesn't tell the right time.
+
+The drawing is in `ui/components/Paper.kt`; the introduction in `ui/screens/ChoresIntro.kt`.
+
 ## Files
 
 | File | Use |

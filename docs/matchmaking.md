@@ -2,17 +2,18 @@
 
 This is the whole algorithm: who can see whom, the order they appear in, which
 plans are put in front of you, how a plan starts when nobody is hosting, and the
-hidden credit score. Every number here comes from three files, so if you change a
+hidden credit score. Every number here comes from four files, so if you change a
 weight, change it there and update this page:
 
 - `core/src/main/kotlin/com/choicky/core/social/Discovery.kt`: visibility, the ranking score and how the deck is dealt.
 - `core/src/main/kotlin/com/choicky/core/social/PlanPicks.kt`: plan picks and sparks.
+- `core/src/main/kotlin/com/choicky/core/social/Chores.kt`: which chores come first, and what happens when someone doesn't turn up.
 - `core/src/main/kotlin/com/choicky/core/social/Credit.kt`: the credit score, attendance verification and every credit weight.
 
 The server (`server/.../SocialStore.kt`, `PlanStore.kt`, `SparkStore.kt`,
-`Ledger.kt`) only feeds these functions data. `core/src/test/.../SocialTest.kt`
-and `PicksTest.kt`, and `server/src/test/.../ServerTest.kt`, `FunTest.kt` and
-`SafetyTest.kt` pin the behaviour described here.
+`ChoreStore.kt`, `Ledger.kt`) only feeds these functions data. `core/src/test/.../SocialTest.kt`
+`PicksTest.kt` and `ChoresTest.kt`, and `server/src/test/.../ServerTest.kt`, `FunTest.kt`,
+`ChoreTest.kt` and `SafetyTest.kt` pin the behaviour described here.
 
 ## The short version
 
@@ -33,6 +34,9 @@ and `PicksTest.kt`, and `server/src/test/.../ServerTest.kt`, `FunTest.kt` and
    are lifted above it, each with a true reason.
 7. **Three people make a group.** When nobody is hosting a hobby people here
    share, they say "I'm in", and at three the group exists before the plan does.
+8. **Chores run on the same signals, weighed for minutes.** Near first, then soon,
+   then something in common. And they feed the rest: someone you've met over a chore
+   comes up early in Discover, and two people who'd both do it again match.
 
 ## What "more fun" means here
 
@@ -95,7 +99,7 @@ affinity = Σ rarity(h) for each hobby h you share
 
 score = affinity × credit_multiplier(V, C)
       + 6    if C already liked V
-      + tie  (7 met at a plan, 3 were on the same past plan, 2 going to the same plan)
+      + tie  (7 met at a plan, 5 met over a chore, 3 were on the same past plan, 2 going to the same plan)
       + 1.5  if C was active in the last 24 hours, 0.75 in the last week
       + 1.5 × (1 − km / reach)   (reach = V's max distance, or 25 km; never below 0)
       + 1.5  if C joined in the last 7 days
@@ -138,6 +142,7 @@ How two people know each other through plans, strongest first:
 | Tie | Points | When |
 |---|---|---|
 | Met | +7 | Both were verified at the same plan (see check-in below). |
+| Chore | +5 | Both say the other turned up for a chore. Fifteen minutes is less than an evening, and more than a plan nobody vouched for. |
 | Joined | +3 | Both were on a plan that has happened, and nobody said who came. |
 | Going | +2 | Both are going to the same plan that hasn't started. |
 
@@ -308,6 +313,7 @@ suspended by software.
 | No-show | −15 | On the plan, nobody verified saw you, and at least 2 verified people said who came | none |
 | Late leave | −5 | Left within 2 hours of the start. Once per plan | none |
 | Late cancel | −10 | Host cancelled within 24 hours of the start while others were going | none |
+| Stood up | −8 | Didn't turn up for a chore, from the second different person who says so in 60 days (step 8) | none |
 | Reported | −8 | A moderator upheld a report by someone you were matched with or shared a plan with. Once per reporter | none |
 
 **Group weight:** fewer than 3 verified people gives 0; exactly 3 gives
@@ -327,6 +333,8 @@ The honest cost is that a real closed friend group looks exactly like a ring
 and plateaus too. Without identity checks the two can't be told apart, and
 the credit is meant for meeting new people. Your first plan counts at 0.4
 (four new people), and a couple of plans with new faces gets you to full.
+
+**Chores never earn credit.** Two people and a coffee is far too cheap a way to farm it.
 
 **Not penalised:** leaving more than 2 hours before the start, cancelling
 more than 24 hours ahead or with nobody else going, being removed by a host,
@@ -374,6 +382,76 @@ Why this shape:
   and neither does a streak you stopped. Nobody banks points for ever.
 - **One no-show costs more than a plan earns.** Enough to matter, not
   enough to sink someone who has been reliable for months (89 → 87).
+
+## Step 8: chores
+
+`Chores`. A chore is fifteen minutes to an hour of company for something you're doing
+anyway. It uses the signals Discover and Plans already have, with different weights,
+because the question is different: not "who suits me?" but "who's worth a short walk, now?"
+
+```
+score = 4 × (1 − km / reach), from 4 down to −2      reach = 1 + minutes / 12  (15 min: 2.25 km, an hour: 6 km)
+                                                     1 if nobody said where it is
+      + 2 within 3 hours, 1 within 12, 0.5 later
+      + 0.5 × Σ rarity(h) for hobbies you share      (max 3)
+      + 2 if you've met or matched
+      + lean(their credit)                           (−1 … 1)
+      + 0.75 if they joined in the last 7 days
+```
+
+| Signal | Discover | Plans | Chores |
+|---|---|---|---|
+| Distance | up to 1.5 | none | **4 to −2**, by how long it is |
+| When | none | up to 1.5, best at 2 days | **up to 2, soonest best** |
+| Hobbies in common | **the base of the score** | up to 4 | up to 3 |
+| Met before | up to 7 | 3 each, 2 people | 2 |
+| Turns up | multiplies shared hobbies ×0.5–1.5 | −1 to 1 | −1 to 1 |
+
+**"Fits you"** is stamped on at most one slip: the best, when there are three or more, it
+scores at least 3 and it's within reach. The line on a slip is the first that's true: you've
+met, you've matched, hobbies in common, close to you, starts soon, new here.
+
+**What measuring changed.** The first weights gave distance 3 points and no penalty. On
+made-up cities (300 people, 24 km across, 6 chores up), a shared common hobby kept winning,
+and the slip stamped "Fits you" was 9 km away on average. That's no use for a coffee. With
+the weights above:
+
+| Chores up | First slip, by time alone | First slip, ranked | Something is within 2 km | …and it's first | Average distance of a "Fits you" |
+|---|---|---|---|---|---|
+| 3 | 10.8 km | 8.2 km | 16% | 15% | 2.2 km |
+| 6 | 11.4 km | 6.0 km | 31% | 28% | 2.0 km |
+| 15 | 10.9 km | 3.3 km | 56% | 44% | 1.9 km |
+
+The middle column is the honest limit: with six chores up in a whole city, two times in
+three there's nothing within 2 km to rank first. Only more people fix that.
+
+### What a chore does for the rest of Choicky
+
+- **To Discover.** Two people who each say the other came have a tie worth +5, just under
+  meeting at a plan, and their card says "You met at a café wait".
+- **To Matches.** Afterwards each is asked "would you do it again?" If both would, they
+  match, with no swipe. If only one would, nobody is told anything.
+- **To the reliability score.** It can only cost you (below), never earn.
+- **From Discover and Plans.** "People I know", one of the three audiences, means people
+  you've matched with or met at a plan or a chore.
+
+### Not turning up
+
+A chore is usually two people, so there's nobody else to check with. One person's "they
+didn't come" is written down and costs nothing. It costs 8 from the **second different
+person** who says it within 60 days, and only while the one accused hasn't answered: if both
+answer and disagree, it counts for nothing. So one spiteful person can't do damage, and
+someone who does it to everyone can't hide. Saying you can't make it, however late, is free.
+
+### Who sees one, and who gets in
+
+- Whoever posts it chooses: everyone, women only, or people they know.
+- Nobody joins. People ask, and whoever posted it sees their profile and says yes or no.
+  Only a yes shows the place and opens the chat. A no looks the same as "full".
+- Both need a photo, and a confirmed email where the server can send one.
+- Three open requests and two open chores each. 6 am to 10 pm, today or tomorrow, somewhere
+  public; places that read like a home or a room are refused.
+- Nobody is ever listed as *available*. The board shows chores, never people.
 
 ## Women-only plans
 
@@ -441,6 +519,8 @@ is the answer.
 | Report-bombing | A person decides every report before it costs anything. Strangers count a third towards a hold, once each, and a hold ends when it's decided | Phone or ID verification, so nine accounts cost nine identities |
 | Saying "I'm in" to a spark from many accounts | It gains nothing but a plan nobody joins; blocked people don't count | The same |
 | Signing up as a woman to get into women-only plans | Nothing beyond hosts' removal and reports | Verification scoped to women-only plans |
+| Posting chores to be bought company, or selling it | No list of available people, approval both ways, "Asked for money" as a report reason, and the terms forbid it | Reading those reports the same day |
+| Saying someone stood you up when they didn't | It costs nothing until a second person says so, and nothing if they answer | Contesting it |
 | Popularity spiral (high credit means more matches, which means more plan matches, which means more credit) | Plan-match reward capped at 2 a week, once per pair; tanh flattens the top | Fine as is; watch the credit distribution once there's real data |
 
 ## What isn't built yet
@@ -449,6 +529,6 @@ is the answer.
 - Learning from outcomes: the weights are hand-set, the new ones included, and
   no data backs them yet. Once there's data, the right target is "matches that
   turn into a conversation and a second plan", not likes. The admin console's
-  *Launch gates* already count the two new bets: how many full sparks become a
+  *Launch gates* already count the newer bets: how many chores get asked about and happen, how many full sparks become a
   plan within a week, and how many joins go to a picked plan.
 - Contesting a check-in.

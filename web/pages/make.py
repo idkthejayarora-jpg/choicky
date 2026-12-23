@@ -343,6 +343,11 @@ safety = f"""    <section class="hero" style="padding-bottom:30px">
             <li><span>Keep chatting in Choicky until you've met. Being pushed to another app quickly is a warning sign.</span></li>
             <li><span>Tell a friend where you're going, when, and with whom.</span></li>
             <li><span>Arrange your own travel, and keep your phone charged.</span></li></ul></div>
+          <div class="glass"><h3>Meeting one person, for a chore</h3><ul class="facts">
+            <li><span>Look at who's asking before you say yes. If the photos don't look like one real person, say no.</span></li>
+            <li><span>Pick a place with staff in it: a café, a shop, a counter with a queue.</span></li>
+            <li><span>Use <b>Tell a friend</b> on the slip. It sends who, where and until when.</span></li>
+            <li><span><b>If anyone mentions money, leave,</b> and report them. It's never allowed.</span></li></ul></div>
           <div class="glass"><h3>At the plan</h3><ul class="facts">
             <li><span>Stay in public. Don't go somewhere private with someone you've just met.</span></li>
             <li><span>Keep an eye on your drink and your things.</span></li>
@@ -352,7 +357,7 @@ safety = f"""    <section class="hero" style="padding-bottom:30px">
             <li><span><b>Never send money,</b> gift cards or crypto to anyone you met on Choicky, however good the story.</span></li>
             <li><span>Never share passwords or OTPs. Choicky will never ask for them.</span></li>
             <li><span>If someone threatens to share intimate photos, don't pay: block them, keep the evidence, and report it to 1930.</span></li></ul></div>
-          <div class="glass"><h3>Afterwards</h3><ul class="facts">
+          <div class="glass" style="grid-column:1/-1"><h3>Afterwards</h3><ul class="facts">
             <li><span>Say who came honestly. It helps everyone know who turns up.</span></li>
             <li><span>If anything felt wrong, block and report the person from their profile. They won't know it was you.</span></li>
             <li><span>If you're in danger or a crime happened, call the police first (112).</span></li></ul></div>
