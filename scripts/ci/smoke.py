@@ -750,13 +750,34 @@ def alerts(partner: str) -> None:
     raise RuntimeError("a message sent while the app was in the background didn't become a notification")
 
 
-def tabs() -> None:
+def a_busy_week(partner: str) -> None:
+    """Four more plans, enough for a few to be picked out. The list stays in date order below them."""
+    from datetime import datetime, timedelta, timezone
+
+    for days, hobby, title, area in (
+        (1, "running", "Slow 5k and chai", "Koregaon Park"), (2, "pottery", "First bowl at the wheel", "Baner"),
+        (5, "books", "Swap a book you finished", "FC Road"), (9, "cooking", "Misal, from scratch", "Kothrud"),
+    ):
+        starts = (datetime.now(timezone.utc) + timedelta(days=days)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        api("POST", "/api/plans", partner, body={
+            "hobby": hobby, "title": title, "startsAt": starts, "area": area, "venue": "Ask for Riya", "capacity": 6, "note": "",
+        })
+
+
+def tabs(partner: str) -> None:
+    a_busy_week(partner)
     sh("input keyevent 4")  # back from the chat to Matches
     wait_text(r"Matches")
     tap_text(r"Plans")
-    wait_text(r"Your plans")
+    wait_text(r"For you")
+    wait_text(r"One of your matches is going")
     time.sleep(1.5)
     shot("13_plans")
+    sh("input swipe 360 1200 360 500 300")
+    time.sleep(1)
+    shot("13a_plans_week")
+    sh("input swipe 360 500 360 1300 200")
+    time.sleep(1)
     tap_text(r"Host a plan")
     wait_text(r"Post")
     shot("13b_host")
@@ -878,7 +899,7 @@ def full_run() -> None:
     match_and_chat(partner)
     invite(partner)
     report_sheet()
-    tabs()
+    tabs(partner)
     shared_plan(partner)
     alerts(partner)
 

@@ -155,7 +155,7 @@ fun DiscoverScreen(
                 !social.deckLoaded -> Spinner()
                 social.deck.isEmpty() && deck.leaving.isEmpty() -> Empty(
                     "You're all caught up",
-                    "You've seen everyone who fits both ways. New people join, and plans are where most people meet.",
+                    "You've seen everyone who fits both ways for now. A plan is another way to meet people, and people you meet at one come first here.",
                 ) {
                     Button("Find a plan", onClick = onPlans)
                     Gap(6.dp)
@@ -178,6 +178,11 @@ fun DiscoverScreen(
             LikeBurst(likes)
         }
         val top = social.deck.firstOrNull()
+        // With nobody left there's nothing to press, except to bring back the last one passed.
+        if (top == null) {
+            if (social.passed != null) Button("Take back the last pass", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 14.dp), style = ButtonStyle.Plain, onClick = actions::rewind)
+            return@Column
+        }
         Row(
             Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp).arrive(3),
             horizontalArrangement = Arrangement.Center,
@@ -188,9 +193,9 @@ fun DiscoverScreen(
                 onClick = actions::rewind,
             )
             HGap(18.dp)
-            RoundButton(Glyph.Close, size = 58.dp, background = Color.Transparent, tint = Palette.Label, iconSize = 22.dp, enabled = top != null, description = "Pass") { throwTop?.invoke(false) }
+            RoundButton(Glyph.Close, size = 58.dp, background = Color.Transparent, tint = Palette.Label, iconSize = 22.dp, description = "Pass") { throwTop?.invoke(false) }
             HGap(30.dp)
-            val canLike = top != null && social.likesLeft > 0
+            val canLike = social.likesLeft > 0
             Box(contentAlignment = Alignment.Center) {
                 if (canLike) Box(Modifier.size(88.dp).background(Brush.radialGradient(listOf(Palette.Glow.copy(alpha = 0.28f), Color.Transparent)), CircleShape))
                 Box(

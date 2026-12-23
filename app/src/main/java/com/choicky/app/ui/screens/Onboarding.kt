@@ -394,6 +394,7 @@ private fun ColumnScope.StepContent(
         Step.HOBBIES -> {
             Question("What do you love doing?", "Pick ${SocialLimits.HOBBIES_MIN} to ${SocialLimits.HOBBIES_MAX}. Matching starts here: rarer shared hobbies count for more.")
             CountLine("${d.hobbies.size} picked", d.hobbies.size >= SocialLimits.HOBBIES_MIN)
+            Gap(12.dp)
             HobbyPicker(d.hobbies, { set(d.copy(hobbies = it)) })
         }
         Step.PROMPTS -> {
