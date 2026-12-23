@@ -156,7 +156,9 @@ Inter as WOFF2, with the app's OTFs as the fallback.
 **Admin console.** Open `https://<your-domain>/admin` on a computer and paste
 `ADMIN_TOKEN`. It shows the server's and database's health, sign-ups,
 activity, matches, plans and reports over time, and tables of people, plans
-and reports with CSV export. **Reports** is a queue, most serious first: dismiss,
+and reports with CSV export. **Launch gates** on
+the first page measure what [LAUNCH.md](LAUNCH.md) decides on. **Reports** is a
+queue, most serious first: dismiss,
 uphold or suspend. Suspending signs someone out, hides them everywhere, cancels
 their plans and keeps their address from signing up again, and can be undone;
 deleting can't. It can also remove a photo. Everything is logged. It shows how

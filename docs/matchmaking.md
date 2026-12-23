@@ -448,7 +448,7 @@ is the answer.
 - Verification (phone, selfie or ID). The biggest gap, for women-only plans especially.
 - Learning from outcomes: the weights are hand-set, the new ones included, and
   no data backs them yet. Once there's data, the right target is "matches that
-  turn into a conversation and a second plan", not likes. The first thing to
-  check is whether picked plans are joined more often than the plans just below
-  them; if not, drop the picks.
+  turn into a conversation and a second plan", not likes. The admin console's
+  *Launch gates* already count the two new bets: how many full sparks become a
+  plan within a week, and how many joins go to a picked plan.
 - Contesting a check-in.

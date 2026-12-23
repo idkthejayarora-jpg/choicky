@@ -100,6 +100,32 @@ data class AdminCounts(
     val held: Int = 0,
 )
 
+/**
+ * The numbers LAUNCH.md's stages are decided on, over the last 30 days. A null is "nothing to
+ * measure yet", which isn't the same as zero.
+ */
+@Serializable
+data class AdminGates(
+    val activePeople: Int,
+    /** Plans attended, as others confirmed, per active person. */
+    val attendedPerPerson: Double? = null,
+    /** Of everyone still on a plan when it happened, how many came; only plans where people said. */
+    val showedUp: Double? = null,
+    val plansHeld: Int = 0,
+    val hosts: Int = 0,
+    /** The share of those plans hosted by whoever hosts most: early on, probably you. */
+    val busiestHostShare: Double? = null,
+    val womenOfNewProfiles: Double? = null,
+    /** Sparks that reached a group at least a week ago, in the last 60 days, and the share that became a plan within a week. */
+    val sparkGroups: Int = 0,
+    val sparksHosted: Double? = null,
+    /** Joins made while some plans were picked out, and the share that were to one of the picks. */
+    val joinsWithPicks: Int = 0,
+    val joinedAPick: Double? = null,
+    val reportsDecided: Int = 0,
+    val decidedInADay: Double? = null,
+)
+
 @Serializable
 data class DayCount(val day: String, val n: Int)
 
@@ -273,6 +299,41 @@ class AdminStore(private val db: Db, private val clock: Clock, private val zone:
                 reportsOpen = r.getInt("reports_open"), suspended = r.getInt("suspended"), held = r.getInt("held"),
             )
         }!!
+    }
+
+    fun gates(): AdminGates = db.tx {
+        val now = now()
+        val month = now.minus(Duration.ofDays(30))
+        fun share(part: Int, of: Int): Double? = if (of == 0) null else Math.round(part * 1000.0 / of) / 1000.0
+        fun <T> row(sql: String, vararg args: Any?, map: (ResultSet) -> T): T = one(sql, *args, map = map)!!
+        val active = row("SELECT count(*) FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.last_active > ?", month) { it.getInt(1) }
+        val attended = row("SELECT count(*) FROM plan_attendance a JOIN plans pl ON pl.id = a.plan_id WHERE pl.starts_at > ?", month) { it.getInt(1) }
+        val (on, came) = row(
+            """SELECT coalesce(sum((SELECT count(*) FROM plan_members m WHERE m.plan_id = pl.id)), 0) AS joined,
+                      coalesce(sum((SELECT count(*) FROM plan_attendance a WHERE a.plan_id = pl.id)), 0) AS came
+               FROM plans pl WHERE pl.settled_at IS NOT NULL AND NOT pl.cancelled AND pl.starts_at > ?
+                 AND EXISTS (SELECT 1 FROM plan_attendance a WHERE a.plan_id = pl.id)""",
+            month,
+        ) { it.getInt("joined") to it.getInt("came") }
+        val byHost = query("SELECT count(*) AS n FROM plans WHERE NOT cancelled AND starts_at > ? AND starts_at <= ? GROUP BY host_id ORDER BY 1 DESC", month, now) { it.getInt("n") }
+        val (newOnes, women) = row(
+            "SELECT count(*) AS n, count(*) FILTER (WHERE p.gender = 'WOMAN') AS w FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.created_at > ?", month,
+        ) { it.getInt("n") to it.getInt("w") }
+        val (groups, hosted) = row(
+            """SELECT count(*) AS n, count(*) FILTER (WHERE answered_at <= ready_at + interval '7 days') AS hosted
+               FROM spark_groups WHERE ready_at > ? AND ready_at <= ?""",
+            now.minus(Duration.ofDays(60)), now.minus(Duration.ofDays(7)),
+        ) { it.getInt("n") to it.getInt("hosted") }
+        val (joins, picks) = row("SELECT count(*) AS n, count(*) FILTER (WHERE m.picked) AS p FROM plan_members m JOIN plans pl ON pl.id = m.plan_id WHERE m.picked IS NOT NULL AND pl.starts_at > ?", month) { it.getInt("n") to it.getInt("p") }
+        val (decided, quick) = row(
+            "SELECT count(*) AS n, count(*) FILTER (WHERE resolved_at <= created_at + interval '24 hours') AS q FROM reports WHERE resolved_at IS NOT NULL AND created_at > ?", month,
+        ) { it.getInt("n") to it.getInt("q") }
+        AdminGates(
+            activePeople = active, attendedPerPerson = if (active == 0) null else Math.round(attended * 100.0 / active) / 100.0, showedUp = share(came, on),
+            plansHeld = byHost.sum(), hosts = byHost.size, busiestHostShare = share(byHost.firstOrNull() ?: 0, byHost.sum()),
+            womenOfNewProfiles = share(women, newOnes), sparkGroups = groups, sparksHosted = share(hosted, groups),
+            joinsWithPicks = joins, joinedAPick = share(picks, joins), reportsDecided = decided, decidedInADay = share(quick, decided),
+        )
     }
 
     /** Daily counts for the last [days] days, today included, in the app's time zone. */
@@ -504,6 +565,10 @@ internal fun Route.adminRoutes(s: Services) {
         call.requireAdmin(s)
         val days = call.int("days", 30, 7..365)
         call.respond(io { s.need(s.admin).series(days) })
+    }
+    get("/gates") {
+        call.requireAdmin(s)
+        call.respond(io { s.need(s.admin).gates() })
     }
     get("/breakdowns") {
         call.requireAdmin(s)

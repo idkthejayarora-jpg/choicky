@@ -34,10 +34,24 @@ class SparkStore(private val db: Db, private val clock: Clock) {
                    WHERE s.answered_at IS NOT NULL OR s.created_at <= ?""",
                 viewer, hobby, now(), lapse(now()),
             )
+            noteGroup(viewer, hobby)
         } else {
             update("DELETE FROM sparks WHERE user_id = ? AND hobby = ? AND answered_at IS NULL", viewer, hobby)
         }
         sparks(viewer)
+    }
+
+    /** Notes the moment a hobby has enough people in a city, once until it's answered or lapses, to see how many become plans. */
+    private fun Tx.noteGroup(user: UUID, hobby: String) {
+        val now = now()
+        update(
+            """INSERT INTO spark_groups (city, hobby, ready_at)
+               SELECT me.city, ?, ? FROM profiles me WHERE me.user_id = ?
+                 AND (SELECT count(*) FROM sparks s JOIN profiles p ON p.user_id = s.user_id
+                      WHERE s.hobby = ? AND p.city = me.city AND s.answered_at IS NULL AND s.created_at > ?) >= ${Sparks.NEEDED}
+                 AND NOT EXISTS (SELECT 1 FROM spark_groups g WHERE g.city = me.city AND g.hobby = ? AND g.answered_at IS NULL AND g.ready_at > ?)""",
+            hobby, now, user, hobby, lapse(now), hobby, lapse(now),
+        )
     }
 
     private fun Tx.sparks(viewer: UUID): List<Spark> {
@@ -80,11 +94,13 @@ internal fun Tx.answerSparks(plan: UUID, hobby: String, city: String, audience: 
              AND (? OR p.gender = 'WOMAN')""",
         now, plan, hobby, city, lapse(now), audience == Audience.EVERYONE,
     )
+    update("UPDATE spark_groups SET answered_at = ?, plan_id = ? WHERE city = ? AND hobby = ? AND answered_at IS NULL AND ready_at > ?", now, plan, city, hobby, lapse(now))
 }
 
 /** The plan fell through, so whoever was in for it still is. */
 internal fun Tx.reopenSparks(plan: UUID) {
     update("UPDATE sparks SET answered_at = NULL, answered_by = NULL WHERE answered_by = ?", plan)
+    update("UPDATE spark_groups SET answered_at = NULL, plan_id = NULL WHERE plan_id = ?", plan)
 }
 
 /** Plans posted since [from] for a hobby [viewer] said they're in for, that they could still join. */

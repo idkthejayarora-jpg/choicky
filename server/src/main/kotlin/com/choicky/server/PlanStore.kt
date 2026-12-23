@@ -72,17 +72,19 @@ class PlanStore(
         } else {
             val hobbies = stat?.let { s -> Hobbies.of(s).map { it.id } }
             val women = womenOnly(viewer) == WomenOnly.YES
-            val open = query(
-                """$select WHERE pl.city = ? AND NOT pl.cancelled AND pl.starts_at > ? AND $hostNotBlocked
-                     AND (pl.audience = 'EVERYONE' OR ?)
-                     AND (($notRemoved AND $hostClear) OR EXISTS (SELECT 1 FROM plan_members m WHERE m.plan_id = pl.id AND m.user_id = ?))
-                     ${if (hobbies != null) "AND pl.hobby = ANY(?)" else ""}
-                   ORDER BY pl.starts_at LIMIT 100""",
-                *listOfNotNull(viewer, city, listedSince(), viewer, viewer, women, viewer, viewer, hobbies).toTypedArray(),
-            ) { summary(it, viewer) }
-            picked(viewer, open)
+            picked(viewer, open(viewer, city, women, hobbies))
         }
     }
+
+    /** Every open plan [viewer] may see, by date. */
+    private fun Tx.open(viewer: UUID, city: String, women: Boolean, hobbies: List<String>?): List<PlanSummary> = query(
+        """$select WHERE pl.city = ? AND NOT pl.cancelled AND pl.starts_at > ? AND $hostNotBlocked
+             AND (pl.audience = 'EVERYONE' OR ?)
+             AND (($notRemoved AND $hostClear) OR EXISTS (SELECT 1 FROM plan_members m WHERE m.plan_id = pl.id AND m.user_id = ?))
+             ${if (hobbies != null) "AND pl.hobby = ANY(?)" else ""}
+           ORDER BY pl.starts_at LIMIT 100""",
+        *listOfNotNull(viewer, city, listedSince(), viewer, viewer, women, viewer, viewer, hobbies).toTypedArray(),
+    ) { summary(it, viewer) }
 
     /** Marks the picks among plans [viewer] could still join, and says why each might suit them. */
     private fun Tx.picked(viewer: UUID, open: List<PlanSummary>): List<PlanSummary> {
@@ -201,7 +203,7 @@ class PlanStore(
 
     fun join(viewer: UUID, id: UUID): PlanDetail {
         db.tx {
-            cityOf(viewer)
+            val city = cityOf(viewer)
             val p = row(id, lock = true)
             if (exists("SELECT 1 FROM plan_members WHERE plan_id = ? AND user_id = ?", id, viewer)) return@tx
             // Removed by the host, or the host is being looked into: as if there were no plan.
@@ -225,7 +227,10 @@ class PlanStore(
             if (clash) throw unavailable()
             val going = one("SELECT count(*) FROM plan_members WHERE plan_id = ?", id) { it.getInt(1) } ?: 0
             if (going >= p.capacity) throw conflict("This plan is full.", "plan_full")
-            update("INSERT INTO plan_members (plan_id, user_id) VALUES (?, ?)", id, viewer)
+            // Whether this was one of the plans picked out for them, to learn if picking helps. Null when nothing was.
+            val shown = picked(viewer, open(viewer, city, womenOnly(viewer) == WomenOnly.YES, null))
+            val picked = if (shown.none { it.pick }) null else shown.any { it.pick && it.id == id.toString() }
+            update("INSERT INTO plan_members (plan_id, user_id, picked) VALUES (?, ?, ?)", id, viewer, picked)
         }
         return detail(viewer, id)
     }

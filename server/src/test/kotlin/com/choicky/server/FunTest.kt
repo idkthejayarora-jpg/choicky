@@ -226,6 +226,45 @@ class FunTest : ServerHarness() {
     }
 
     @Test
+    fun the_launch_gates_count_what_happened() = run { c ->
+        suspend fun gates() = c.get("/api/admin/gates") { bearerAuth(ADMIN) }.body<AdminGates>()
+        assertEquals(AdminGates(0), gates(), "nothing yet is null, not nought")
+
+        val people = (1..4).map { c.user("p$it@example.com", profile("P$it", gender = if (it == 4) Gender.MAN else Gender.WOMAN)) }
+        val (host, _) = people.first()
+        // Three in for pottery, and hosted two days later; three in for chess, and nobody hosts.
+        for (hobby in listOf("pottery", "chess")) people.take(3).forEach { (t, _) -> c.spark(t, hobby) }
+        clock.now = clock.now.plus(Duration.ofDays(2))
+        val id = c.post("/api/plans") { bearerAuth(host); json(plan(title = "Pottery", hobby = "pottery", inHours = 2)) }.body<PlanDetail>().plan.id
+        people.drop(1).forEach { (t, _) -> c.post("/api/plans/$id/join") { bearerAuth(t) } }
+        clock.now = clock.now.plus(Duration.ofHours(3))
+        val came = people.dropLast(1)
+        came.forEach { (t, me) -> c.checkIn(t, id, came.map { it.second } - me) }
+        clock.now = clock.now.plus(Duration.ofDays(8))
+        services.plans!!.settle()
+
+        // Four plans open, some picked: he joins one that was and one that wasn't.
+        val open = listOf("running" to 40L, "books" to 45L, "chess" to 50L, "museums" to 300L, "karaoke" to 310L).map { (h, at) ->
+            c.post("/api/plans") { bearerAuth(host); json(plan(title = "A plan for $h", hobby = h, inHours = at)) }.body<PlanDetail>().plan.id
+        }
+        val (him, _) = people.last()
+        val listed = c.get("/api/plans") { bearerAuth(him) }.body<List<PlanSummary>>()
+        val pick = listed.first { it.pick }.id
+        c.post("/api/plans/$pick/join") { bearerAuth(him) }
+        c.post("/api/plans/${open.last()}/join") { bearerAuth(him) }
+
+        val g = gates()
+        assertEquals(4, g.activePeople)
+        assertEquals(0.75, g.attendedPerPerson, "three of four came to the one plan")
+        assertEquals(0.75, g.showedUp)
+        assertEquals(listOf(1, 1), listOf(g.plansHeld, g.hosts))
+        assertEquals(1.0, g.busiestHostShare)
+        assertEquals(2 to 0.5, g.sparkGroups to g.sparksHosted, "pottery was hosted, chess was not, within a week")
+        assertEquals(2 to 0.5, g.joinsWithPicks to g.joinedAPick)
+        assertEquals(HttpStatusCode.Unauthorized, c.get("/api/admin/gates") { bearerAuth(host) }.status)
+    }
+
+    @Test
     fun android_can_check_which_app_may_open_shared_links() {
         val print = List(32) { "AB" }.joinToString(":")
         assertEquals("[]", assetLinks(emptyList()))

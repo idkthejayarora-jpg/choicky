@@ -11,7 +11,7 @@ two sets of server settings and a name.
 "Every aspect perfect" isn't a bar anything can clear, and chasing it would keep you
 from the one thing you can't know from here: whether people in one city turn up to
 plans. So this plan swaps it for gates. Each stage has numbers that say go, wait or
-stop, decided before you see the results.
+stop, decided before you see the results, and the admin console's first page counts them.
 
 The strongest case against launching soon is density, not quality. In a simulated
 city of 300 people, everyone who fits you both ways is about 73 people, a few
@@ -27,7 +27,7 @@ In this order. The first four block the closed test.
 | # | What | Why it blocks | How |
 |---|---|---|---|
 | 1 | **Paste the signing key again** | Every release so far is signed with a throwaway key, so no install can ever be updated: people must uninstall and lose their place. The `CHOICKY_KEYSTORE_B64` secret holds 51 characters; the real one is about 5,700, so something else was pasted. | Copy the whole contents of `choicky.p12.b64` into the secret (README, *Signing*), run the workflow on `main`, and check the release notes say "permanent key". Keep two copies of the keystore, one offline. |
-| 2 | **Switch on the admin console** and look at it every day | Reports now wait for a person. If nobody opens the console, nobody is moderated, and you've promised 24 hours. | Set `ADMIN_TOKEN` on Railway. |
+| 2 | **Switch on the admin console** and look at it every day | Reports now wait for a person. If nobody opens the console, nobody is moderated, and you've promised 24 hours. | Set `ADMIN_TOKEN` on Railway, if you haven't. I can't see your settings from here. |
 | 3 | **Get a domain, then email** | Without email a forgotten password locks someone out for good, and anyone can sign up as anyone. The domain comes first because the server's address is built into every copy of the app and every shared link. | Buy the domain, point it at Railway, set `CHOICKY_API_URL` in GitHub. Verify it at Resend, then set `RESEND_API_KEY` and `MAIL_FROM` on Railway. |
 | 4 | **Name a Grievance Officer**, and who runs Choicky | India's IT Rules ask for a named person, and the DPDP Act for an identifiable Data Fiduciary. The pages say "the Choicky team" and give a personal Gmail address. | Send me the name and address to use, or edit `grievances.html`, `privacy.html` and `child-safety.html`. |
 | 5 | Turn on database backups, and restore one | One bad day deletes everyone. An untested backup is a guess. | Railway → Postgres → Backups. |
@@ -51,8 +51,8 @@ measured by, had none: a list sorted by date, and an empty page if nobody hosted
 
 | Now built | What it's betting on | Drop it if |
 |---|---|---|
-| **Sparks.** "I'm in" for a hobby nobody hosts; at three, everyone in is told | People want to come far more often than they dare to host | Under half of full sparks become plans in a week. Then suggest a time and place before adding anything |
-| **Picks.** Up to three plans lifted out, with a true reason | "Someone you've met is going" gets people out of the house | Picked plans aren't joined more than the ones just below them |
+| **Sparks.** "I'm in" for a hobby nobody hosts; at three, everyone in is told | People want to come far more often than they dare to host | Under half of full sparks become a plan within a week. Then suggest a time and place before adding anything |
+| **Picks.** Up to three plans lifted out, with a true reason | "Someone you've met is going" gets people out of the house | Under half of the joins made while plans were picked go to a pick. Passing doesn't prove picking caused it, since picks are the plans that suit people anyway; that takes a proper comparison, with more people |
 | **A dealt deck.** No runs of one hobby; every fifth card is someone different | Variety is worth a little accuracy. Measured on made-up cities: repeats fall from about 3 in 10 cards to 0.5, for 3 to 5% off the average score | Likes per card fall |
 | **One true line on a card** | It's a first message already written | Nobody opens with it |
 | **Passes lapse after 45 days; no likes spent on someone who just passed on you** | A small city can't afford for ever | People complain of seeing the same faces |
@@ -136,6 +136,9 @@ website's copy and Play's without uninstalling.
 
 ### Stages, and what lets you pass
 
+The console's *Launch gates* shows most of these for the last 30 days, with how many
+people or plans each is out of. Under about 20 plans, treat them as anecdotes.
+
 | Stage | When | What | Go on if | Stop if |
 |---|---|---|---|---|
 | **0. Ready** | By 3 January | Section 1, items 1 to 6. Install the signed release on three real phones, one a Xiaomi or Vivo | An update installs over it; a reset email arrives; a test report is decided | |
@@ -215,7 +218,8 @@ paying to be seen (it sells the pool to whoever pays); an activity feed.
 - **A real phone.** Everything ran on an emulator with animations off. How swiping feels,
   how fast the glass draws on a ₹10,000 phone, and how the battery fares are unknown.
 - **The live server.** This work isn't deployed. Merging to `main` deploys it and runs
-  three database changes. They only add, but take a backup first.
+  four database changes. They only add, and I rehearsed them on a copy filled by the old
+  version, but take a backup first.
 - **Real email.** The codes are tested against a stand-in, not against Resend.
 - **Real faces.** The design has only been seen with coloured shapes for photos.
 - **Who's calling.** Sign-in is limited to 20 tries a minute per address, taken from a

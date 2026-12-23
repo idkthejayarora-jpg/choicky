@@ -421,4 +421,18 @@ private val MIGRATIONS = listOf(
     );
     CREATE INDEX plan_messages_plan ON plan_messages(plan_id, id)
     """.trimIndent(),
+    // 11: what the launch gates count (AdminStore.gates): whether someone joined a plan that was
+    // picked out for them (null when nothing was), and each time a spark reached a group.
+    """
+    ALTER TABLE plan_members ADD COLUMN picked boolean;
+    CREATE TABLE spark_groups (
+        id bigserial PRIMARY KEY,
+        city text NOT NULL,
+        hobby text NOT NULL,
+        ready_at timestamptz NOT NULL,
+        answered_at timestamptz,
+        plan_id uuid REFERENCES plans(id) ON DELETE SET NULL
+    );
+    CREATE INDEX spark_groups_open ON spark_groups(city, hobby) WHERE answered_at IS NULL
+    """.trimIndent(),
 )

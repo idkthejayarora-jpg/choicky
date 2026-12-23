@@ -465,7 +465,7 @@ function tile(label, value, hint, hero) {
 async function overview(ok) {
   const c = vitals.counts;
   if (!ok || !c) return h("div", { class: "card" }, h("h2", {}, "Nothing to show yet"), h("p", { class: "muted" }, "Numbers appear here once the server has its database."));
-  const [series, br] = await Promise.all([api("/series?days=" + range), api("/breakdowns")]);
+  const [series, br, gates] = await Promise.all([api("/series?days=" + range), api("/breakdowns"), api("/gates")]);
   const pct = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "–");
   const seg = h("div", { class: "seg", role: "group", "aria-label": "Time range" }, [7, 30, 90].map((d) =>
     h("button", { "aria-pressed": String(d === range), onclick: () => { range = d; render(); } }, `Last ${d} days`)));
@@ -480,6 +480,7 @@ async function overview(ok) {
       tile("Verified at plans", nf.format(c.verifiedAttendances), `${nf.format(c.planJoins)} plan joins`),
       tile("Messages today", nf.format(c.messages24h), `${nf.format(c.messages)} in total (contents never shown)`),
       tile("Reports to decide", nf.format(c.reportsOpen), `${nf.format(c.held)} held · ${nf.format(c.suspended)} suspended · ${nf.format(c.reports7d)} new in 7 days`)),
+    gatesCard(gates),
     h("div", { class: "filters" }, seg),
     h("div", { class: "grid" }, chartCard("Sign-ups per day", null, series.signups, "sign-ups", { height: 200 })),
     h("div", { class: "grid g3", style: "margin-top:14px" },
@@ -490,6 +491,26 @@ async function overview(ok) {
       ranks("People by city", br.cities, "profiles"),
       ranks("What people are looking for", br.lookingFor, "profiles"),
       ranks("Top hobbies", br.hobbies, "picks")));
+}
+
+/** The numbers each launch stage is decided on (LAUNCH.md, section 4), beside what they need to be. */
+function gatesCard(g) {
+  const pct = (x) => (x == null ? null : Math.round(x * 100) + "%");
+  // [what, value, target, whether it's met, what it's out of]
+  const rows = [
+    ["Plans attended per active person a month", g.attendedPerPerson?.toFixed(1), "2 or more", g.attendedPerPerson >= 2, `${nf.format(g.activePeople)} active people`],
+    ["Of people on a plan, how many came", pct(g.showedUp), "over 50%", g.showedUp > 0.5, "plans where people said who came"],
+    ["Plans hosted by the busiest host", pct(g.busiestHostShare), "70% or less", g.busiestHostShare <= 0.7, `${nf.format(g.plansHeld)} plans, ${nf.format(g.hosts)} ${g.hosts === 1 ? "host" : "hosts"}`],
+    ["Women among new profiles", pct(g.womenOfNewProfiles), "40% or more", g.womenOfNewProfiles >= 0.4, "last 30 days"],
+    ["Full sparks that became a plan within a week", pct(g.sparksHosted), "50% or more", g.sparksHosted >= 0.5, `${nf.format(g.sparkGroups)} full sparks`],
+    ["Joins that were to a picked plan", pct(g.joinedAPick), "over 50%", g.joinedAPick > 0.5, `${nf.format(g.joinsWithPicks)} joins while some were picked`],
+    ["Reports decided within a day", pct(g.decidedInADay), "100%", g.decidedInADay >= 1, `${nf.format(g.reportsDecided)} decided`],
+  ];
+  return h("div", { class: "card", style: "margin-top:14px" }, h("h2", {}, "Launch gates"),
+    h("div", { class: "sub" }, "The last 30 days, against the numbers in LAUNCH.md. With few people, one plan swings these: read them with what they're out of."),
+    h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, ["Measure", "Now", "Needs", "", "Out of"].map((c) => h("th", {}, c)))),
+      h("tbody", {}, rows.map(([what, value, need, met, of]) => h("tr", {}, h("td", { style: "white-space:normal" }, what), h("td", {}, h("b", {}, value ?? "–")), h("td", { class: "muted" }, need),
+        h("td", {}, value == null ? h("span", { class: "tag" }, "Nothing yet") : h("span", { class: "tag" + (met ? "" : " alert") }, met ? "Met" : "Not yet")), h("td", { class: "muted" }, of)))))));
 }
 
 const peopleState = { q: "", offset: 0, limit: 50 };
