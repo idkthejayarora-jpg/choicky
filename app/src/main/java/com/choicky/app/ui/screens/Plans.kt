@@ -1,5 +1,7 @@
 package com.choicky.app.ui.screens
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +53,7 @@ import com.choicky.app.ui.components.ChipFlow
 import com.choicky.app.ui.components.CountCell
 import com.choicky.app.ui.components.DayStrip
 import com.choicky.app.ui.components.Divider
+import com.choicky.app.ui.components.Emphasized
 import com.choicky.app.ui.components.Empty
 import com.choicky.app.ui.components.Field
 import com.choicky.app.ui.components.Footer
@@ -73,6 +76,7 @@ import com.choicky.app.ui.components.Spinner
 import com.choicky.app.ui.components.TextTabs
 import com.choicky.app.ui.components.TimeDial
 import com.choicky.app.ui.components.clockLabel
+import com.choicky.app.ui.components.glint
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
@@ -126,7 +130,7 @@ fun PlansScreen(social: SocialState, actions: SocialActions, clock: Clock, onOpe
     fun LazyListScope.ideas() {
         if (!all || world == null || ideas.isEmpty()) return
         item(key = "ideas") {
-            Column(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.animateItem().padding(horizontal = 16.dp)) {
                 Header("Nobody's hosting these yet")
                 IdeaList(ideas, world, clock, onIdea)
             }
@@ -145,7 +149,7 @@ fun PlansScreen(social: SocialState, actions: SocialActions, clock: Clock, onOpe
                 return@LazyColumn
             }
             planRows("yours", mine, if (open.isEmpty()) null else "Yours", onOpen)
-            planRows("picked", picks, "For you", onOpen)
+            planRows("picked", picks, "For you", onOpen, below = mine.isNotEmpty())
             if (quiet) ideas()
             planRows("rest", rest, if (mine.isEmpty() && picks.isEmpty()) null else "More in $city", onOpen)
             if (open.isEmpty() && sparks.isEmpty() && (ideas.isEmpty() || !all)) item(key = "none") {
@@ -154,14 +158,14 @@ fun PlansScreen(social: SocialState, actions: SocialActions, clock: Clock, onOpe
                 }
             }
             if (sparks.isNotEmpty()) item(key = "sparks") {
-                Column(Modifier.padding(horizontal = 16.dp)) {
+                Column(Modifier.animateItem().padding(horizontal = 16.dp)) {
                     Header("Could happen")
                     SparkList(sparks, onSet = actions::setSpark, onHost = { onHost(it) })
                     Footer("Three makes a group. People see how many are in, not who.")
                 }
             }
             if (!quiet) ideas()
-            item(key = "end") { Footer("Going to plans you join puts you higher in Discover. Not turning up does the opposite.", Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) }
+            item(key = "end") { Footer("Going to plans you join puts you higher in Discover. Not turning up does the opposite.", Modifier.animateItem().padding(horizontal = 16.dp, vertical = 20.dp)) }
         }
     }
 }
@@ -232,12 +236,12 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, de
                 }
                 Gap(20.dp)
                 val upcoming = !p.cancelled && !p.checkInOpen
-                Group {
+                Group(Modifier.animateContentSize(tween(260, easing = Emphasized))) {
                     if (p.audience == Audience.WOMEN) Cell(p.audience.label, subtitle = "Only women can see or join this plan")
                     Cell(planTime(p.startsAt))
                     val venue = p.venue
                     val inside = p.joined || p.isHost
-                    Cell(venue ?: p.area, subtitle = if (venue != null) "${p.area} · only people going see the venue" else listOfNotNull(p.km?.takeIf { it > 1 }?.let { "$it km from you" }, "You see the venue when you join").joinToString(" · "), divider = venue != null && upcoming || inside)
+                    Cell(venue ?: p.area, Modifier.glint(venue != null), subtitle = if (venue != null) "${p.area} · only people going see the venue" else listOfNotNull(p.km?.takeIf { it > 1 }?.let { "$it km from you" }, "You see the venue when you join").joinToString(" · "), divider = venue != null && upcoming || inside)
                     if (upcoming) PlanActions(p, device)
                     if (inside) Cell("Group chat", chevron = true, divider = false, onClick = onChat)
                 }
@@ -247,7 +251,7 @@ fun PlanDetailScreen(id: String, social: SocialState, actions: SocialActions, de
                 }
                 Header("${p.going} of ${p.capacity} going")
                 if (detail.attendees.isNotEmpty()) {
-                    Group {
+                    Group(Modifier.animateContentSize(tween(260, easing = Emphasized))) {
                         detail.attendees.forEachIndexed { i, a ->
                             val isHost = a.id == p.host.id
                             Cell(
@@ -466,13 +470,19 @@ fun HostPlanScreen(social: SocialState, actions: SocialActions, clock: Clock, on
     }
 }
 
-/** Plans one under the other, on the page itself, under a [name] if they need one. */
-private fun LazyListScope.planRows(key: String, plans: List<PlanSummary>, name: String?, onOpen: (String) -> Unit) {
+/**
+ * Plans one under the other, on the page itself, under a [name] if they need one. What comes or
+ * goes (another kind picked, a plan just put up) does it where it is, and the rest makes room.
+ * The name fades over when it ends up [below] others: sliding there would take it through a row.
+ */
+private fun LazyListScope.planRows(key: String, plans: List<PlanSummary>, name: String?, onOpen: (String) -> Unit, below: Boolean = false) {
     if (plans.isEmpty()) return
-    if (name != null) item(key = key) { Header(name, Modifier.padding(horizontal = 16.dp)) }
+    if (name != null) item(key = if (below) "$key below" else key) { Header(name, Modifier.animateItem(fadeInSpec = tween(180, delayMillis = 120)).padding(horizontal = 16.dp)) }
     itemsIndexed(plans, key = { _, p -> "$key ${p.id}" }) { i, p ->
-        PlanRow(p) { onOpen(p.id) }
-        if (i < plans.lastIndex) Divider(inset = 76.dp)
+        Column(Modifier.animateItem()) {
+            PlanRow(p) { onOpen(p.id) }
+            if (i < plans.lastIndex) Divider(inset = 76.dp)
+        }
     }
 }
 

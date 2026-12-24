@@ -3,12 +3,14 @@ package com.choicky.app.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +41,11 @@ import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -54,6 +61,7 @@ import com.choicky.app.ui.ScreenTime
 import com.choicky.app.ui.ScreenTimeActions
 import com.choicky.app.ui.components.Divider
 import com.choicky.app.ui.components.Emphasized
+import com.choicky.app.ui.components.FromSide
 import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.Glide
 import com.choicky.app.ui.components.Glyph
@@ -66,6 +74,8 @@ import com.choicky.app.ui.components.afterIntro
 import com.choicky.app.ui.components.backdrop
 import com.choicky.app.ui.components.chosen
 import com.choicky.app.ui.components.daylight
+import com.choicky.app.ui.components.drawGapGlyph
+import com.choicky.app.ui.components.pop
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Day
 import com.choicky.app.ui.theme.Palette
@@ -387,11 +397,12 @@ private fun Shell(
             stack.lastOrNull(),
             transitionSpec = {
                 // Going in, the new screen comes over from the right; coming out, it leaves the way
-                // it came. The one behind stays still, so only one thing is ever moving.
+                // it came, solid all the way, so the two are never seen through each other. The one
+                // behind stays still: only one thing is ever moving.
                 if (pushing) {
-                    slideInHorizontally(tween(280, easing = Emphasized)) { it / 3 } + fadeIn(tween(140)) togetherWith fadeOut(tween(1, 280))
+                    slideInHorizontally(tween(300, easing = Emphasized)) { it } togetherWith fadeOut(tween(1, 300))
                 } else {
-                    (fadeIn(tween(1)) togetherWith slideOutHorizontally(tween(220, easing = Glide)) { it / 3 } + fadeOut(tween(160, 40))).apply { targetContentZIndex = -1f }
+                    (fadeIn(tween(1)) togetherWith slideOutHorizontally(tween(240, easing = Glide)) { it }).apply { targetContentZIndex = -1f }
                 }
             },
             label = "nav",
@@ -402,8 +413,11 @@ private fun Shell(
                     null -> Column(Modifier.fillMaxSize().daylight { day.value }) {
                         Box(Modifier.weight(1f).fillMaxWidth().padding(top = insets.top)) {
                             val tabs = rememberSaveableStateHolder()
+                            // A tab comes in from the side it's on in the bar.
+                            val last = remember { arrayOf(tab, tab) }
+                            if (last[1] != tab) { last[0] = last[1]; last[1] = tab }
                             tab.let { shown ->
-                                tabs.SaveableStateProvider(shown.name) {
+                                tabs.SaveableStateProvider(shown.name) { FromSide(last[1].ordinal.compareTo(last[0].ordinal)) {
                                     when (shown) {
                                         Tab.Discover -> DiscoverScreen(
                                             social, actions,
@@ -425,7 +439,7 @@ private fun Shell(
                                             onVerify = { verifying = true },
                                         )
                                     }
-                                }
+                                } }
                             }
                         }
                         TabBar(
@@ -529,27 +543,40 @@ private fun Shell(
 }
 
 /**
- * The tabs, each with its name. The current one takes the light (sky, in Chores). A dot marks a
- * tab with something [waiting], and says what.
+ * The tabs, each with its name. The current one takes the light (sky, in Chores), and the line
+ * over it slides there from the last one. A dot marks a tab with something [waiting], and says what.
  */
 @Composable
 private fun TabBar(current: Tab, waiting: Map<Tab, String>, onSelect: (Tab) -> Unit) {
     val insets = LocalInsets.current
     // The names grow with the phone's text size as far as five of them fit across.
     val style = Ty.caption.copy(fontSize = Ty.caption.fontSize * (1.25f / LocalDensity.current.fontScale).coerceAtMost(1f))
+    val at = animateFloatAsState(current.ordinal.toFloat(), spring(dampingRatio = 0.78f, stiffness = 520f), label = "tab")
+    val day = animateFloatAsState(if (current == Tab.Chores) 1f else 0f, tween(200), label = "light")
     Column(Modifier.fillMaxWidth().afterIntro(), horizontalAlignment = Alignment.CenterHorizontally) {
         Divider()
-        Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = insets.bottom).height(58.dp)) {
+        Row(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(bottom = insets.bottom).height(58.dp).drawBehind {
+                val w = size.width / Tab.entries.size
+                val line = 28.dp.toPx()
+                drawRoundRect(lerp(Palette.Accent, Day.Sky, day.value), Offset(w * (at.value + 0.5f) - line / 2, 0f), Size(line, 2.5.dp.toPx()), CornerRadius(2.dp.toPx()))
+            },
+        ) {
             Tab.entries.forEach { t ->
                 val on = t == current
                 val light = if (t == Tab.Chores) Day.Sky else Palette.Accent
+                val tint = if (on) light else Palette.Label3
                 Column(
                     Modifier.weight(1f).fillMaxHeight().chosen(on).semantics { waiting[t]?.let { stateDescription = it } }.tap(role = Role.Tab) { onSelect(t) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Box {
-                        GlyphIcon(t.glyph, if (on) light else Palette.Label3, size = 22.dp)
+                    Box(Modifier.pop(on, by = 0.2f)) {
+                        if (t == Tab.Chores) {
+                            // The quarter goes home when you do.
+                            val fit = animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 380f), label = "gap")
+                            Canvas(Modifier.size(22.dp)) { drawGapGlyph(tint, fit.value) }
+                        } else GlyphIcon(t.glyph, tint, size = 22.dp)
                         if (t in waiting) Box(Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-2).dp).size(8.dp).clip(CircleShape).background(light))
                     }
                     Gap(4.dp)

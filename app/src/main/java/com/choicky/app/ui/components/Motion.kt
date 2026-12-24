@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.center
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -40,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import com.choicky.app.ui.theme.LocalFonts
 import com.choicky.app.ui.theme.Palette
 import com.choicky.app.ui.theme.Ty
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -214,4 +218,46 @@ fun Modifier.afterIntro(): Modifier {
 @Composable
 fun Wordmark(modifier: Modifier = Modifier) {
     Text("Choicky", style = Ty.largeTitle.copy(fontFamily = LocalFonts.current.display, fontWeight = FontWeight.Normal, fontSize = 56.sp, lineHeight = 60.sp), color = Palette.Label, modifier = modifier)
+}
+
+/** Swells and settles when it's switched [on]. Still, when it was on already. */
+@Composable
+fun Modifier.pop(on: Boolean, by: Float = 0.07f): Modifier {
+    val p = remember { Animatable(1f) }
+    val was = remember { booleanArrayOf(on) }
+    LaunchedEffect(on) {
+        if (on && !was[0]) {
+            p.snapTo(0f)
+            p.animateTo(1f, tween(300, easing = LinearEasing))
+        }
+        was[0] = on
+    }
+    return graphicsLayer {
+        val s = 1f + by * sin(p.value * PI.toFloat())
+        scaleX = s
+        scaleY = s
+    }
+}
+
+/** Lights up for a moment when [now] comes true in front of you: the place, once you're let in. [new] is for something that wasn't there at all until then. */
+@Composable
+fun Modifier.glint(now: Boolean, new: Boolean = false, color: Color = LocalLight.current): Modifier {
+    val p = remember { Animatable(0f) }
+    val was = remember { booleanArrayOf(now && !new) }
+    LaunchedEffect(now) {
+        if (now && !was[0]) {
+            p.snapTo(1f)
+            p.animateTo(0f, tween(1100, easing = FastOutSlowInEasing))
+        }
+        was[0] = now
+    }
+    return drawBehind { if (p.value > 0f) drawRect(color, alpha = 0.32f * p.value) }
+}
+
+/** What's in it comes in from the side it lives on: [from] is -1 for the left, 1 for the right, 0 for not at all. */
+@Composable
+fun FromSide(from: Int, content: @Composable () -> Unit) {
+    val p = remember { Animatable(if (from == 0) 0f else 1f) }
+    LaunchedEffect(Unit) { p.animateTo(0f, tween(240, easing = Emphasized)) }
+    Box(Modifier.fillMaxSize().graphicsLayer { translationX = from * 28.dp.toPx() * p.value; alpha = 1f - 0.4f * p.value }) { content() }
 }

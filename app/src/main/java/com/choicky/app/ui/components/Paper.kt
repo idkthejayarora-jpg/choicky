@@ -1,6 +1,7 @@
 package com.choicky.app.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -28,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -203,4 +205,21 @@ fun Stamped(text: String, modifier: Modifier = Modifier, slam: Boolean = true, c
 @Composable
 fun Tally(text: String, modifier: Modifier = Modifier) {
     Text(text, style = Ty.footnote.copy(fontWeight = FontWeight.SemiBold), color = Color.White, maxLines = 1, modifier = modifier.clip(RoundedCornerShape(7.dp)).background(Day.Stamp).padding(horizontal = 9.dp, vertical = 5.dp))
+}
+
+/** Fed out like a token from a machine: down from above, a touch crooked, then straight. [play] false and it's simply there. */
+@Composable
+fun Modifier.feed(index: Int = 0, play: Boolean = true): Modifier {
+    val p = remember { Animatable(if (play && index < 5) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (p.value >= 1f) return@LaunchedEffect
+        delay(55L * index)
+        p.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 320f))
+    }
+    return graphicsLayer {
+        val k = p.value
+        alpha = (k * 2f).coerceIn(0f, 1f)
+        translationY = (k - 1f) * 46.dp.toPx()
+        rotationZ = (1f - k) * (if (index % 2 == 0) -2.2f else 1.8f)
+    }
 }

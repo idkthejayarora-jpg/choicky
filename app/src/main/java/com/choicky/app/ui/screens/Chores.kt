@@ -1,6 +1,8 @@
 package com.choicky.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +54,7 @@ import com.choicky.app.ui.components.Chip
 import com.choicky.app.ui.components.CountCell
 import com.choicky.app.ui.components.Daylit
 import com.choicky.app.ui.components.Dial
+import com.choicky.app.ui.components.Emphasized
 import com.choicky.app.ui.components.Empty
 import com.choicky.app.ui.components.Field
 import com.choicky.app.ui.components.Footer
@@ -80,6 +83,8 @@ import com.choicky.app.ui.components.chosen
 import com.choicky.app.ui.components.clockLabel
 import com.choicky.app.ui.components.controlFill
 import com.choicky.app.ui.components.daylight
+import com.choicky.app.ui.components.feed
+import com.choicky.app.ui.components.glint
 import com.choicky.app.ui.components.groupFill
 import com.choicky.app.ui.components.pressable
 import com.choicky.app.ui.components.tap
@@ -190,6 +195,13 @@ fun ChoresScreen(social: SocialState, actions: SocialActions, clock: Clock, onOp
         }
     }
     val (open, mine) = social.chores
+    // The slips come out of the machine the first time you look, and are simply there after that.
+    var fed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(social.choresLoaded) {
+        if (!social.choresLoaded) return@LaunchedEffect
+        delay(900)
+        fed = true
+    }
     Daylit {
         Column(Modifier.fillMaxSize()) {
             LargeTitle("Chores") {
@@ -205,16 +217,16 @@ fun ChoresScreen(social: SocialState, actions: SocialActions, clock: Clock, onOp
                     item(key = "wait") { Box(Modifier.fillMaxWidth().padding(vertical = 72.dp), contentAlignment = Alignment.Center) { Spinner(color = Day.Sky) } }
                     return@LazyColumn
                 }
-                slips("mine", mine, clock, onOpen)
-                if (open.isNotEmpty() && mine.isNotEmpty()) item(key = "up") { Header("More near you", Modifier.padding(horizontal = 16.dp)) }
-                slips("open", open, clock, onOpen)
+                slips("mine", mine, clock, !fed, 0, onOpen)
+                if (open.isNotEmpty() && mine.isNotEmpty()) item(key = "up") { Header("More near you", Modifier.animateItem().padding(horizontal = 16.dp)) }
+                slips("open", open, clock, !fed, mine.size, onOpen)
                 if (open.isEmpty()) item(key = "none") {
                     Empty(if (mine.isEmpty()) "Nothing up right now" else "Nothing else up right now", "Got fifteen minutes to kill today or tomorrow? Put it up.") {
                         Button("Post one", style = ButtonStyle.Daylight) { onPost(null) }
                     }
                 }
                 item(key = "end") {
-                    Column(Modifier.padding(horizontal = 16.dp)) {
+                    Column(Modifier.animateItem().padding(horizontal = 16.dp)) {
                         if (world != null) {
                             Gap(8.dp)
                             TrainCell(social.commutes, onTrains)
@@ -474,6 +486,10 @@ fun ChoreScreen(
                 val inside = hosting || c.status == ChoreStatus.IN
                 val started = c.gone(clock) > 0f
                 val others = detail.people.filter { it.id != social.me?.userId }
+                // Whether you were waiting to be let in, so the yes and the place can land when they come.
+                val waited = remember(id) { booleanArrayOf(false) }
+                val there = remember(id) { others.mapTo(HashSet()) { it.id } }
+                if (!inside) waited[0] = true
                 Page(Modifier.weight(1f)) {
                     Gap(4.dp)
                     ChoreSlip(c, clock, slam = true)
@@ -493,7 +509,7 @@ fun ChoreScreen(
                         Gap(16.dp)
                         Group {
                             val now = c.gone(clock) < 1f
-                            Cell(venue, subtitle = if (hosting) "${c.area} · only people you've said yes to see this" else c.area, divider = now || c.going > 1)
+                            Cell(venue, Modifier.glint(true, new = waited[0]), subtitle = if (hosting) "${c.area} · only people you've said yes to see this" else c.area, divider = now || c.going > 1)
                             if (now) {
                                 val place = listOf(venue, c.area, social.me?.profile?.city?.let(::cityName)).filterNotNull().joinToString(", ")
                                 ActionCell(Glyph.Location, "Directions") { device.openMaps(place) }
@@ -506,7 +522,8 @@ fun ChoreScreen(
                         }
                     }
 
-                    if (hosting && !started) {
+                    // Once answered, it closes up, and whoever you said yes to lights up below.
+                    if (hosting && !started) Column(Modifier.animateContentSize(tween(260, easing = Emphasized))) {
                         detail.requests.forEach { r ->
                             key(r.who.id) {
                                 Gap(12.dp)
@@ -514,14 +531,14 @@ fun ChoreScreen(
                             }
                         }
                         if (detail.requests.isNotEmpty()) Footer("A no isn't announced. They see that you're sorted.")
-                        else if (c.going < c.capacity) Footer("Nobody's asked yet. We'll tell you the moment someone does.")
+                        else if (c.going < c.capacity) Footer(if (others.isEmpty()) "Nobody's asked yet. We'll tell you the moment someone does." else "There's room for ${c.capacity - c.going} more. We'll tell you if someone asks.")
                     }
 
                     if (inside && others.isNotEmpty() && !c.afterOpen) {
                         Gap(12.dp)
                         Group {
                             others.forEachIndexed { i, p ->
-                                Cell(p.name, subtitle = if (p.id == c.host.id) "Posted it" else "Coming", leading = { Avatar(p.photo, p.name, 40.dp) }, divider = i < others.lastIndex, onClick = { onPerson(p.id) }) {
+                                Cell(p.name, Modifier.glint(true, new = hosting && p.id !in there), subtitle = if (p.id == c.host.id) "Posted it" else "Coming", leading = { Avatar(p.photo, p.name, 40.dp) }, divider = i < others.lastIndex, onClick = { onPerson(p.id) }) {
                                     if (hosting && !started) BarButton("Remove", color = Palette.Red) { removing = p }
                                 }
                             }
@@ -659,8 +676,8 @@ private fun HowItWent(detail: ChoreDetail, social: SocialState, actions: SocialA
     Footer("In danger now? Call 112.")
 }
 
-private fun LazyListScope.slips(key: String, chores: List<Chore>, clock: Clock, onOpen: (String) -> Unit) =
-    items(chores, key = { "$key ${it.id}" }) { c -> ChoreSlip(c, clock, Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) { onOpen(c.id) } }
+private fun LazyListScope.slips(key: String, chores: List<Chore>, clock: Clock, play: Boolean, before: Int, onOpen: (String) -> Unit) =
+    itemsIndexed(chores, key = { _, c -> "$key ${c.id}" }) { i, c -> ChoreSlip(c, clock, Modifier.animateItem().feed(before + i, play).padding(horizontal = 16.dp).padding(bottom = 12.dp)) { onOpen(c.id) } }
 
 /** The kinds of chore in a line; with one [chosen], the rest step back. */
 @Composable

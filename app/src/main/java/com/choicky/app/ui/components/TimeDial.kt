@@ -1,6 +1,7 @@
 package com.choicky.app.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -28,15 +29,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -45,8 +49,8 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -108,15 +112,23 @@ fun TimeDial(
     val scope = rememberCoroutineScope()
     var held by remember { mutableStateOf<Grip?>(null) }
     // Angles, not times, so a tap across the face goes the short way there.
-    val hour = remember { Animatable(minutes / 2f) }
-    val minute = remember { Animatable(minutes * 6f) }
-    val span = remember { Animatable(length.toFloat()) }
+    // The first time, the hand comes round to the time: it's a clock, and it turns.
+    var wound by rememberSaveable { mutableStateOf(false) }
+    val back = if (wound) 0f else 80f
+    val hour = remember { Animatable(minutes / 2f - back) }
+    val minute = remember { Animatable(minutes * 6f - back * 1.5f) }
+    val span = remember { Animatable(if (wound) length.toFloat() else 0f) }
     LaunchedEffect(minutes, held) {
         if (held == Grip.Hand) return@LaunchedEffect
-        launch { minute.animateTo(minute.value + ClockFace.turn(minute.value, minutes * 6f), spring(dampingRatio = 0.85f, stiffness = 420f)) }
-        hour.animateTo(hour.value + ClockFace.turn(hour.value, minutes / 2f), spring(dampingRatio = 0.85f, stiffness = 420f))
+        val settle = if (wound) spring<Float>(dampingRatio = 0.85f, stiffness = 420f) else spring(dampingRatio = 0.72f, stiffness = 90f)
+        wound = true
+        launch { minute.animateTo(minute.value + ClockFace.turn(minute.value, minutes * 6f), settle) }
+        hour.animateTo(hour.value + ClockFace.turn(hour.value, minutes / 2f), settle)
     }
-    LaunchedEffect(length, held) { if (held != Grip.Length) span.animateTo(length.toFloat(), spring(dampingRatio = 0.85f, stiffness = 420f)) }
+    // It fills your finger while you have hold of it.
+    val grab = animateFloatAsState(if (held == Grip.Hand) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 600f), label = "grab")
+    val pinch = animateFloatAsState(if (held == Grip.Length) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = 600f), label = "pinch")
+    LaunchedEffect(length, held) { if (held != Grip.Length) span.animateTo(length.toFloat(), spring(dampingRatio = 0.8f, stiffness = if (span.value == 0f) 110f else 420f)) }
 
     val now by rememberUpdatedState(minutes)
     val long by rememberUpdatedState(length)
@@ -215,12 +227,14 @@ fun TimeDial(
                 val knob = center + direction(hour.value) * (HOURS * s)
                 val inner = if (lengths.isEmpty()) 64f else MINUTES + 9f
                 drawLine(light, center + direction(hour.value) * (inner * s), knob, 2.5f * s)
-                drawCircle(light, KNOB * s, knob)
+                drawCircle(light, KNOB * (1f + 0.16f * grab.value) * s, knob)
                 numbers.forEachIndexed { h, t ->
                     val at = center + direction(h * 30f) * (HOURS * s)
                     val under = (at - knob).getDistance() < (KNOB - 3f) * s
                     val color = if (under) Palette.OnAccent else if (ClockFace.open(h, minutes, from, to)) Palette.Label else Palette.Label4
-                    drawText(t, color, at - Offset(t.size.width / 2f, t.size.height / 2f))
+                    // The hours swell as the hand goes by.
+                    val near = (1f - (at - knob).getDistance() / (46f * s)).coerceIn(0f, 1f)
+                    scale(1f + 0.24f * near, at) { drawText(t, color, at - Offset(t.size.width / 2f, t.size.height / 2f)) }
                 }
                 if (lengths.isNotEmpty()) {
                     val r = MINUTES * s
@@ -229,7 +243,7 @@ fun TimeDial(
                     drawArc(light, minute.value % 360f - 90f, span.value * 6f, false, box, Size(r * 2, r * 2), style = Stroke(8f * s, cap = StrokeCap.Round))
                     val end = center + direction(minute.value + span.value * 6f) * r
                     drawCircle(face, (HANDLE + 3f) * s, end)
-                    drawCircle(light, HANDLE * s, end)
+                    drawCircle(light, HANDLE * (1f + 0.25f * pinch.value) * s, end)
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

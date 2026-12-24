@@ -435,7 +435,7 @@ fun Switch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = M
 fun Check(checked: Boolean, modifier: Modifier = Modifier) {
     val light = LocalLight.current
     Box(
-        modifier.semantics { stateDescription = if (checked) "Ticked" else "Not ticked" }.size(24.dp).clip(CircleShape)
+        modifier.semantics { stateDescription = if (checked) "Ticked" else "Not ticked" }.size(24.dp).pop(checked, by = 0.22f).clip(CircleShape)
             .then(if (checked) Modifier.background(light) else Modifier.border(1.5.dp, Palette.Label3, CircleShape)),
         contentAlignment = Alignment.Center,
     ) { if (checked) GlyphIcon(Glyph.Check, Palette.OnAccent, size = 13.dp) }
@@ -449,6 +449,7 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, enabled
     Box(
         modifier
             .heightIn(min = 40.dp)
+            .pop(selected)
             .clip(Shapes.Thumb)
             .background(if (selected) LocalLight.current else fill)
             .then(if (onClick != null) Modifier.chosen(selected).pressable(enabled = enabled, haptic = true, onClick = onClick) else Modifier)

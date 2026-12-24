@@ -48,10 +48,27 @@ the light on what you can do.
 | **Headings** | Only where a screen has two lists that would be confused. A list that explains itself has no name, and a form's rows carry their own. Never small spaced-out capitals |
 | **Choosing** | A time is set on a clock, a day on a calendar, a number with minus and plus. One of a few is a row that opens. Chips are only for many small things: hobbies, parts of town |
 | **Words** | One line of explanation at most, and only if someone would go wrong without it |
-| **Motion** | Nothing moves by itself. Things you touch answer in under a fifth of a second, a new screen comes over in about a quarter. Lists don't arrive one by one |
+| **Motion** | Says what just happened, once, and stops. Nothing loops, and nothing fades up just because it's there. See below |
 
 Four moments are allowed to be seen, and none of them makes anyone wait: the opening (under a
 second), a match, a yes stamped on a chore, and the introduction to Chores.
+
+**What moves, and what it says:**
+
+| | |
+|---|---|
+| The map lights up from where you are, outwards | This is your city, and here's what's on in it. The first time only |
+| The clock's hand comes round to the time, and the hours swell as it goes by | It's a clock, and it turns. The first time only |
+| Chores' slips feed out like tokens from a machine | They're slips, one for each. The first time only |
+| The line over the tabs slides; a tab comes in from the side it's on | Where you went |
+| A new screen slides over, solid, and leaves the way it came | It's on top of the last one |
+| The heart grows as you pull a card towards it, and sends out a ring | Your like left |
+| The place lights up when you're let in, and so does the person you said yes to | This is what you were waiting for |
+| "You're in" is stamped on the slip | A yes |
+| Two photos meet, a ring is drawn round each, and light comes through where they overlap | A match, told with the logo |
+
+Things you touch answer in under a fifth of a second. Nobody waits for any of it: the words and
+buttons are there from the start. With animations off in the phone's settings, it's simply done.
 
 **For anyone drawing here:** whatever moves is read while drawing (`graphicsLayer { }`,
 `drawBehind { }`), never while composing. The kit is `ui/components/Kit.kt`; the clock and the

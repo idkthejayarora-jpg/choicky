@@ -1,6 +1,7 @@
 package com.choicky.app.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +25,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -59,7 +62,9 @@ import com.choicky.core.social.Worlds
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.sin
 
 /*
  * The city, drawn flat: a dark room, water a shade cooler, the
@@ -160,6 +165,21 @@ fun CityMap(
     var fit by remember { mutableFloatStateOf(1f) }
     val pick by rememberUpdatedState(onSelect)
 
+    // The first time it's seen, the light comes up from where you are and spreads over the city.
+    var seen by rememberSaveable(city) { mutableStateOf(false) }
+    val wave = remember(city) { Animatable(if (seen) 1f else 0f) }
+    LaunchedEffect(city) {
+        seen = true
+        wave.animateTo(1f, tween(1100, easing = LinearEasing))
+    }
+    val source = start ?: sheet.spots[mine.firstOrNull()] ?: sheet.spots[pulse.values.maxByOrNull { it.people }?.area] ?: sheet.frame.center
+    val mark = remember(city) { Animatable(1f) }
+    LaunchedEffect(selected) {
+        if (selected == null) return@LaunchedEffect
+        mark.snapTo(0f)
+        mark.animateTo(1f, tween(420, easing = Emphasized))
+    }
+
     // Glides to what's chosen, and back out to the whole city when nothing is.
     LaunchedEffect(city, selected) {
         if (start != null) return@LaunchedEffect
@@ -205,34 +225,45 @@ fun CityMap(
             if (scale <= 0f) return@Canvas
             drawImage(ground.picture(IntSize(ceil(size.width).toInt(), ceil(size.height).toInt()), this, centre, middle, scale))
             fun screen(id: String) = centre + (sheet.spots.getValue(id) - middle) * scale
-            sheet.areas.forEach { a -> light(screen(a.id), pulse[a.id], a.id in mine, a.id == selected, zoom) }
-            if (labels) nameAreas(sheet.areas, ::screen, ::name, pulse, mine, selected, zoom, if (credit) Size(200.dp.toPx() * fontScale, 24.dp.toPx() * fontScale) else Size.Zero)
+            // How far there is to spread is what's on screen, so a corner of the map takes as long as all of it.
+            val far = hypot(size.width, size.height) * 0.6f / scale
+            fun lit(id: String) = if (wave.value >= 1f) 1f else ((wave.value * 1.35f - (sheet.spots.getValue(id) - source).getDistance() / far) / 0.35f).coerceIn(0f, 1f)
+            sheet.areas.forEach { a -> light(screen(a.id), pulse[a.id], a.id in mine, if (a.id == selected) mark.value else 0f, zoom, lit(a.id)) }
+            val told = ((wave.value - 0.45f) / 0.55f).coerceIn(0f, 1f)
+            if (labels && told > 0f) nameAreas(sheet.areas, ::screen, ::name, pulse, mine, selected, zoom, if (credit) Size(200.dp.toPx() * fontScale, 24.dp.toPx() * fontScale) else Size.Zero, told)
         }
         if (credit) Text("© OpenStreetMap contributors", style = Ty.caption.copy(fontSize = 9.sp), color = Palette.Label3, modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = 10.dp, vertical = 5.dp))
     }
 }
 
-/** One neighbourhood's point of light. Flat circles: a gradient for each of sixty places, every frame, is what a cheap phone chokes on. */
-private fun DrawScope.light(at: Offset, p: AreaPulse?, mine: Boolean, chosen: Boolean, zoom: Float) {
-    if (at.x < -60f || at.y < -60f || at.x > size.width + 60f || at.y > size.height + 60f) return
-    val grow = 1f + (zoom - 1f) * 0.12f
+/**
+ * One neighbourhood's point of light, [lit] so far (0 to 1) as the light spreads over the map.
+ * Flat circles: a gradient for each of sixty places, every frame, is what a cheap phone chokes on.
+ */
+private fun DrawScope.light(at: Offset, p: AreaPulse?, mine: Boolean, chosen: Float, zoom: Float, lit: Float) {
+    if (lit <= 0f || at.x < -60f || at.y < -60f || at.x > size.width + 60f || at.y > size.height + 60f) return
+    // Comes on a touch bigger than it stays.
+    val grow = (1f + (zoom - 1f) * 0.12f) * (lit + 0.55f * sin(lit * PI.toFloat()))
     val plans = p?.plans ?: 0
     val chores = p?.chores ?: 0
+    // Somewhere with something on answers with a ring, as the light gets to it.
+    if (lit < 1f && plans + chores > 0) drawCircle((if (plans > 0) Palette.Accent else Day.Sky).copy(alpha = 0.7f * (1f - lit)), (6f + 26f * lit).dp.toPx(), at, style = Stroke(1.5.dp.toPx()))
     // People around: warmth, not a number.
-    if (p != null && p.people > 0) drawCircle(Palette.Accent.copy(alpha = 0.10f), (8f + min(p.people, 60) * 0.16f).dp.toPx() * grow, at)
-    if (plans > 0) drawCircle(Palette.Accent.copy(alpha = 0.28f), (6f + min(plans, 6) * 0.9f).dp.toPx() * grow, at)
+    if (p != null && p.people > 0) drawCircle(Palette.Accent.copy(alpha = 0.10f * lit), (8f + min(p.people, 60) * 0.16f).dp.toPx() * grow, at)
+    if (plans > 0) drawCircle(Palette.Accent.copy(alpha = 0.28f * lit), (6f + min(plans, 6) * 0.9f).dp.toPx() * grow, at)
     val dot = (if (plans > 0) 3.8f else 2f).dp.toPx() * grow
     drawCircle(if (plans > 0) Palette.Glow else if (chores > 0) Day.Sky else Palette.Label.copy(alpha = 0.5f), if (chores > 0 && plans == 0) dot * 1.6f else dot, at)
     if (chores > 0) {
         val r = 7.dp.toPx() * grow
-        drawArc(Day.Sky, -85f, 80f, false, at - Offset(r, r), Size(r * 2, r * 2), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        drawArc(Day.Sky, -85f, 80f * lit, false, at - Offset(r, r), Size(r * 2, r * 2), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
     }
     if (mine) drawCircle(Palette.Accent, 6.5.dp.toPx() * grow, at, style = Stroke(1.5.dp.toPx()))
-    if (chosen) drawCircle(Palette.Label, 15.dp.toPx(), at, style = Stroke(2.dp.toPx()))
+    // Closes in on the place you chose.
+    if (chosen > 0f) drawCircle(Palette.Label.copy(alpha = chosen), (15f + 26f * (1f - chosen)).dp.toPx(), at, style = Stroke(2.dp.toPx()))
 }
 
 /** As many names as fit without touching: what's chosen, yours, what's on, then the rest. */
-private fun DrawScope.nameAreas(areas: List<Area>, screen: (String) -> Offset, name: (Area) -> TextLayoutResult, pulse: Map<String, AreaPulse>, mine: Collection<String>, selected: String?, zoom: Float, credit: Size) {
+private fun DrawScope.nameAreas(areas: List<Area>, screen: (String) -> Offset, name: (Area) -> TextLayoutResult, pulse: Map<String, AreaPulse>, mine: Collection<String>, selected: String?, zoom: Float, credit: Size, told: Float) {
     val taken = ArrayList<Rect>()
     if (credit != Size.Zero) taken += Rect(Offset(size.width - credit.width, size.height - credit.height), credit)
     val gap = 3.dp.toPx()
@@ -256,6 +287,6 @@ private fun DrawScope.nameAreas(areas: List<Area>, screen: (String) -> Offset, n
                 r.left >= 0 && r.top >= 0 && r.right <= size.width && r.bottom <= size.height && taken.none { it.overlaps(r) } && dots.none { (id, d) -> id != a.id && d.overlaps(r) }
             } ?: continue
         taken += Rect(spot, Size(w, h)).inflate(gap)
-        drawText(t, if (a.id == selected || a.id in mine) Palette.Label else Palette.Label2, spot)
+        drawText(t, if (a.id == selected || a.id in mine) Palette.Label else Palette.Label2, spot, alpha = if (told >= 1f) Float.NaN else told)
     }
 }

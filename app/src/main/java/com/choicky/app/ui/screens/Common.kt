@@ -53,6 +53,7 @@ import com.choicky.app.ui.components.Spinner
 import com.choicky.app.ui.components.TextTabs
 import com.choicky.app.ui.components.chosen
 import com.choicky.app.ui.components.groupFill
+import com.choicky.app.ui.components.pop
 import com.choicky.app.ui.components.pressable
 import com.choicky.app.ui.components.tap
 import com.choicky.app.ui.theme.Palette
@@ -260,7 +261,7 @@ fun HobbyPicker(selected: List<String>, onChange: (List<String>) -> Unit, modifi
 @Composable
 private fun HobbyTile(name: String, on: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.chosen(on).heightIn(min = 52.dp).clip(Shapes.Thumb).background(if (on) Palette.Accent else groupFill)
+        modifier.chosen(on).heightIn(min = 52.dp).pop(on, by = 0.05f).clip(Shapes.Thumb).background(if (on) Palette.Accent else groupFill)
             .pressable(enabled = enabled, haptic = true, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

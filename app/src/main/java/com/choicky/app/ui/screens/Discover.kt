@@ -5,6 +5,7 @@ import androidx.compose.animation.core.AnimationVector2D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -30,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -43,10 +45,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -68,6 +72,7 @@ import com.choicky.app.ui.components.Button
 import com.choicky.app.ui.components.ButtonStyle
 import com.choicky.app.ui.components.Cell
 import com.choicky.app.ui.components.Check
+import com.choicky.app.ui.components.Emphasized
 import com.choicky.app.ui.components.Empty
 import com.choicky.app.ui.components.Gap
 import com.choicky.app.ui.components.Glyph
@@ -112,6 +117,9 @@ private class DeckState(val scope: CoroutineScope) {
     val leaving = mutableStateListOf<Leaving>()
     var handoff by mutableFloatStateOf(1f)
 
+    /** How far the top card has been dragged, -1 (pass) to 1 (like); the buttons under it answer. */
+    var pull by mutableStateOf<() -> Float>({ 0f })
+
     /** The card last passed: if it's on top again it was taken back, and comes in from where it left. */
     var lastPassed: String? = null
 }
@@ -136,6 +144,7 @@ fun DiscoverScreen(
     val deck = remember { DeckState(scope) }
     // Set by the deck; lets the buttons throw the top card the same way a drag does.
     var throwTop by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    var liked by remember { mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
         LargeTitle("Discover") { RoundButton(Glyph.Sliders, background = Color.Transparent, iconSize = 22.dp, description = "Filters", onClick = onFilters) }
@@ -156,6 +165,7 @@ fun DiscoverScreen(
                     canLike = social.likesLeft > 0,
                     returned = social.deck.firstOrNull()?.id?.let { it == deck.lastPassed } == true,
                     onSwipe = { card, like ->
+                        if (like) liked++
                         deck.lastPassed = if (like) null else card.id
                         actions.swipe(card.id, like)
                     },
@@ -180,10 +190,10 @@ fun DiscoverScreen(
                 onClick = actions::rewind,
             )
             HGap(18.dp)
-            RoundButton(Glyph.Close, size = 60.dp, tint = Palette.Label, iconSize = 22.dp, description = "Pass") { throwTop?.invoke(false) }
+            RoundButton(Glyph.Close, Modifier.graphicsLayer { val a = (-deck.pull()).coerceIn(0f, 1f); scaleX = 1f + 0.22f * a; scaleY = 1f + 0.22f * a }, size = 60.dp, tint = Palette.Label, iconSize = 22.dp, description = "Pass") { throwTop?.invoke(false) }
             HGap(30.dp)
             val canLike = social.likesLeft > 0
-            RoundButton(Glyph.HeartFilled, size = 60.dp, background = if (canLike) Palette.Accent else Palette.Surface2, tint = Palette.OnAccent, iconSize = 26.dp, enabled = canLike, description = "Like") { throwTop?.invoke(true) }
+            RoundButton(Glyph.HeartFilled, Modifier.beat(liked).graphicsLayer { val a = deck.pull().coerceIn(0f, 1f); scaleX = 1f + 0.22f * a; scaleY = 1f + 0.22f * a }, size = 60.dp, background = if (canLike) Palette.Accent else Palette.Surface2, tint = Palette.OnAccent, iconSize = 26.dp, enabled = canLike, description = "Like") { throwTop?.invoke(true) }
             // As wide as the take-back button and its gap, so pass and like stay centred.
             HGap(56.dp)
         }
@@ -226,6 +236,7 @@ private fun Deck(
         Prefetch(cards.take(4).flatMap { it.photos.take(2) }, widthPx.toInt())
 
         val canLikeNow by rememberUpdatedState(canLike)
+        SideEffect { state.pull = { (offset.value.x / threshold).coerceIn(-1f, 1f) } }
 
         fun fling(card: PublicProfile, like: Boolean, velocity: Offset) {
             val from = offset.value
@@ -563,4 +574,16 @@ private fun HobbiesBlock(p: PublicProfile) {
             Text(rest.joinToString(", ") { hobbyName(it) }, style = Ty.body, color = Palette.Label)
         }
     }
+}
+
+/** A like leaving the button: one ring, going out. */
+@Composable
+private fun Modifier.beat(likes: Int): Modifier {
+    val p = remember { Animatable(1f) }
+    LaunchedEffect(likes) {
+        if (likes == 0) return@LaunchedEffect
+        p.snapTo(0f)
+        p.animateTo(1f, tween(480, easing = Emphasized))
+    }
+    return drawBehind { if (p.value < 1f) drawCircle(Palette.Accent.copy(alpha = 0.8f * (1f - p.value)), 30.dp.toPx() * (1f + 0.75f * p.value), style = Stroke(3.dp.toPx() * (1f - p.value) + 1f)) }
 }

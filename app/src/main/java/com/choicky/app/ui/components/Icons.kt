@@ -157,11 +157,7 @@ fun DrawScope.drawGlyph(glyph: Glyph, color: Color) {
             drawPath(path { m(0.38f, 0.17f); l(0.18f, 0.36f); l(0.38f, 0.55f) }, color, style = Stroke(w * 1.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         Glyph.Gap -> {
-            val r = 0.33f * s
-            fun ring(from: Float, sweep: Float, at: Offset, stroke: Stroke) =
-                drawArc(color, from, sweep, false, Offset(at.x - r, at.y - r), Size(r * 2, r * 2), style = stroke)
-            ring(4f, 262f, p(0.46f, 0.54f), line)
-            ring(-84f, 78f, p(0.55f, 0.45f), bold)
+            drawGapGlyph(color, 0f)
         }
         Glyph.Cup -> {
             drawPath(path { m(0.18f, 0.4f); l(0.68f, 0.4f); l(0.68f, 0.6f); c(0.68f, 0.76f, 0.58f, 0.84f, 0.43f, 0.84f); c(0.28f, 0.84f, 0.18f, 0.76f, 0.18f, 0.6f); close() }, color, style = line)
@@ -234,4 +230,15 @@ fun DrawScope.drawGlyph(glyph: Glyph, color: Color) {
             drawPath(path { m(0.72f, 0.58f); c(0.82f, 0.62f, 0.88f, 0.7f, 0.9f, 0.84f) }, color, style = line)
         }
     }
+}
+
+/** Chores' icon: an hour with a quarter lifted out of it. [fit] 1 puts the quarter home. */
+fun DrawScope.drawGapGlyph(color: Color, fit: Float) {
+    val s = size.minDimension
+    val r = 0.33f * s
+    val apart = 1f - fit
+    fun ring(from: Float, sweep: Float, x: Float, y: Float, width: Float) =
+        drawArc(color, from, sweep, false, Offset(x * s - r, y * s - r), Size(r * 2, r * 2), style = Stroke(width, cap = StrokeCap.Round))
+    ring(4f, 262f, 0.5f - 0.04f * apart, 0.5f + 0.04f * apart, s * 0.085f)
+    ring(-84f, 78f, 0.5f + 0.05f * apart, 0.5f - 0.05f * apart, s * 0.11f)
 }
