@@ -109,6 +109,9 @@ web/site/           the site: four pages (Home, How it works, Safety, Get the ap
 web/pages/make.py   writes the four pages and runs city.py
 web/pages/city.py   reads both cities' maps out of the app's source into city.js
 web/pages/og.js     draws the picture a shared link shows (img/og.jpg)
+web/site/clip/      six clips of the app being used, under five seconds each, as mp4 and
+                    webm. They play once, when you reach them, over the still picture;
+                    with motion turned off or data saving on, the picture is all there is
 web/film/           a 34-second film of an older version of the app, not on the site any
                     more; node web/film/render.js re-renders it
 brand/              the mark: node brand/make.js draws every version of it, for the
@@ -147,7 +150,7 @@ To deploy it:
 **The site.** Drawn like the app ([docs/brand.md](docs/brand.md)): flat, one typeface,
 one accent. The home page opens on the app's own map, and Chores is the app's clock, both
 in `site.js`. It never shows invented people, numbers or stories as if they were real: the
-app screens in `img/app-*.webp` are real, filled with made-up plans, and the footer says so.
+app screens in `img/app-*.webp` and `clip/` are the app's own, filled with made-up plans, and the footer says so.
 Edit `web/pages/make.py` and run `python3 web/pages/make.py web/site` to change the four
 pages. Run it too when the app's areas, train lines or hobbies change.
 

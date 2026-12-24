@@ -4,7 +4,7 @@ city maps they draw. They share one header and footer; the output is ordinary HT
     python3 web/pages/make.py web/site        (needs: pip install qrcode)
 
 The look is the app's (docs/brand.md): flat, one typeface, headings only where they help. What the
-pages say is only what the app does. The screens in img/app-*.webp are the app's own.
+pages say is only what the app does. The screens in img/app-*.webp and clip/ are the app's own.
 """
 import sys
 from pathlib import Path
@@ -57,8 +57,8 @@ def page(path, file, title, desc, body, ld=False, scripts=""):
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
   <link rel="preload" href="/type/instrument_sans_bold.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/site.css?v=5">
-{scripts}  <script src="/site.js?v=5" defer></script>
+  <link rel="stylesheet" href="/site.css?v=6">
+{scripts}  <script src="/site.js?v=6" defer></script>
 {JSONLD if ld else ""}</head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -89,8 +89,13 @@ def page(path, file, title, desc, body, ld=False, scripts=""):
 """)
 
 
-def phone(name, alt, eager=False):
-    return f'<img class="phone" src="/img/app-{name}.webp" alt="{alt}" width="680" height="1472" {"" if eager else "loading=\"lazy\" "}decoding="async">'
+# Screens that play: a few seconds of the app being used (web/site/clip), over the still one.
+CLIPS = {"plans", "hobbies", "area", "host", "came", "asking"}
+
+
+def phone(name, alt):
+    clip = f' data-clip="{name}"' if name in CLIPS else ""
+    return f'<div class="screen"><span class="phone"{clip}><img src="/img/app-{name}.webp?v=2" alt="{alt}" width="680" height="1472" loading="lazy" decoding="async"></span></div>'
 
 
 def row(name, alt, copy, flip=False):

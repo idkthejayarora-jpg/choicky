@@ -372,7 +372,7 @@ fun Application.choicky(s: Services) {
                     }
                 }
                 cacheControl { f ->
-                    if (f.extension in setOf("webp", "svg", "png", "jpg", "otf", "mp4")) listOf(CacheControl.MaxAge(2_592_000)) else listOf(CacheControl.NoCache(null))
+                    if (f.extension in setOf("webp", "svg", "png", "jpg", "otf", "mp4", "webm")) listOf(CacheControl.MaxAge(2_592_000)) else listOf(CacheControl.NoCache(null))
                 }
             }
         }

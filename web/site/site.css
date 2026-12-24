@@ -1,5 +1,5 @@
 /* Choicky's site, drawn like the app: one dark room, flat surfaces in three shades, one typeface,
-   one light (peach), and blue for chores. No glass, glow or gradients, and nothing moves by itself.
+   one light (peach), and blue for chores. No glass, glow or gradients. What moves says something, once.
    Contrast on the page: ink 16.6:1, second voice 9.7:1, third 6.3:1; ink on peach 11.5:1. */
 
 @font-face { font-family: "Instrument Sans"; src: url("/type/instrument_sans_regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
@@ -39,6 +39,7 @@ p { text-wrap: pretty; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 13px 24px; border: 0; border-radius: 14px;
   background: var(--light); color: var(--on); font-weight: 600; font-size: 17px; line-height: 1.2; text-decoration: none; cursor: pointer; }
+.btn, .seg button, .kinds button { transition: background-color .16s, border-color .16s, color .16s, transform .16s; } .btn:active { transform: scale(.97); }
 .btn:hover { background: #f3d9bd; } .day .btn:hover { background: #c3ddf0; }
 .btn svg { width: 20px; height: 20px; flex: none; }
 .btn.quiet { background: var(--s2); color: var(--ink); } .btn.quiet:hover { background: var(--s3); }
@@ -76,11 +77,20 @@ footer nav a { color: var(--ink2); text-decoration: none; padding: 7px 0; } foot
 .map .chosen { fill: none; stroke: var(--ink); stroke-width: 2; }
 .map text { font: 600 13px var(--sans); fill: var(--ink2); paint-order: stroke; stroke: rgba(15,15,14,.7); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
 .map text.on { fill: var(--ink); font-size: 15px; }
+.map circle { transform-box: fill-box; transform-origin: center; } .map .ring { fill: none; stroke: var(--peach); stroke-width: 1.5; opacity: 0; pointer-events: none; }
+.map.unlit .spot, .map.unlit text { opacity: 0; }
+.map.lighting .spot { animation: lit .45s var(--d) both; } .map.lighting .ring { animation: answer .75s var(--d) cubic-bezier(.1,.6,.3,1) both; } .map.lighting text { animation: told .5s .6s both; }
+.map .chosen.now { animation: closing .42s cubic-bezier(.05,.7,.1,1) both; }
+@keyframes lit { from { opacity: 0; transform: scale(0); } 55% { opacity: 1; transform: scale(1.8); } to { opacity: 1; transform: none; } }
+@keyframes answer { from { opacity: .8; transform: scale(.2); } to { opacity: 0; transform: none; } }
+@keyframes told { from { opacity: 0; } }
+@keyframes closing { from { opacity: 0; transform: scale(3.6); } }
 .finder { margin-top: auto; padding-top: 48px; width: 100%; }
 .finder .ask { display: flex; gap: 10px; }
-.seg { display: flex; flex: none; padding: 3px; border-radius: 13px; background: var(--s1); }
+.seg { position: relative; isolation: isolate; display: flex; flex: none; padding: 3px; border-radius: 13px; background: var(--s1); }
 .seg button { border: 0; background: none; min-height: 46px; padding: 0 16px; border-radius: 10px; font-weight: 600; font-size: 16px; color: var(--ink2); cursor: pointer; white-space: nowrap; }
-.seg button[aria-pressed="true"] { background: var(--s3); color: var(--ink); }
+.seg button[aria-pressed="true"] { color: var(--ink); }
+.seg::before { content: ""; position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 0; width: var(--w, 0); transform: translateX(var(--x, 0)); border-radius: 10px; background: var(--s3); transition: transform .26s cubic-bezier(.05,.7,.1,1), width .26s cubic-bezier(.05,.7,.1,1); }
 .field { width: 100%; min-width: 0; min-height: 52px; padding: 0 16px; border: 1.5px solid transparent; border-radius: 12px; background: var(--s1); font-size: 17px; }
 .field::placeholder { color: var(--ink3); opacity: 1; } .field:focus { outline: 0; border-color: var(--light); }
 .said { margin-top: 16px; min-height: 3.1em; color: var(--ink2); } .said b { display: block; color: var(--ink); font-weight: 600; font-size: 21px; letter-spacing: -.012em; }
@@ -95,7 +105,11 @@ footer nav a { color: var(--ink2); text-decoration: none; padding: 7px 0; } foot
 .row.flip { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); } .row.flip .copy { order: 2; }
 .row + .row { margin-top: clamp(80px, 11vw, 150px); }
 .copy .lede { margin-top: 20px; }
-.phone { width: 100%; max-width: 340px; border-radius: 40px; border: 9px solid #000; outline: 1px solid var(--s3); background: #000; justify-self: center; }
+.phone { position: relative; display: block; overflow: hidden; width: 100%; max-width: 340px; border-radius: 40px; border: 9px solid #000; outline: 1px solid var(--s3); background: #000; justify-self: center; }
+.phone img { width: 100%; } .phone video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; } .phone video.on { opacity: 1; }
+.screen { position: relative; justify-self: center; width: 100%; max-width: 340px; }
+.again { position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); padding: 10px 14px; border: 0; background: none; font-weight: 600; font-size: 15px; color: var(--ink2); cursor: pointer; opacity: 0; visibility: hidden; transition: opacity .2s; } .again:hover { color: var(--ink); }
+.over + .again { opacity: 1; visibility: visible; }
 .facts { list-style: none; padding: 0; margin-top: 32px; max-width: 34em; }
 .facts li { padding: 14px 0; border-top: 1px solid var(--line); color: var(--ink2); font-size: 17px; }
 .facts li:last-child { border-bottom: 1px solid var(--line); }
@@ -112,6 +126,7 @@ footer nav a { color: var(--ink2); text-decoration: none; padding: 7px 0; } foot
 .dial .track { fill: none; stroke: var(--s2); stroke-width: 8; } .dial .span { fill: none; stroke: var(--light); stroke-width: 8; stroke-linecap: round; }
 .dial .hand { stroke: var(--light); stroke-width: 2.5; }
 .dial .knob, .dial .end { cursor: grab; touch-action: none; outline: none; } .dial .knob circle:last-child { fill: var(--light); } .dial .end circle:last-child { fill: var(--light); }
+.dial .knob circle, .dial .end circle { transition: transform .16s cubic-bezier(.05,.7,.1,1); } .dial .held circle:last-child { transform: scale(1.18); }
 .dial .hit { fill: transparent; } .dial .rim { fill: var(--s1); }
 .dial .knob:focus-visible circle:last-child, .dial .end:focus-visible circle:last-child { stroke: var(--ink); stroke-width: 3; }
 .dial .time { font: 700 34px var(--sans); letter-spacing: -.03em; fill: var(--ink); text-anchor: middle; font-variant-numeric: tabular-nums; }
@@ -159,7 +174,7 @@ footer nav a { color: var(--ink2); text-decoration: none; padding: 7px 0; } foot
   .city { flex-direction: column; min-height: 0; } .city .wrap { padding-block: 28px 24px; display: contents; }
   .city .wrap > * { width: calc(100% - 48px); margin-inline: auto; max-width: none; } .city h1 { margin-top: 28px; } .city .lede { margin-block: 20px 26px; }
   .map { position: relative; inset: auto; order: 5; height: 430px; margin-top: 34px; --at: .5; } .finder { order: 6; margin-top: 0; padding: 22px 0 40px; } .credit { bottom: auto; right: 16px; order: 7; position: relative; margin: -34px 0 18px auto; padding-right: 0; display: block; }
-  .row, .row.flip, .quarter, .get, .faq { grid-template-columns: minmax(0, 1fr); } .row.flip .copy { order: 0; } .row .phone { order: 1; max-width: 300px; }
+  .row, .row.flip, .quarter, .get, .faq { grid-template-columns: minmax(0, 1fr); } .row.flip .copy { order: 0; } .row .screen { order: 1; max-width: 300px; }
   .quarter .dial { max-width: 360px; }
 }
 @media (max-width: 560px) {
@@ -167,3 +182,4 @@ footer nav a { color: var(--ink2); text-decoration: none; padding: 7px 0; } foot
   .brand { font-size: 25px; } .brand img { width: 34px; height: 24px; } .bar .btn { padding-inline: 14px; font-size: 15px; } .city .wrap > * { width: calc(100% - 40px); }
   .finder .ask { flex-direction: column; } .seg button { flex: 1; } .get .btn { width: 100%; }
 }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

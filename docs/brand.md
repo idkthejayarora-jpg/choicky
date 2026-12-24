@@ -50,8 +50,7 @@ the light on what you can do.
 | **Words** | One line of explanation at most, and only if someone would go wrong without it |
 | **Motion** | Says what just happened, once, and stops. Nothing loops, and nothing fades up just because it's there. See below |
 
-Four moments are allowed to be seen, and none of them makes anyone wait: the opening (under a
-second), a match, a yes stamped on a chore, and the introduction to Chores.
+Only the opening (under a second) and the introduction to Chores are there just to be seen.
 
 **What moves, and what it says:**
 
