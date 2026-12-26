@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Choicky reels</title>
+<!-- One of the two Instagram reels: ?reel=chores or ?reel=app. Every frame is a function of time: seek(t). render.js steps
+     through it. /_a/ is the working folder prep.sh fills; the presenter's footage is never in the repo. -->
+<style>
+@font-face{font-family:"Instrument Sans";src:url(/app/src/main/res/font/instrument_sans_regular.ttf);font-weight:400}
+@font-face{font-family:"Instrument Sans";src:url(/app/src/main/res/font/instrument_sans_medium.ttf);font-weight:500}
+@font-face{font-family:"Instrument Sans";src:url(/app/src/main/res/font/instrument_sans_semibold.ttf);font-weight:600}
+@font-face{font-family:"Instrument Sans";src:url(/app/src/main/res/font/instrument_sans_bold.ttf);font-weight:700}
+@font-face{font-family:"Instrument Serif";src:url(/app/src/main/res/font/instrument_serif_regular.ttf);font-weight:400}
+html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:1080px;height:1920px}
+</style></head><body><canvas id="gl" width="1080" height="1920"></canvas>
+<script src="/web/site/city.js"></script>
+<script type="module">
+const fonts = [400, 500, 600, 700].map((w) => document.fonts.load(`${w} 40px "Instrument Sans"`)).concat(document.fonts.load('400 40px "Instrument Serif"'));
+window.ready = (async () => {
+  await Promise.all(fonts);
+  const which = new URLSearchParams(location.search).get("reel") || "chores";
+  const reel = await (await import(`./${which}.js`)).default();
+  window.CUES = reel.cues; window.seek = async (t) => { await reel.frame(t); };
+  window.grab = async (t, q = .95) => { await reel.frame(t); return document.getElementById("gl").toDataURL("image/jpeg", q); };
+})();
+</script></body></html>

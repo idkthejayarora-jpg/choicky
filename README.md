@@ -114,6 +114,10 @@ web/site/clip/      six clips of the app being used, under five seconds each, as
                     with motion turned off or data saving on, the picture is all there is
 web/film/           a 34-second film of an older version of the app, not on the site any
                     more; node web/film/render.js re-renders it
+web/film/reels/     two 30-second Instagram reels, one on Chores and one on the whole app: the
+                    presenter cut out of the street, the app's own screens, glass captions.
+                    prep/prep.sh makes what they need from the clips, render.js draws them,
+                    sound.py scores them. The clips aren't here: this repo is public
 brand/              the mark: node brand/make.js draws every version of it, for the
                     app, the site, the film and the stores (see docs/brand.md)
 ```
